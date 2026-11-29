@@ -1,6 +1,6 @@
 # 04a. Design update: apricot palette v2, photography, new landing sections, motion
 
-Task A1 merges this into `04_DESIGN_SYSTEM.md` (replace the colour, imagery and landing sections; keep the metaphor, shapes and accessibility rules).
+> **Status:** Merged into `04_DESIGN_SYSTEM.md` in Task A1 (kept as reference for the contrast audit and palette cleanup in Task B1).
 
 ## Decisions
 1. Blue and indigo are removed everywhere. **Orange (apricot) is the brand colour.**

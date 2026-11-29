@@ -24,10 +24,14 @@ services/api/data/
 apps/web/node_modules/
 apps/web/.next/
 apps/web/out/
+apps/web/playwright-report/
+apps/web/test-results/
+apps/web/.lighthouseci/
 *.tsbuildinfo
 node_modules/
 .next/
 
-# OS / Editor
+# OS / Editor / Browser debug logs
 .DS_Store
 Thumbs.db
+debug.log

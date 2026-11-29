@@ -19,14 +19,14 @@ export function SpoolMeter({ score, label = "Week health", className }: SpoolMet
         <span className="h-6 w-2 rounded-sm border-2 border-ink bg-paper" aria-hidden="true" />
         <div className="relative h-4 w-28 overflow-hidden border-y-2 border-ink bg-paper">
           <div
-            className="h-full bg-indigo transition-[width] duration-300 ease-out"
+            className="h-full bg-apricot transition-[width] duration-300 ease-out"
             style={{ width: `${clamped}%` }}
           />
           <div
-            className="pointer-events-none absolute inset-0 opacity-30"
+            className="pointer-events-none absolute inset-0 opacity-35"
             style={{
               backgroundImage:
-                "repeating-linear-gradient(90deg, transparent 0 4px, var(--paper) 4px 5px)",
+                "repeating-linear-gradient(90deg, transparent 0 4px, var(--apricot-deep) 4px 5px)",
             }}
           />
         </div>

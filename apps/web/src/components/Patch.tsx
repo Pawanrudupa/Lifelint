@@ -3,7 +3,7 @@ import clsx from "clsx";
 
 interface PatchProps {
   children: React.ReactNode;
-  variant?: "turmeric" | "indigo";
+  variant?: "turmeric" | "apricot";
   className?: string;
 }
 
@@ -12,7 +12,7 @@ export function Patch({ children, variant = "turmeric", className }: PatchProps)
     <div
       className={clsx(
         "patch-card px-5 py-4 text-ink",
-        variant === "indigo" && "patch-card-indigo",
+        variant === "apricot" && "patch-card-apricot",
         className
       )}
     >

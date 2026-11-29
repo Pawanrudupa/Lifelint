@@ -13,16 +13,17 @@ Life is a fabric. Commitments are threads. A violation is a **snag**. A fix is a
 ### Color (named tokens)
 | token | hex | role |
 |---|---|---|
-| cotton | `#F5F4EE` | page ground (shirting-cotton, slightly cool; not cream-beige) |
+| cotton | `#F5F4EE` | page ground (shirting-cotton, natural unbleached tone) |
 | paper | `#FDFCF7` | objects: labels, patches, panels |
-| ink | `#1A1F3D` | text, linework (blue-black, never pure black) |
-| indigo | `#2A3AA8` | primary: dyed cloth, links, main actions, healed-thread base |
-| turmeric | `#F0B323` | highlight, patches, focus ring |
-| snag | `#E0392D` | reserved ONLY for problems (snags, denials) |
+| ink | `#1F1815` | text, linework (deep warm espresso-ink, never pure black) |
+| apricot | `#F7A96C` | primary: light-orange dyed cloth, main actions, spool wind |
+| apricot-wash | `#FCE8D5` | quiet peach-linen fills & riso misregistration washes |
+| apricot-deep | `#B84B17` | warm persimmon strokes, links, fine threads, active stitch (5.4:1 on paper) |
+| turmeric | `#F0B323` | highlight, patches, focus halo |
+| snag | `#C6281E` | reserved ONLY for problems (snags, denials) |
 | healed | `#2F8F6B` | resolved state only |
-| thread | `#C9C6BB` | idle threads, rules, disabled |
-| indigo-wash | `#DDE1F6` | quiet fills |
-Rules: terracotta/clay, acid green and purple are banned. Red means problem, green means resolved; never decorative. Indigo panels (dyed-cloth sections with a visible weave) are allowed for at most one landing chapter and are never the page default.
+| thread | `#CCC5BA` | idle threads, rules, disabled |
+Rules: acid green, harsh neon orange, and purple are banned. Red means problem, green means resolved; never decorative. Light-orange dyed panels (woven apricot cloth sections with a visible weave) are allowed for at most one landing chapter and are never the page default.
 
 ### Type
 - Display: **Young Serif** (chunky, friendly old-style). Headlines 56-132px, tracking -0.02em, line-height 1.02. Never accent a single word in a headline.
@@ -32,14 +33,14 @@ Rules: terracotta/clay, acid green and purple are banned. Red means problem, gre
 
 ### Shapes (each object has its own silhouette; no identical rounded cards)
 - **Care label** (info, warnings, risk): paper rectangle, 2px radius, folded top-left corner, dashed stitch along the edge, tiny sans caps text. Example: "WASH COLD. REVIEW BEFORE MERGING."
-- **Patch** (change sets): irregular rounded square (14px, slightly uneven), rotated +/-1.2 degrees, turmeric or indigo-wash fill, visible running-stitch border.
+- **Patch** (change sets): irregular rounded square (14px, slightly uneven), rotated +/-1.2 degrees, turmeric or apricot-wash fill, visible running-stitch border.
 - **Hangtag** (audit entries): paper tag with a punched hole and string.
 - **Spool** (score): horizontal spool with thread wound proportional to score.
 - **Snag pin**: a knot with three frayed strands, snag red, small pulse once on appearing (not looping).
-- **Thread**: 1.5px line, ink or thread grey; healed threads turn indigo with a green knot.
-- Shadows: none by default. Raised objects use a hard print offset (`3px 3px 0 rgba(26,31,61,.14)`), never soft grey blur shadows.
-- Texture: SVG `feTurbulence` grain at 4-5% over cotton; woven CSS pattern (`repeating-linear-gradient`, 2px) on indigo panels.
-- Illustration style: ink linework plus flat color fill offset by (2px, 2px) like a riso print misregistration. All illustrations are hand-authored inline SVG in this style (needle, spool, lint roller, seam ripper, thimble, buttons, care label, hangtag). No stock images, no AI-generated bitmaps.
+- **Thread**: 1.5px line, ink or thread grey; healed threads turn warm persimmon/apricot with a green knot.
+- Shadows: none by default. Raised objects use a hard print offset (`3px 3px 0 rgba(31,24,21,.14)`), never soft grey blur shadows.
+- Texture: deterministic pre-rendered cotton grain at 4-5% over cotton; woven CSS pattern (`repeating-linear-gradient`, 2px) on apricot panels.
+- Visual craft style: ink linework plus flat color fill offset by (2px, 2px) like a riso print misregistration (`NeedleSvg`, `SpoolSvg`, `LintRollerSvg`, `SeamRipperSvg`, `ThimbleSvg`, `ButtonSvg`), paired cleanly with local studio craft flat-lay photography mounted in `2px`-ink paper cutouts.
 
 ### Layout concept
 Editorial, left-aligned text, generous whitespace, objects breaking the grid. The landing page is one continuous journey; the app is a calm workbench.
@@ -74,19 +75,20 @@ APP: THE LOOM (>=1024px)
 4. **Plain language:** sentence case, active verbs, no arrows on buttons, no middle-dot meta strings.
 
 ### Review against defaults (done before building; keep it true)
-Avoided: the cream-background + high-contrast serif + terracotta combination (we use cool cotton, indigo and turmeric; red only for problems); dark mode with a single neon accent; broadsheet hairline-and-zero-radius layout; identical rounded cards with soft grey shadows; all-caps eyebrow above every heading; numbered 01/02 markers except where content is truly a sequence (the landing chapters are a sequence, so only they are numbered); mono data labels everywhere (mono is limited to times, ids, counts).
+Avoided: cold navy/blue tech-startup defaults (we use warm unbleached cotton, luminous apricot `#F7A96C`, persimmon strokes `#B84B17`, espresso ink `#1F1815`, and turmeric highlights; red strictly for problems); dark mode with a single neon accent; identical rounded cards with soft grey shadows; mono data labels everywhere (mono is limited to times, ids, counts).
 
 ## Tokens (CSS variables; mirror in Tailwind theme)
 ```css
 :root{
-  --cotton:#F5F4EE; --paper:#FDFCF7; --ink:#1A1F3D; --indigo:#2A3AA8; --indigo-wash:#DDE1F6;
-  --turmeric:#F0B323; --snag:#E0392D; --healed:#2F8F6B; --thread:#C9C6BB;
-  --print-shadow:3px 3px 0 rgba(26,31,61,.14);
+  --cotton:#F5F4EE; --paper:#FDFCF7; --ink:#1F1815;
+  --apricot:#F7A96C; --apricot-wash:#FCE8D5; --apricot-deep:#B84B17;
+  --turmeric:#F0B323; --snag:#C6281E; --healed:#2F8F6B; --thread:#CCC5BA;
+  --print-shadow:3px 3px 0 rgba(31,24,21,.14);
   --ease-out:cubic-bezier(.2,.8,.2,1); --ease-inout:cubic-bezier(.65,0,.35,1);
   --d-fast:160ms; --d-base:320ms; --d-slow:640ms;
 }
 ```
-Color-scheme is **light only** (`<meta name="color-scheme" content="light">`). No dark mode toggle. Focus ring: 2px indigo outline plus 2px turmeric outer ring, offset 2px.
+Color-scheme is **light only** (`<meta name="color-scheme" content="light">`). No dark mode toggle. Focus ring: 2px warm persimmon outline plus 2px turmeric outer ring, offset 2px.
 
 ## Landing journey (route `/`)
 Smooth scroll with Lenis; GSAP ScrollTrigger. A slim vertical **spool** at the left edge shows progress. Chapters 02-05 are a **pinned horizontal track** on desktop (the fabric travels sideways as you scroll, a nod to the reference); on mobile they stack vertically with no pin.

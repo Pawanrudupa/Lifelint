@@ -7,21 +7,23 @@
   --cotton-rgb: 245 244 238;
   --paper: #FDFCF7;
   --paper-rgb: 253 252 247;
-  --ink: #1A1F3D;
-  --ink-rgb: 26 31 61;
-  --indigo: #2A3AA8;
-  --indigo-rgb: 42 58 168;
-  --indigo-wash: #DDE1F6;
-  --indigo-wash-rgb: 221 225 246;
+  --ink: #1F1815;
+  --ink-rgb: 31 24 21;
+  --apricot: #F7A96C;
+  --apricot-rgb: 247 169 108;
+  --apricot-wash: #FCE8D5;
+  --apricot-wash-rgb: 252 232 213;
+  --apricot-deep: #B84B17;
+  --apricot-deep-rgb: 184 75 23;
   --turmeric: #F0B323;
   --turmeric-rgb: 240 179 35;
-  --snag: #E0392D;
-  --snag-rgb: 224 57 45;
+  --snag: #C6281E;
+  --snag-rgb: 198 40 30;
   --healed: #2F8F6B;
   --healed-rgb: 47 143 107;
-  --thread: #C9C6BB;
-  --thread-rgb: 201 198 187;
-  --print-shadow: 3px 3px 0 rgba(26, 31, 61, 0.14);
+  --thread: #CCC5BA;
+  --thread-rgb: 204 197 186;
+  --print-shadow: 3px 3px 0 rgba(31, 24, 21, 0.14);
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-inout: cubic-bezier(0.65, 0, 0.35, 1);
   --d-fast: 160ms;
@@ -47,35 +49,35 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Visible dual-ring keyboard focus: 2px indigo + 2px turmeric outer ring */
+/* Visible dual-ring keyboard focus: 2px persimmon-orange + 2px turmeric outer ring */
 :where(a, button, input, textarea, select, [tabindex]):focus-visible {
-  outline: 2px solid var(--indigo);
+  outline: 2px solid var(--apricot-deep);
   outline-offset: 2px;
   box-shadow: 0 0 0 4px var(--turmeric);
 }
 
 @layer components {
-  /* Dyed indigo cloth panel weave (2px repeating texture) */
-  .indigo-weave {
-    background-color: var(--indigo);
+  /* Dyed light-orange apricot cloth panel weave (2px repeating texture) */
+  .apricot-weave {
+    background-color: var(--apricot);
     background-image:
       repeating-linear-gradient(
         0deg,
-        rgba(253, 252, 247, 0.06) 0px,
-        rgba(253, 252, 247, 0.06) 1px,
+        rgba(253, 252, 247, 0.24) 0px,
+        rgba(253, 252, 247, 0.24) 1px,
         transparent 1px,
         transparent 4px
       ),
       repeating-linear-gradient(
         90deg,
-        rgba(26, 31, 61, 0.14) 0px,
-        rgba(26, 31, 61, 0.14) 1px,
+        rgba(184, 75, 23, 0.10) 0px,
+        rgba(184, 75, 23, 0.10) 1px,
         transparent 1px,
         transparent 4px
       );
   }
 
-  /* P0-d: Tactile paper & indigo press buttons (shadow collapses 2px on press) */
+  /* P0-d: Tactile paper & apricot press buttons (shadow collapses 2px on press) */
   .tactile-btn {
     display: inline-flex;
     align-items: center;
@@ -89,7 +91,7 @@ body {
     font-size: 0.95rem;
     line-height: 1.15;
     cursor: pointer;
-    box-shadow: 3px 3px 0 rgba(26, 31, 61, 0.22);
+    box-shadow: 3px 3px 0 rgba(31, 24, 21, 0.2);
     transition:
       transform var(--d-fast) var(--ease-out),
       box-shadow var(--d-fast) var(--ease-out),
@@ -106,12 +108,12 @@ body {
 
   .tactile-btn:hover:not(:disabled) {
     transform: translate(-0.5px, -0.5px);
-    box-shadow: 4px 4px 0 rgba(26, 31, 61, 0.24);
+    box-shadow: 4px 4px 0 rgba(31, 24, 21, 0.22);
   }
 
   .tactile-btn:active:not(:disabled) {
     transform: translate(2px, 2px);
-    box-shadow: 1px 1px 0 rgba(26, 31, 61, 0.24);
+    box-shadow: 1px 1px 0 rgba(31, 24, 21, 0.22);
   }
 
   .tactile-btn:disabled {
@@ -120,8 +122,12 @@ body {
   }
 
   .tactile-btn-primary {
-    background-color: var(--indigo);
-    color: var(--paper);
+    background-color: var(--apricot);
+    color: var(--ink);
+  }
+
+  .tactile-btn-primary:hover:not(:disabled) {
+    background-color: #f49b56;
   }
 
   .tactile-btn-paper {
@@ -138,7 +144,7 @@ body {
   .stitched-link {
     position: relative;
     display: inline-block;
-    color: var(--indigo);
+    color: var(--apricot-deep);
     font-weight: 600;
     text-decoration: none;
     padding-bottom: 3px;
@@ -190,8 +196,16 @@ body {
     transform: rotate(-1.1deg);
   }
 
-  .patch-card-indigo {
-    background-color: var(--indigo-wash);
+  .patch-card-apricot {
+    background-color: var(--apricot-wash);
+  }
+
+  /* Deckled polaroid-like photo mount */
+  .photo-mount {
+    background-color: var(--paper);
+    border: 2px solid var(--ink);
+    border-radius: 4px;
+    box-shadow: 4px 4px 0 rgba(31, 24, 21, 0.16);
   }
 }
 

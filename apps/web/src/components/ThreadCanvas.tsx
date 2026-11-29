@@ -5,7 +5,7 @@ import { createPrng } from "@/lib/prng";
 
 const THREAD_COUNT = 14;
 const POINT_COUNT = 40;
-const CONSTRAINT_ITERS = 3;
+const CONSTRAINT_ITERS = 2;
 const REPEL_RADIUS = 120;
 
 interface ThreadPoint {
@@ -45,8 +45,9 @@ export function ThreadCanvas({
     if (!ctx) return;
 
     const styles = getComputedStyle(document.documentElement);
-    const inkColor = styles.getPropertyValue("--ink").trim() || "#1A1F3D";
-    const snagColor = styles.getPropertyValue("--snag").trim() || "#E0392D";
+    const inkColor = styles.getPropertyValue("--ink").trim() || "#1F1815";
+    const apricotColor = styles.getPropertyValue("--apricot-deep").trim() || "#B84B17";
+    const snagColor = styles.getPropertyValue("--snag").trim() || "#D93226";
     const paperColor = styles.getPropertyValue("--paper").trim() || "#FDFCF7";
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -158,13 +159,7 @@ export function ThreadCanvas({
       ctx.lineCap = "round";
       ctx.lineWidth = 1.5;
 
-      for (let t = 0; t < THREAD_COUNT; t++) {
-        const chain = chains[t];
-        const isSnagged = heroSnags.some((s) => s.threadIdx === t);
-        ctx.strokeStyle = isSnagged ? snagColor : inkColor;
-        ctx.globalAlpha = isSnagged ? 0.95 : 0.85;
-
-        ctx.beginPath();
+      const traceChain = (chain: ThreadPoint[]) => {
         ctx.moveTo(chain[0].x, chain[0].y);
         for (let i = 1; i < POINT_COUNT - 1; i++) {
           const xc = (chain[i].x + chain[i + 1].x) * 0.5;
@@ -173,8 +168,33 @@ export function ThreadCanvas({
         }
         const last = chain[POINT_COUNT - 1];
         ctx.lineTo(last.x, last.y);
-        ctx.stroke();
+      };
+
+      // Batch stroke calls into 3 groups (base ink, warm persimmon accents, snagged red)
+      ctx.strokeStyle = inkColor;
+      ctx.globalAlpha = 0.82;
+      ctx.beginPath();
+      for (let t = 0; t < THREAD_COUNT; t++) {
+        if (heroSnags.some((s) => s.threadIdx === t) || t === 2 || t === 7 || t === 12) continue;
+        traceChain(chains[t]);
       }
+      ctx.stroke();
+
+      ctx.strokeStyle = apricotColor;
+      ctx.globalAlpha = 0.72;
+      ctx.beginPath();
+      for (const t of [2, 7, 12]) {
+        if (!heroSnags.some((s) => s.threadIdx === t) && chains[t]) traceChain(chains[t]);
+      }
+      ctx.stroke();
+
+      ctx.strokeStyle = snagColor;
+      ctx.globalAlpha = 0.96;
+      ctx.beginPath();
+      for (const snag of heroSnags) {
+        if (chains[snag.threadIdx]) traceChain(chains[snag.threadIdx]);
+      }
+      ctx.stroke();
 
       // Draw two red snag knots with three frayed strands.
       ctx.globalAlpha = 1;

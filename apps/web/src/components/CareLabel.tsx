@@ -3,7 +3,7 @@ import clsx from "clsx";
 
 interface CareLabelProps {
   children: React.ReactNode;
-  tone?: "neutral" | "snag" | "healed" | "indigo" | "turmeric";
+  tone?: "neutral" | "snag" | "healed" | "apricot" | "turmeric";
   className?: string;
 }
 
@@ -13,8 +13,8 @@ export function CareLabel({ children, tone = "neutral", className }: CareLabelPr
       ? "border-l-4 border-l-snag"
       : tone === "healed"
         ? "border-l-4 border-l-healed"
-        : tone === "indigo"
-          ? "border-l-4 border-l-indigo"
+        : tone === "apricot"
+          ? "border-l-4 border-l-apricot-deep"
           : tone === "turmeric"
             ? "border-l-4 border-l-turmeric"
             : "";

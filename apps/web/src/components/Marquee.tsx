@@ -20,7 +20,7 @@ export function Marquee() {
             className="mx-3 shrink-0"
             aria-hidden={idx >= LABELS.length}
           >
-            <CareLabel tone={idx % 3 === 0 ? "indigo" : idx % 3 === 1 ? "turmeric" : "neutral"}>
+            <CareLabel tone={idx % 3 === 0 ? "apricot" : idx % 3 === 1 ? "turmeric" : "neutral"}>
               {text}
             </CareLabel>
           </div>

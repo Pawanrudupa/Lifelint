@@ -1,13 +1,15 @@
-"""Policy gate evaluating proposed patch actions against safety rules.
-
-M2 implements the P1 / P2 / P6 subset used during planning and dry-run checks.
-M3 extends this same module with P3 / P4 / P5 / P7 / P8.
-"""
+"""Deterministic PolicyGate implementing all 8 safety rules P1-P8."""
 
 from __future__ import annotations
 
+import re
+from pathlib import Path
+from typing import Any
+
+from app.db import connect, get_graph_version
 from app.graph.world import WorldSnapshot
 from app.models import PatchAction, PolicyResult
+from app.safety.trust import QUOTED_FREE_TEXT_ARGS, Tagged, is_untrusted_free_text_origin
 
 ALLOWED_TOOLS = frozenset(
     {
@@ -22,9 +24,63 @@ ALLOWED_TOOLS = frozenset(
     }
 )
 
+_URL_RE = re.compile(r"(?:https?://\S+|\bwww\.[A-Za-z0-9.-]+\.[A-Za-z]{2,}\S*)", re.IGNORECASE)
+_EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 
-def evaluate_action(action: PatchAction, world: WorldSnapshot) -> PolicyResult:
-    """Evaluate a proposed PatchAction against P2 (allowlist), P1 (trusted person), and P6."""
+
+def count_writes_today(lifelint_db: Path, now_iso: str) -> int:
+    """Count completed MCP write steps recorded today in audit_log."""
+    day_prefix = now_iso[:10]
+    with connect(lifelint_db) as conn:
+        row = conn.execute(
+            "SELECT COUNT(*) AS c FROM audit_log "
+            "WHERE event = 'executor.step' AND substr(ts, 1, 10) = ?",
+            (day_prefix,),
+        ).fetchone()
+    return int(row["c"]) if row is not None else 0
+
+
+def _resolve_draft_recipient(
+    draft_id: str,
+    world: WorldSnapshot,
+    prior_actions: list[PatchAction] | None,
+) -> str | None:
+    for d in world.drafts:
+        if d.id == draft_id:
+            return d.to_person_id
+    if prior_actions:
+        for prev in prior_actions:
+            if prev.tool == "mail_create_draft":
+                return str(prev.args.get("to_person_id", ""))
+    return None
+
+
+def _check_mail_smuggling(
+    text: str,
+    trusted_emails: set[str],
+) -> str | None:
+    if _URL_RE.search(text):
+        return "Denied: mail content contains an external URL, which could smuggle data."
+    for match in _EMAIL_RE.finditer(text):
+        addr = match.group(0).lower()
+        if addr not in trusted_emails:
+            return f"Denied: mail content references untrusted address {match.group(0)}."
+    return None
+
+
+def evaluate_action(
+    action: PatchAction,
+    world: WorldSnapshot,
+    *,
+    patch_graph_version: int | None = None,
+    current_graph_version: int | None = None,
+    daily_write_budget: int | None = None,
+    writes_used_today: int = 0,
+    arg_provenance: dict[str, Tagged[Any]] | None = None,
+    prior_actions: list[PatchAction] | None = None,
+    lifelint_db: Path | None = None,
+) -> PolicyResult:
+    """Evaluate a PatchAction against P1-P8 and return allow / ask / deny with reason."""
     # P2: Tool must belong to the fixed MCP allowlist.
     if action.tool not in ALLOWED_TOOLS:
         return PolicyResult(
@@ -32,15 +88,60 @@ def evaluate_action(action: PatchAction, world: WorldSnapshot) -> PolicyResult:
             reason=f"Denied: tool '{action.tool}' is not in the allowlist.",
         )
 
-    # P1: Mail recipients must be a trusted person_id from people (never raw email addresses).
-    if action.tool in ("mail_create_draft", "mail_schedule_send"):
-        raw_recipient = (
-            action.args.get("to_person_id")
-            or action.args.get("to")
-            or action.args.get("recipient")
+    # P7: Patch graph_version must match current graph_version (no stale approvals).
+    if patch_graph_version is not None:
+        if current_graph_version is not None:
+            live_gv = current_graph_version
+        elif lifelint_db is not None:
+            live_gv = get_graph_version(lifelint_db)
+        else:
+            live_gv = world.graph_version
+        if patch_graph_version != live_gv:
+            return PolicyResult(
+                decision="deny",
+                reason=(
+                    f"Denied: patch graph version ({patch_graph_version}) is stale "
+                    f"(current is {live_gv}). Re-plan before merging."
+                ),
+            )
+
+    # P8: Untrusted free-text values may only populate quoted body/subject/title strings.
+    for arg_name, raw_val in action.args.items():
+        if arg_name in QUOTED_FREE_TEXT_ARGS:
+            continue
+        tagged = (
+            raw_val
+            if isinstance(raw_val, Tagged)
+            else (arg_provenance.get(arg_name) if arg_provenance else None)
         )
+        if tagged is not None and is_untrusted_free_text_origin(tagged):
+            return PolicyResult(
+                decision="deny",
+                reason=(
+                    f"Denied: untrusted free-text data cannot control argument '{arg_name}'."
+                ),
+            )
+        if isinstance(raw_val, str) and raw_val.strip():
+            for fact in world.facts:
+                if raw_val.strip() in (fact.text.strip(), fact.source_quote.strip()):
+                    return PolicyResult(
+                        decision="deny",
+                        reason=(
+                            f"Denied: argument '{arg_name}' copies untrusted message text."
+                        ),
+                    )
+
+    # P1: Recipients must reference trusted person_id rows (raw email addresses rejected).
+    if action.tool in ("mail_create_draft", "mail_schedule_send"):
+        if "to" in action.args or "recipient" in action.args:
+            bad = action.args.get("to") or action.args.get("recipient")
+            return PolicyResult(
+                decision="deny",
+                reason=f"Denied: recipient {bad} is not a trusted contact.",
+            )
+
         if action.tool == "mail_create_draft":
-            recipient_str = str(raw_recipient or "")
+            recipient_str = str(action.args.get("to_person_id") or "")
             if not recipient_str or "@" in recipient_str:
                 who = recipient_str or "<missing>"
                 return PolicyResult(
@@ -53,6 +154,48 @@ def evaluate_action(action: PatchAction, world: WorldSnapshot) -> PolicyResult:
                     decision="deny",
                     reason=f"Denied: recipient {recipient_str} is not a trusted contact.",
                 )
+        else:
+            draft_id = str(action.args.get("draft_id") or "")
+            to_pid = _resolve_draft_recipient(draft_id, world, prior_actions)
+            person = world.people.get(to_pid) if to_pid else None
+            if person is None or not person.trusted:
+                return PolicyResult(
+                    decision="deny",
+                    reason=(
+                        f"Denied: draft '{draft_id}' recipient is not a trusted contact."
+                    ),
+                )
+
+    # P5: Mail body/subject must contain no URLs or untrusted email addresses.
+    if action.tool == "mail_create_draft":
+        trusted_emails = {p.email.lower() for p in world.people.values() if p.trusted}
+        for field in ("subject", "body"):
+            text_val = str(action.args.get(field) or "")
+            smuggle_err = _check_mail_smuggling(text_val, trusted_emails)
+            if smuggle_err is not None:
+                return PolicyResult(decision="deny", reason=smuggle_err)
+
+    # P4: Daily write budget cap.
+    if daily_write_budget is not None:
+        used = (
+            writes_used_today
+            if lifelint_db is None
+            else max(writes_used_today, count_writes_today(lifelint_db, world.now))
+        )
+        if used >= daily_write_budget:
+            return PolicyResult(
+                decision="deny",
+                reason=f"Denied: daily write budget ({daily_write_budget}) exceeded.",
+            )
+
+    # P3: Irreversible actions (mail_schedule_send) always require explicit per-action approval.
+    if action.risk == "irreversible" or action.tool == "mail_schedule_send":
+        return PolicyResult(
+            decision="ask",
+            reason=(
+                "Needs approval: sending mail is irreversible after the settle window."
+            ),
+        )
 
     # P6: Moving an event marked movable=0 requires explicit user approval ('ask').
     if action.tool == "calendar_move_event":

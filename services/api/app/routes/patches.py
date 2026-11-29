@@ -2,15 +2,31 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 
 from app.config import Settings, get_settings
-from app.deps import get_llm_provider, get_mcp_gateway
+from app.deps import get_llm_provider, get_mcp_gateway, get_saga_executor
+from app.executor.saga import (
+    ApprovalRequiredError,
+    InvalidPatchStateError,
+    IrreversibleSettledError,
+    PatchNotFoundError,
+    PolicyBlockedError,
+    StaleGraphError,
+)
+from app.executor.settle import get_patch_settle_status
 from app.fixer.grouping import plan_patches
 from app.graph.queries import list_patches, load_patch, load_world_snapshot
-from app.models import ChangeSet, PatchCreateRequest, PatchPlanRequest
+from app.models import (
+    ChangeSet,
+    MergePatchRequest,
+    MergePatchResponse,
+    PatchCreateRequest,
+    PatchPlanRequest,
+    RevertPatchResponse,
+)
 
 router = APIRouter(prefix="/api", tags=["patches"])
 SettingsDep = Annotated[Settings, Depends(get_settings)]
@@ -93,3 +109,60 @@ def get_patch(patch_id: str, settings: SettingsDep) -> ChangeSet:
     if patch is None:
         raise HTTPException(status_code=404, detail=f"Patch not found: {patch_id}")
     return patch
+
+
+@router.post("/patches/{patch_id}/merge", response_model=MergePatchResponse)
+async def merge_patch(
+    patch_id: str,
+    settings: SettingsDep,
+    req: Annotated[MergePatchRequest | None, Body()] = None,
+) -> MergePatchResponse:
+    """Policy-check and execute a proposed patch through SagaExecutor."""
+    executor = get_saga_executor(settings)
+    approved = req.approved_action_ids if req else []
+    edits = req.edits if req else None
+    try:
+        status, actions, audit_entries = await executor.merge_patch(
+            patch_id,
+            approved_action_ids=approved,
+            edits=edits,
+        )
+    except PatchNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (StaleGraphError, InvalidPatchStateError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except PolicyBlockedError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ApprovalRequiredError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    return MergePatchResponse(
+        status=status,  # type: ignore[arg-type]
+        actions=actions,
+        audit=audit_entries,
+    )
+
+
+@router.post("/patches/{patch_id}/revert", response_model=RevertPatchResponse)
+async def revert_patch(patch_id: str, settings: SettingsDep) -> RevertPatchResponse:
+    """Run compensations in reverse order for a merged patch."""
+    executor = get_saga_executor(settings)
+    try:
+        status = await executor.revert_patch(patch_id)
+    except PatchNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except (InvalidPatchStateError, IrreversibleSettledError) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    return RevertPatchResponse(status=status)  # type: ignore[arg-type]
+
+
+@router.get("/patches/{patch_id}/settle")
+def patch_settle_status(patch_id: str, settings: SettingsDep) -> list[dict[str, Any]]:
+    """Return settle-window countdowns for any scheduled sends in patch_id."""
+    return get_patch_settle_status(
+        settings.workspace_db,
+        settings.lifelint_db,
+        patch_id,
+        current_time_iso=settings.demo_now,
+    )

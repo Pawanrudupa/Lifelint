@@ -132,6 +132,7 @@ def reset_seed(workspace_db: Path, lifelint_db: Path, now_iso: str) -> str:
         ):
             lconn.execute(f"DELETE FROM {table}")
         lconn.execute("DELETE FROM sqlite_sequence WHERE name = 'audit_log'")
+        lconn.execute("UPDATE graph_state SET graph_version = 0 WHERE id = 1")
 
         for person in spec["people"]:
             lconn.execute(

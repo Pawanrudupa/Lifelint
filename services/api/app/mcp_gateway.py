@@ -150,7 +150,7 @@ class McpGateway:
         )
         async with Client(target, mode=mode) as client:
             result = await client.call_tool(tool_name, arguments)
-            return _decode_tool_result(result)
+        return _decode_tool_result(result)
 
     async def list_server_tools(self, server_kind: str) -> list[str]:
         """List tool names exposed by the mail or calendar MCP server."""

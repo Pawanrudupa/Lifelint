@@ -150,6 +150,11 @@ CREATE TABLE IF NOT EXISTS audit_log (
     prev_hash TEXT,
     hash TEXT
 );
+
+CREATE TABLE IF NOT EXISTS graph_state (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    graph_version INTEGER NOT NULL DEFAULT 0
+);
 """
 
 
@@ -185,6 +190,32 @@ def init_lifelint_db(db_path: Path) -> None:
     """Create lifelint.db tables if they do not exist."""
     with connect(db_path) as conn:
         conn.executescript(LIFELINT_SCHEMA)
+        conn.execute(
+            "INSERT OR IGNORE INTO graph_state (id, graph_version) VALUES (1, 0)"
+        )
+
+
+def get_graph_version(lifelint_db: Path) -> int:
+    """Return the current persisted graph_version."""
+    init_lifelint_db(lifelint_db)
+    with connect(lifelint_db) as conn:
+        row = conn.execute(
+            "SELECT graph_version FROM graph_state WHERE id = 1"
+        ).fetchone()
+        return int(row["graph_version"]) if row is not None else 0
+
+
+def bump_graph_version(lifelint_db: Path) -> int:
+    """Atomically increment and return the persisted graph_version."""
+    init_lifelint_db(lifelint_db)
+    with connect(lifelint_db) as conn:
+        conn.execute(
+            "UPDATE graph_state SET graph_version = graph_version + 1 WHERE id = 1"
+        )
+        row = conn.execute(
+            "SELECT graph_version FROM graph_state WHERE id = 1"
+        ).fetchone()
+        return int(row["graph_version"]) if row is not None else 1
 
 
 def init_all_dbs(workspace_db: Path, lifelint_db: Path) -> None:

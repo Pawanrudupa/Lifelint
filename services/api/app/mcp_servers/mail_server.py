@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 
 from app.config import get_settings
 from app.db import connect, init_workspace_db
@@ -185,7 +186,7 @@ def create_mail_server(workspace_db: Path, now_iso: str) -> MCPServer:
 
             row = conn.execute("SELECT state FROM sends WHERE id = ?", (send_id,)).fetchone()
             if row is not None and str(row["state"]) == "sent":
-                raise ValueError(f"Send already finalized and cannot be cancelled: {send_id}")
+                raise ToolError(f"Send already finalized and cannot be cancelled: {send_id}")
 
             if row is not None:
                 conn.execute(

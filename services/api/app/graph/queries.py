@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from app.db import connect, init_all_dbs, init_lifelint_db
+from app.db import connect, get_graph_version, init_all_dbs, init_lifelint_db
 from app.graph.builder import compute_edges
 from app.graph.world import (
     DraftRecord,
@@ -44,7 +44,8 @@ async def load_world_snapshot(
         if scan_row is None:
             return None
         scan_id = str(scan_row["id"])
-        graph_version = int(scan_row["graph_version"])
+    graph_version = get_graph_version(lifelint_db)
+    with connect(lifelint_db) as lconn:
 
         people_rows = lconn.execute(
             "SELECT id, name, email, trusted, trust_source FROM people ORDER BY id ASC"

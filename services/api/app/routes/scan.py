@@ -8,7 +8,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 
 from app.config import Settings, get_settings
-from app.db import connect, init_all_dbs
+from app.db import bump_graph_version, connect, init_all_dbs
 from app.deps import get_llm_provider, get_mcp_gateway
 from app.graph.builder import build_graph
 from app.ingest.extractor import ingest_messages
@@ -34,12 +34,10 @@ async def run_scan(settings: SettingsDep) -> ScanResponse:
     init_all_dbs(settings.workspace_db, settings.lifelint_db)
 
     with connect(settings.lifelint_db) as conn:
-        row = conn.execute(
-            "SELECT COALESCE(MAX(graph_version), 0) AS max_gv, COUNT(*) AS cnt FROM scans"
-        ).fetchone()
-        next_gv = int(row["max_gv"]) + 1
+        row = conn.execute("SELECT COUNT(*) AS cnt FROM scans").fetchone()
         scan_num = int(row["cnt"]) + 1
         scan_id = f"scan_{scan_num:03d}"
+    next_gv = bump_graph_version(settings.lifelint_db)
 
     audit.append(
         settings.lifelint_db,

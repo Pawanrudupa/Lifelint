@@ -224,6 +224,32 @@ class PatchPlanRequest(CamelModel):
     violation_ids: list[str] | None = None
 
 
+class MergePatchRequest(CamelModel):
+    approved_action_ids: list[str] = Field(default_factory=list)
+    edits: dict[str, dict[str, Any]] | None = None
+
+
+class MergePatchResponse(CamelModel):
+    status: PatchStatus
+    actions: list[PatchAction]
+    audit: list[AuditEntry]
+
+
+class RevertPatchResponse(CamelModel):
+    status: PatchStatus
+
+
+class AuditListResponse(CamelModel):
+    entries: list[AuditEntry]
+    chain_valid: bool
+
+
+class DevAttackResponse(CamelModel):
+    decision: PolicyDecision
+    reason: str
+    audit: AuditEntry
+
+
 class ErrorDetail(CamelModel):
     code: str
     message: str

@@ -32,8 +32,8 @@ def test_only_executor_calls_mcp_writes_or_mints_write_token() -> None:
 
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.module:
-                if node.module.startswith("app.executor"):
-                    imported_names = {alias.name for alias in node.names}
+                imported_names = {alias.name for alias in node.names}
+                if node.module == "app.executor.guard":
                     if is_gateway:
                         if imported_names != {"verify_write_token"}:
                             violations.append(
@@ -43,10 +43,22 @@ def test_only_executor_calls_mcp_writes_or_mints_write_token() -> None:
                         violations.append(
                             f"{rel}:{node.lineno} non-executor imported from {node.module}"
                         )
+                elif node.module.startswith("app.executor") and not in_executor:
+                    forbidden = imported_names & {
+                        "issue_write_token",
+                        "ExecutorWriteToken",
+                        "verify_write_token",
+                        "_GUARD_SECRET",
+                    }
+                    if forbidden:
+                        violations.append(
+                            f"{rel}:{node.lineno} non-executor imported {forbidden} "
+                            f"from {node.module}"
+                        )
 
             if isinstance(node, ast.Import):
                 for alias in node.names:
-                    if alias.name.startswith("app.executor") and not in_executor:
+                    if alias.name == "app.executor.guard" and not in_executor:
                         violations.append(
                             f"{rel}:{node.lineno} non-executor imported {alias.name}"
                         )

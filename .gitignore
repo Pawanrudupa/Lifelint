@@ -24,6 +24,7 @@ services/api/data/
 apps/web/node_modules/
 apps/web/.next/
 apps/web/out/
+*.tsbuildinfo
 node_modules/
 .next/
 

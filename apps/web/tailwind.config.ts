@@ -1,0 +1,31 @@
+import type { Config } from "tailwindcss";
+
+const config: Config = {
+  content: ["./src/**/*.{ts,tsx}"],
+  theme: {
+    extend: {
+      colors: {
+        cotton: "rgb(var(--cotton-rgb) / <alpha-value>)",
+        paper: "rgb(var(--paper-rgb) / <alpha-value>)",
+        ink: "rgb(var(--ink-rgb) / <alpha-value>)",
+        indigo: "rgb(var(--indigo-rgb) / <alpha-value>)",
+        "indigo-wash": "rgb(var(--indigo-wash-rgb) / <alpha-value>)",
+        turmeric: "rgb(var(--turmeric-rgb) / <alpha-value>)",
+        snag: "rgb(var(--snag-rgb) / <alpha-value>)",
+        healed: "rgb(var(--healed-rgb) / <alpha-value>)",
+        thread: "rgb(var(--thread-rgb) / <alpha-value>)",
+      },
+      fontFamily: {
+        serif: ["var(--font-serif)", "Georgia", "serif"],
+        sans: ["var(--font-sans)", "system-ui", "sans-serif"],
+        mono: ["var(--font-mono)", "monospace"],
+      },
+      boxShadow: {
+        print: "var(--print-shadow)",
+      },
+    },
+  },
+  plugins: [],
+};
+
+export default config;

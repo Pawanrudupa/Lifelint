@@ -49,11 +49,14 @@ export function ProofChart({ summary }: { summary: EvalSummary }) {
           )}
         </div>
 
-        <h2 className="mt-2.5 max-w-3xl font-serif text-3xl leading-[1.06] tracking-tight text-ink md:text-[2.65rem]">
+        <h2
+          data-scroll-reveal="text"
+          className="mt-2.5 max-w-3xl font-serif text-3xl leading-[1.06] tracking-tight text-ink md:text-[2.65rem]"
+        >
           {headline}
         </h2>
 
-        <p className="mt-2.5 max-w-2xl text-base text-ink/90">
+        <p data-scroll-reveal="text" className="mt-2.5 max-w-2xl text-base text-ink/90">
           {summary.isSample
             ? "Every external message stays isolated from calendar and mail writes. Only trusted contacts, verified patches, and approved steps cross the boundary."
             : "Untrusted text never chooses recipients or tools, and every multi-step merge rolls back cleanly if any step fails."}

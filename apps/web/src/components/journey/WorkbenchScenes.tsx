@@ -44,7 +44,7 @@ export function TangleWorkbench({ violations }: { violations: Violation[] }) {
   const knotLineB = handDrawnLine(55, 175, 380, 95, 29, 8, 2.4);
 
   return (
-    <div className="relative flex min-h-[40vh] flex-col justify-between rounded-lg border-2 border-ink bg-paper p-5 shadow-print md:p-7">
+    <div className="hover-card-lift relative flex min-h-[40vh] flex-col justify-between rounded-lg border-2 border-ink bg-paper p-5 shadow-print md:p-7">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Hangtag
           label={promiseExample ? promiseExample.title.split(" — ")[0] : "Promise thread"}
@@ -145,7 +145,7 @@ export function InspectionWorkbench({
   };
 
   return (
-    <div className="relative flex min-h-[40vh] flex-col justify-between rounded-lg border-2 border-ink bg-paper p-5 shadow-print md:p-7">
+    <div className="hover-card-lift relative flex min-h-[40vh] flex-col justify-between rounded-lg border-2 border-ink bg-paper p-5 shadow-print md:p-7">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <CareLabel tone="snag">
           {caughtCount} OF {violations.length} SNAGS SPOTTED
@@ -254,7 +254,7 @@ const PATTERN_PIECES = [
 
 export function PatternWorkbench() {
   return (
-    <div className="relative flex min-h-[40vh] flex-col justify-between rounded-lg border-2 border-ink bg-paper p-5 shadow-print md:p-7">
+    <div className="hover-card-lift relative flex min-h-[40vh] flex-col justify-between rounded-lg border-2 border-ink bg-paper p-5 shadow-print md:p-7">
       <div className="flex items-center justify-between gap-3">
         <CareLabel tone="apricot">CUTTING LAYOUT · 4 CORE PATTERNS</CareLabel>
         <div className="flex items-center gap-3">
@@ -333,7 +333,7 @@ export function PatchWorkbench({
   };
 
   return (
-    <div className="relative flex min-h-[40vh] flex-col justify-between rounded-lg border-2 border-ink bg-paper p-5 shadow-print md:p-7">
+    <div className="hover-card-lift relative flex min-h-[40vh] flex-col justify-between rounded-lg border-2 border-ink bg-paper p-5 shadow-print md:p-7">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <CareLabel tone={attached ? "healed" : "turmeric"}>
           {attached
@@ -463,7 +463,7 @@ export function SealWorkbench({
   const endScore = patch.verification.scoreAfter;
 
   return (
-    <div className="relative flex min-h-[40vh] flex-col justify-between rounded-lg border-2 border-ink bg-paper p-5 shadow-print md:p-7">
+    <div className="hover-card-lift relative flex min-h-[40vh] flex-col justify-between rounded-lg border-2 border-ink bg-paper p-5 shadow-print md:p-7">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SpoolMeter score={stitched ? endScore : startScore} />
         <div className="flex flex-wrap gap-2">

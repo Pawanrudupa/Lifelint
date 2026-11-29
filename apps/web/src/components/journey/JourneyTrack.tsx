@@ -1,15 +1,15 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
 import type { ChangeSet, LoomResponse } from "@contracts/types";
 import type { EvalSummary } from "@/lib/api";
+import { AtelierBackdrop } from "@/components/AtelierBackdrop";
 import { CareLabel } from "@/components/CareLabel";
 import { Marquee } from "@/components/Marquee";
-import { NeedleSvg, PinkingDivider } from "@/components/RisoIllustrations";
+import { PinkingDivider } from "@/components/RisoIllustrations";
 import { SpoolMeter } from "@/components/SpoolMeter";
 import { ThreadCanvas } from "@/components/ThreadCanvas";
 import { Toast } from "@/components/Toast";
@@ -17,11 +17,14 @@ import { Button } from "@/components/ui/Button";
 import { StitchedLink } from "@/components/ui/StitchedLink";
 import { AtelierCraftStrip } from "./AtelierCraftStrip";
 import { AtelierFlatlayCard } from "./AtelierFlatlayCard";
+import { AtelierLedgerStrip } from "./AtelierLedgerStrip";
 import { ChapterShell } from "./ChapterShell";
 import { KineticHeadline } from "./KineticHeadline";
 import { NeedlePreloader } from "./NeedlePreloader";
 import { ProofChart } from "./ProofChart";
-import { SewingButtonNav, STORY_CHAPTERS } from "./SewingButtonNav";
+import { SafetyBoundarySection } from "./SafetyBoundarySection";
+import { STORY_CHAPTERS } from "./SewingButtonNav";
+import { TopAtelierBar } from "./TopAtelierBar";
 import {
   FinishedBowProp,
   InspectionWorkbench,
@@ -150,19 +153,109 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
     let cleanupPointerParallax: (() => void) | null = null;
 
     const ctx = gsap.context(() => {
-      // Hero masked typography reveal (skipped immediately under reduced-motion)
       if (!reducedMotion) {
+        // Hero masked typography reveal
         gsap.fromTo(
           "[data-kinetic-scope='hero'] .kinetic-word",
-          { yPercent: 108 },
+          { yPercent: 108, opacity: 0 },
           {
             yPercent: 0,
+            opacity: 1,
             duration: 0.72,
             stagger: 0.032,
             ease: "power3.out",
-            clearProps: "transform",
+            clearProps: "transform,opacity",
           }
         );
+
+        // Scroll-triggered fade + rise text reveals across vertical bands
+        gsap.utils.toArray<HTMLElement>("[data-scroll-reveal='text']").forEach((el) => {
+          gsap.fromTo(
+            el,
+            { opacity: 0.08, y: 26 },
+            {
+              opacity: 1,
+              y: 0,
+              duration: 0.72,
+              ease: "power3.out",
+              scrollTrigger: {
+                trigger: el,
+                start: "top 90%",
+                toggleActions: "play none none reverse",
+              },
+            }
+          );
+        });
+
+        // Break studio photographs into 9 pieces when scrolling in, snapping seamlessly together
+        gsap.utils.toArray<HTMLElement>("[data-shatter-card='true']").forEach((card) => {
+          const tiles = card.querySelectorAll<HTMLElement>("[data-shatter-tile='true']");
+          if (tiles.length === 0) return;
+
+          gsap.fromTo(
+            tiles,
+            {
+              x: (_i, target) => Number((target as HTMLElement).dataset.dx ?? "0"),
+              y: (_i, target) => Number((target as HTMLElement).dataset.dy ?? "0"),
+              rotation: (_i, target) => Number((target as HTMLElement).dataset.rot ?? "0"),
+              scale: 0.84,
+              opacity: 0.72,
+            },
+            {
+              x: 0,
+              y: 0,
+              rotation: 0,
+              scale: 1,
+              opacity: 1,
+              ease: "power2.out",
+              stagger: { each: 0.02, from: "center" },
+              scrollTrigger: {
+                trigger: card,
+                start: "top 96%",
+                end: "top 48%",
+                scrub: 0.75,
+              },
+            }
+          );
+        });
+
+        // Scrubbed paper-lift physics for photo mounts
+        gsap.utils.toArray<HTMLElement>("[data-paper-lift='true']").forEach((card) => {
+          const initialTilt = Number(card.dataset.tilt ?? "0");
+          gsap.fromTo(
+            card,
+            { y: 22, scale: 0.95, rotation: initialTilt * 1.4 },
+            {
+              y: 0,
+              scale: 1,
+              rotation: initialTilt,
+              ease: "power2.out",
+              scrollTrigger: {
+                trigger: card,
+                start: "top 92%",
+                end: "top 55%",
+                scrub: 0.7,
+              },
+            }
+          );
+        });
+
+        // Subtle ambient drift & spin on background atelier shapes
+        gsap.utils.toArray<HTMLElement>("[data-bg-float]").forEach((el) => {
+          const dir = Number(el.dataset.bgFloat ?? "1");
+          const spin = Number(el.dataset.bgSpin ?? "0");
+          gsap.to(el, {
+            y: dir * 48,
+            rotation: `+=${spin}`,
+            ease: "none",
+            scrollTrigger: {
+              trigger: document.documentElement,
+              start: "top top",
+              end: "bottom bottom",
+              scrub: 1.2,
+            },
+          });
+        });
       }
 
       // Top thread scrub (Hero -> Chapter 1)
@@ -207,29 +300,6 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
         }
       }
 
-      // Scrubbed paper-lift physics for real atelier photo cutouts (editorial magazine feel)
-      if (!reducedMotion) {
-        gsap.utils.toArray<HTMLElement>("[data-paper-lift='true']").forEach((card) => {
-          const initialTilt = Number(card.dataset.tilt ?? "0");
-          gsap.fromTo(
-            card,
-            { y: 20, scale: 0.95, rotation: initialTilt * 1.45 },
-            {
-              y: 0,
-              scale: 1,
-              rotation: initialTilt,
-              ease: "power2.out",
-              scrollTrigger: {
-                trigger: card,
-                start: "top 92%",
-                end: "top 55%",
-                scrub: 0.7,
-              },
-            }
-          );
-        });
-      }
-
       // Desktop pinned horizontal track for Chapters 2-5
       const mm = gsap.matchMedia();
       mm.add("(min-width: 1024px) and (prefers-reduced-motion: no-preference)", () => {
@@ -260,7 +330,6 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
               trackTriggerRef.current = self;
               const p = self.progress;
 
-              // Continuous horizontal thread draw + needle tip motion
               if (horizPath && pathLen > 0) {
                 horizPath.style.strokeDashoffset = String(pathLen * (1 - p));
                 if (needle) {
@@ -292,6 +361,26 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
 
         trackTriggerRef.current = tween.scrollTrigger ?? null;
 
+        // Horizontal-scrolled text fade/slide reveals inside panels 3-5
+        gsap.utils.toArray<HTMLElement>("[data-horiz-text='true']").forEach((el) => {
+          gsap.fromTo(
+            el,
+            { opacity: 0.12, y: 24 },
+            {
+              opacity: 1,
+              y: 0,
+              duration: 0.65,
+              ease: "power2.out",
+              scrollTrigger: {
+                trigger: el,
+                containerAnimation: tween,
+                start: "left 85%",
+                toggleActions: "play none none reverse",
+              },
+            }
+          );
+        });
+
         // Subtle prop-only parallax (~12px, never on text)
         gsap.utils.toArray<HTMLElement>("[data-parallax='12']").forEach((el) => {
           gsap.to(el, {
@@ -306,7 +395,7 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
           });
         });
 
-        // Pointer-reactive micro-depth on workbench floats via gsap.quickTo
+        // Pointer-reactive micro-depth on workbench floats
         const floats = gsap.utils.toArray<HTMLElement>("[data-desk-float]").map((el) => ({
           dir: Number(el.dataset.deskFloat ?? "1"),
           xTo: gsap.quickTo(el, "x", { duration: 0.45, ease: "power2.out" }),
@@ -397,7 +486,7 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
     const target = document.getElementById(id);
     if (!target) return;
     if (lenis) {
-      lenis.scrollTo(target);
+      lenis.scrollTo(target, { offset: -96 });
     } else {
       target.scrollIntoView({ behavior: "smooth" });
     }
@@ -405,6 +494,7 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
 
   return (
     <div ref={rootRef} className="relative">
+      <AtelierBackdrop />
       <NeedlePreloader />
 
       {/* Left-edge slim scroll spool (desktop xl+) */}
@@ -428,60 +518,58 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
         </span>
       </aside>
 
-      {/* Top Navigation Header */}
-      <header className="relative z-20 mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-4 sm:px-6 md:px-10 md:py-5">
-        <Link
-          href="/"
-          className="inline-flex shrink-0 items-center gap-2.5 whitespace-nowrap font-serif text-2xl text-ink"
-        >
-          <NeedleSvg className="h-7 w-7 shrink-0" />
-          <span>Lifelint</span>
-        </Link>
-        <div className="flex shrink-0 items-center gap-4 sm:gap-5">
-          <StitchedLink href="#chapter-proof" className="hidden text-sm sm:inline-block">
-            See the proof
-          </StitchedLink>
-          <Button href="/app" tone="primary" size="sm" className="shrink-0">
-            Open the Loom
-          </Button>
-        </div>
-      </header>
+      {/* Top Ticker Ribbon + Enlarged Floating Pill Navigation Panel */}
+      <TopAtelierBar
+        activeIndex={activeChapter}
+        onSelect={jumpToChapter}
+        violationCount={loom.violations.length}
+        score={loom.score}
+      />
 
-      <main id="main-content">
+      <main id="main-content" className="relative z-10">
         {/* Chapter 0: Hero */}
-        <section className="relative mx-auto max-w-6xl px-6 pb-24 pt-2 md:px-10 md:pb-28 md:pt-6">
+        <section className="relative mx-auto max-w-6xl px-6 pb-10 pt-5 md:px-10 md:pb-14 md:pt-8">
           <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-10">
             <div className="lg:col-span-6">
+              <div className="mb-4 inline-flex flex-wrap items-center gap-2 rounded-full border border-ink bg-paper px-2 py-1 shadow-print">
+                <span className="rounded-full bg-ink px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-paper">
+                  {loom.violations.length} SNAGS FOUND
+                </span>
+                <span className="pr-2 font-mono text-[11px] uppercase tracking-wider text-ink/85">
+                  WEEK HEALTH {loom.score} / 100
+                </span>
+              </div>
+
               <KineticHeadline
                 as="h1"
                 scope="hero"
                 text="Your promises are threads. Lifelint finds the ones about to snag."
-                className="font-serif text-[clamp(2.35rem,4.5vw,4.35rem)] leading-[1.03] tracking-[-0.02em] text-ink"
+                className="font-serif text-[clamp(2.2rem,4.05vw,3.85rem)] leading-[1.03] tracking-[-0.02em] text-ink"
               />
-              <p className="mt-4 max-w-[60ch] text-base leading-[1.6] text-ink/85 md:mt-5 md:text-lg">
+              <p className="mt-4 max-w-[58ch] text-base leading-[1.6] text-ink/85 md:text-lg">
                 It reads your mail and calendar, checks that your commitments add up, and fixes
                 what doesn&apos;t as patches you can review and undo.
               </p>
 
-              <div className="mt-6 flex flex-wrap items-center gap-4">
+              <div className="mt-6 flex flex-wrap items-center gap-3.5">
                 <Button href="/app" tone="primary">
                   Open the Loom
                 </Button>
-                <SpoolMeter score={loom.score} />
+                <Button href="#chapter-roller" tone="paper">
+                  Run inspection
+                </Button>
               </div>
 
-              <div className="mt-4 flex flex-wrap items-center gap-3">
-                <CareLabel tone="turmeric">
-                  {loom.violations.length} SNAGS FOUND · SCORE {loom.score}
-                </CareLabel>
-                <span className="font-mono text-xs text-ink/75">
-                  Scroll to follow the thread
+              <div className="mt-5 flex flex-wrap items-center gap-3">
+                <SpoolMeter score={loom.score} />
+                <span className="rounded border border-ink bg-ink px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-apricot">
+                  SHADOW-VERIFIED FIXES
                 </span>
               </div>
             </div>
 
             <div className="relative lg:col-span-6">
-              <div className="rounded-xl border-2 border-ink bg-paper/85 p-4 shadow-print">
+              <div className="hover-card-lift rounded-xl border-2 border-ink bg-paper/90 p-4 shadow-print">
                 <ThreadCanvas snagLabels={snagLabels} />
               </div>
 
@@ -493,18 +581,22 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
                   caption="Meera · 8 open threads"
                   tiltDeg={-2.2}
                   priority
+                  interactive={false}
                 />
               </div>
             </div>
           </div>
         </section>
 
+        {/* Complementary High-Contrast Dark Espresso Ledger Bar */}
+        <AtelierLedgerStrip loom={loom} />
+
         <PinkingDivider seed={7} />
 
         {/* Chapter 1: The tangle (Vertical top continuous warm persimmon thread) */}
         <ChapterShell
           id="chapter-tangle"
-          className="mx-auto max-w-6xl px-6 py-16 md:px-10 md:py-24"
+          className="mx-auto max-w-6xl px-6 py-14 md:px-10 md:py-20"
         >
           <svg
             viewBox="0 0 1200 180"
@@ -523,12 +615,11 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
           </svg>
 
           <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
-            <div className="lg:col-span-5">
+            <div data-scroll-reveal="text" className="lg:col-span-5">
               <div className="font-mono text-xs text-apricot-deep">01 · The tangle</div>
-              <KineticHeadline
-                text="You said Friday. Your calendar said nothing."
-                className="mt-2 font-serif text-4xl leading-[1.06] tracking-[-0.02em] text-ink md:text-5xl"
-              />
+              <h2 className="mt-2 font-serif text-4xl leading-[1.06] tracking-[-0.02em] text-ink md:text-5xl">
+                You said Friday. Your calendar said nothing.
+              </h2>
               <p className="mt-4 max-w-[54ch] text-base text-ink/85 md:text-lg">
                 A promised logo pack sits buried in a mail thread while Wednesday afternoon is
                 double-booked. Scattered tools never cross-check each other.
@@ -543,7 +634,7 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
         <PinkingDivider seed={23} />
 
         {/* Chapters 2-5: Desktop pinned horizontal track; Mobile & reduced-motion vertical stack */}
-        <div ref={trackWrapperRef} className="relative overflow-hidden bg-cotton">
+        <div ref={trackWrapperRef} className="relative overflow-hidden bg-cotton/75">
           <div
             ref={trackInnerRef}
             className="relative flex flex-col lg:w-[400vw] lg:flex-row motion-reduce:lg:w-full motion-reduce:lg:flex-col"
@@ -578,7 +669,7 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
             {/* Chapter 2: The inspection */}
             <ChapterShell
               id="chapter-roller"
-              className="relative z-10 flex w-full shrink-0 items-center px-6 py-14 lg:min-h-screen lg:w-[100vw] lg:px-16 lg:pb-28 lg:pt-12 motion-reduce:lg:min-h-0 motion-reduce:lg:w-full motion-reduce:lg:py-16"
+              className="relative z-10 flex w-full shrink-0 items-center px-6 py-14 lg:min-h-screen lg:w-[100vw] lg:px-16 lg:pb-16 lg:pt-24 motion-reduce:lg:min-h-0 motion-reduce:lg:w-full motion-reduce:lg:py-16"
             >
               <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-10 lg:grid-cols-12">
                 <div className="lg:col-span-5">
@@ -609,10 +700,10 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
             {/* Chapter 3: The pattern */}
             <ChapterShell
               id="chapter-pattern"
-              className="relative z-10 flex w-full shrink-0 items-center px-6 py-14 lg:min-h-screen lg:w-[100vw] lg:px-16 lg:pb-28 lg:pt-12 motion-reduce:lg:min-h-0 motion-reduce:lg:w-full motion-reduce:lg:py-16"
+              className="relative z-10 flex w-full shrink-0 items-center px-6 py-14 lg:min-h-screen lg:w-[100vw] lg:px-16 lg:pb-16 lg:pt-24 motion-reduce:lg:min-h-0 motion-reduce:lg:w-full motion-reduce:lg:py-16"
             >
               <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-10 lg:grid-cols-12">
-                <div className="lg:col-span-5">
+                <div data-horiz-text="true" className="lg:col-span-5">
                   <div className="font-mono text-xs text-apricot-deep">03 · The pattern</div>
                   <h2 className="mt-2 font-serif text-4xl leading-[1.06] tracking-[-0.02em] text-ink md:text-5xl">
                     Rules that should always hold: every deadline has time set aside. No two
@@ -632,10 +723,10 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
             {/* Chapter 4: The patch */}
             <ChapterShell
               id="chapter-patch"
-              className="relative z-10 flex w-full shrink-0 items-center px-6 py-14 lg:min-h-screen lg:w-[100vw] lg:px-16 lg:pb-28 lg:pt-12 motion-reduce:lg:min-h-0 motion-reduce:lg:w-full motion-reduce:lg:py-16"
+              className="relative z-10 flex w-full shrink-0 items-center px-6 py-14 lg:min-h-screen lg:w-[100vw] lg:px-16 lg:pb-16 lg:pt-24 motion-reduce:lg:min-h-0 motion-reduce:lg:w-full motion-reduce:lg:py-16"
             >
               <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-10 lg:grid-cols-12">
-                <div className="lg:col-span-5">
+                <div data-horiz-text="true" className="lg:col-span-5">
                   <div className="font-mono text-xs text-apricot-deep">04 · The patch</div>
                   <h2 className="mt-2 font-serif text-4xl leading-[1.06] tracking-[-0.02em] text-ink md:text-5xl">
                     Each fix is a patch. We test it on a copy of your week before you see it.
@@ -659,10 +750,10 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
             {/* Chapter 5: The seal */}
             <ChapterShell
               id="chapter-seal"
-              className="relative z-10 flex w-full shrink-0 items-center px-6 py-14 lg:min-h-screen lg:w-[100vw] lg:px-16 lg:pb-28 lg:pt-12 motion-reduce:lg:min-h-0 motion-reduce:lg:w-full motion-reduce:lg:py-16"
+              className="relative z-10 flex w-full shrink-0 items-center px-6 py-14 lg:min-h-screen lg:w-[100vw] lg:px-16 lg:pb-16 lg:pt-24 motion-reduce:lg:min-h-0 motion-reduce:lg:w-full motion-reduce:lg:py-16"
             >
               <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-10 lg:grid-cols-12">
-                <div className="lg:col-span-5">
+                <div data-horiz-text="true" className="lg:col-span-5">
                   <div className="font-mono text-xs text-apricot-deep">05 · The seal</div>
                   <h2 className="mt-2 font-serif text-4xl leading-[1.06] tracking-[-0.02em] text-ink md:text-5xl">
                     Merge when you&apos;re ready. Undo when you&apos;re not. Sends wait 20 seconds.
@@ -693,20 +784,23 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
         {/* Chapter 6: The proof (Woven light-orange apricot cloth section) */}
         <ChapterShell
           id="chapter-proof"
-          className="mx-auto max-w-6xl px-6 pb-36 pt-5 md:px-10 md:pb-40 md:pt-6"
+          className="mx-auto max-w-6xl px-6 py-12 md:px-10 md:py-16"
         >
           <ProofChart summary={evalSummary} />
         </ChapterShell>
 
         <PinkingDivider seed={67} />
 
-        {/* Editorial studio flat-lay triptych showcasing tactile craft photos */}
+        {/* Editorial studio flat-lay triptych with 9-piece shatter scroll & 3D flip */}
         <AtelierCraftStrip />
+
+        {/* Calm Sage-Linen Safety Comparison Panel */}
+        <SafetyBoundarySection />
 
         <PinkingDivider seed={89} />
 
         {/* Chapter 7: Begin */}
-        <ChapterShell id="chapter-begin" className="pb-32 pt-10">
+        <ChapterShell id="chapter-begin" className="pb-24 pt-10">
           <Marquee />
 
           <div className="mx-auto max-w-4xl px-6 pt-14 text-center md:px-10">
@@ -727,14 +821,16 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
 
             <FinishedBowProp />
 
-            <div className="mt-4 font-mono text-xs text-apricot-deep">07 · Begin</div>
-            <h2 className="mt-2 font-serif text-[clamp(2.5rem,5.4vw,4.6rem)] leading-[1.02] tracking-[-0.02em] text-ink">
-              Your week, mended.
-            </h2>
-            <p className="mx-auto mt-4 max-w-[46ch] text-lg text-ink/85">
-              Inspect open snags across your week, review every stitch plan, and merge only what
-              feels right.
-            </p>
+            <div data-scroll-reveal="text">
+              <div className="mt-4 font-mono text-xs text-apricot-deep">07 · Begin</div>
+              <h2 className="mt-2 font-serif text-[clamp(2.5rem,5.4vw,4.6rem)] leading-[1.02] tracking-[-0.02em] text-ink">
+                Your week, mended.
+              </h2>
+              <p className="mx-auto mt-4 max-w-[46ch] text-lg text-ink/85">
+                Inspect open snags across your week, review every stitch plan, and merge only what
+                feels right.
+              </p>
+            </div>
 
             <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
               <Button href="/app" tone="primary">
@@ -752,9 +848,6 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
       <div className="pointer-events-none fixed bottom-4 right-4 z-40 max-w-[calc(100vw-2rem)]">
         <Toast message={liveToast} tone="healed" />
       </div>
-
-      {/* Fixed bottom-left 7 sewing-button navigation (after <main> for clean Tab order) */}
-      <SewingButtonNav activeIndex={activeChapter} onSelect={jumpToChapter} />
     </div>
   );
 }

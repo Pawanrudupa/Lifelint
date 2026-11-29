@@ -14,6 +14,7 @@ const config: Config = {
         turmeric: "rgb(var(--turmeric-rgb) / <alpha-value>)",
         snag: "rgb(var(--snag-rgb) / <alpha-value>)",
         healed: "rgb(var(--healed-rgb) / <alpha-value>)",
+        "sage-wash": "rgb(var(--sage-wash-rgb) / <alpha-value>)",
         thread: "rgb(var(--thread-rgb) / <alpha-value>)",
       },
       fontFamily: {

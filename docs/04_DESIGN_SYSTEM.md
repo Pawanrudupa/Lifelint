@@ -21,9 +21,10 @@ Life is a fabric. Commitments are threads. A violation is a **snag**. A fix is a
 | apricot-deep | `#B84B17` | warm persimmon strokes, links, fine threads, active stitch (5.4:1 on paper) |
 | turmeric | `#F0B323` | highlight, patches, focus halo |
 | snag | `#C6281E` | reserved ONLY for problems (snags, denials) |
-| healed | `#2F8F6B` | resolved state only |
+| healed | `#237857` | resolved state only (4.8:1+ on sage/paper) |
+| sage-wash | `#EAF3EE` | calm sage-linen safety contrast panel |
 | thread | `#CCC5BA` | idle threads, rules, disabled |
-Rules: acid green, harsh neon orange, and purple are banned. Red means problem, green means resolved; never decorative. Light-orange dyed panels (woven apricot cloth sections with a visible weave) are allowed for at most one landing chapter and are never the page default.
+Rules: acid green, harsh neon orange, and purple are banned. Red means problem, green means resolved; never decorative. Contrast ledger strips in espresso ink (`#1F1815` + `--apricot` accents) and sage-wash safety comparison bands connect directly to the light cotton atelier ground without replacing it as the page default.
 
 ### Type
 - Display: **Young Serif** (chunky, friendly old-style). Headlines 56-132px, tracking -0.02em, line-height 1.02. Never accent a single word in a headline.
@@ -82,7 +83,7 @@ Avoided: cold navy/blue tech-startup defaults (we use warm unbleached cotton, lu
 :root{
   --cotton:#F5F4EE; --paper:#FDFCF7; --ink:#1F1815;
   --apricot:#F7A96C; --apricot-wash:#FCE8D5; --apricot-deep:#B84B17;
-  --turmeric:#F0B323; --snag:#C6281E; --healed:#2F8F6B; --thread:#CCC5BA;
+  --turmeric:#F0B323; --snag:#C6281E; --healed:#237857; --thread:#CCC5BA;
   --print-shadow:3px 3px 0 rgba(31,24,21,.14);
   --ease-out:cubic-bezier(.2,.8,.2,1); --ease-inout:cubic-bezier(.65,0,.35,1);
   --d-fast:160ms; --d-base:320ms; --d-slow:640ms;

@@ -220,14 +220,15 @@ export function ThreadCanvas({
         ctx.fill();
         ctx.stroke();
 
-        // Compact time pill next to the snag knot
+        // Compact time pill dynamically sized to font metrics across OSes
+        ctx.font = '600 10px "Spline Sans Mono", ui-monospace, monospace';
+        const pillWidth = Math.max(60, Math.ceil(ctx.measureText(snag.label).width) + 12);
         ctx.fillStyle = paperColor;
         ctx.strokeStyle = inkColor;
         ctx.lineWidth = 1.3;
-        ctx.fillRect(pt.x + 12, pt.y - 20, 62, 18);
-        ctx.strokeRect(pt.x + 12, pt.y - 20, 62, 18);
+        ctx.fillRect(pt.x + 12, pt.y - 20, pillWidth, 18);
+        ctx.strokeRect(pt.x + 12, pt.y - 20, pillWidth, 18);
         ctx.fillStyle = snagColor;
-        ctx.font = "600 10px monospace";
         ctx.fillText(snag.label, pt.x + 17, pt.y - 8);
       }
     };

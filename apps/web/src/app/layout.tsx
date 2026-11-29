@@ -26,10 +26,42 @@ const splineSansMono = localFont({
   display: "swap",
 });
 
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+
 export const metadata: Metadata = {
-  title: "Lifelint — Your life, linted.",
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: "Lifelint — Your life, linted.",
+    template: "%s · Lifelint",
+  },
   description:
     "Reads your mail and calendar, checks that your commitments add up, and fixes what does not as reviewable patches you can undo.",
+  applicationName: "Lifelint",
+  keywords: [
+    "commitment checker",
+    "calendar lint",
+    "MCP assistant",
+    "reversible patches",
+    "schedule integrity",
+  ],
+  openGraph: {
+    type: "website",
+    title: "Lifelint — Your promises are threads.",
+    description:
+      "Checks mail and calendar commitments against clear rules and prepares verified, reversible patches.",
+    siteName: "Lifelint",
+    url: "/",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Lifelint — Your life, linted.",
+    description:
+      "Your promises are threads. Lifelint finds the ones about to snag.",
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
 };
 
 export const viewport: Viewport = {

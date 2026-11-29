@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start --port 3000",
     "typecheck": "tsc --noEmit",
-    "test:e2e": "playwright test",
+    "test:e2e": "playwright test tests/journey.spec.ts",
     "test:visual": "playwright test tests/visual.spec.ts",
     "lhci": "lhci autorun"
   },

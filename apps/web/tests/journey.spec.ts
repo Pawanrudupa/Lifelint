@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("Lifelint landing journey smoke & accessibility suite", () => {
-  test("desktop 1440x900 interactions, studio photos, and zero console errors", async ({
+  test("desktop 1440x900 interactions, flip cards, ledger strip, and zero console errors", async ({
     page,
   }) => {
     const consoleErrors: string[] = [];
@@ -18,7 +18,12 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     await page.goto("/", { waitUntil: "networkidle" });
     await page.waitForTimeout(1200);
 
-    // Single main landmark + visible hero essentials
+    // Top marquee ticker ribbon + floating pill header
+    await expect(page.getByText("LIFELINT · YOUR LIFE, LINTED").first()).toBeVisible();
+    const topNav = page.locator('nav[aria-label="Story chapters"]');
+    await expect(topNav).toBeVisible();
+
+    // Single main landmark + unobstructed Hero CTA
     const hero = page.locator("main section").first();
     await expect(page.locator("main")).toHaveCount(1);
     await expect(page.getByRole("heading", { level: 1 })).toContainText(
@@ -27,16 +32,36 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     await expect(hero.getByLabel("Week health: 43 out of 100")).toBeVisible();
     await expect(page.locator("canvas")).toBeVisible();
 
-    // Ensure Hero studio craft photograph loads eagerly with non-zero dimensions
+    // Ensure Hero studio craft photograph loads cleanly
     const heroImgBroken = await hero.locator("img").evaluateAll((imgs) =>
       imgs
-        .filter((img) => !(img as HTMLImageElement).complete || (img as HTMLImageElement).naturalWidth === 0)
+        .filter(
+          (img) =>
+            !(img as HTMLImageElement).complete || (img as HTMLImageElement).naturalWidth === 0
+        )
         .map((img) => img.getAttribute("src"))
     );
     expect(heroImgBroken).toEqual([]);
 
+    // Confirm top nav bar never overlaps Hero primary CTA
+    const navBox = await page.locator("header").boundingBox();
+    const heroCtaBox = await hero.getByRole("link", { name: "Open the Loom" }).boundingBox();
+    expect(navBox).not.toBeNull();
+    expect(heroCtaBox).not.toBeNull();
+    if (navBox && heroCtaBox) {
+      expect(heroCtaBox.y).toBeGreaterThan(navBox.y + navBox.height);
+    }
+
+    // Ledger dark espresso contrast strip toggle
+    const ledger = page.locator('section[aria-label="Week ledger metrics"]');
+    await expect(ledger.getByText("43 → 100")).toBeVisible();
+    await ledger.getByRole("button", { name: "Before scan" }).click();
+    await expect(ledger.getByText("Starting week health")).toBeVisible();
+    await ledger.getByRole("button", { name: "After patches" }).click();
+    await expect(ledger.getByText("43 → 100")).toBeVisible();
+
     // Ch 2: Roller button + live status announcement
-    await page.getByRole("button", { name: "Jump to chapter 2: roller" }).click();
+    await topNav.getByRole("button", { name: "Jump to chapter 2: roller" }).click();
     await page.waitForTimeout(1200);
     await page.getByRole("button", { name: "Run the roller" }).click();
     await expect(page.getByText("8 OF 8 SNAGS SPOTTED", { exact: true })).toBeVisible();
@@ -44,7 +69,7 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
 
     // Ch 4: Attach patch -> score 43 -> 67
     const ch4 = page.locator("#chapter-patch");
-    await page.getByRole("button", { name: "Jump to chapter 4: patch" }).click();
+    await topNav.getByRole("button", { name: "Jump to chapter 4: patch" }).click();
     await page.waitForTimeout(1200);
     await ch4.getByRole("button", { name: "Attach patch" }).click();
     await expect(
@@ -56,7 +81,7 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
 
     // Ch 5: Undo with seam ripper -> 43, Stitch patch -> 67
     const ch5 = page.locator("#chapter-seal");
-    await page.getByRole("button", { name: "Jump to chapter 5: seal" }).click();
+    await topNav.getByRole("button", { name: "Jump to chapter 5: seal" }).click();
     await page.waitForTimeout(1200);
     await ch5.getByRole("button", { name: "Undo with seam ripper" }).click();
     await expect(ch5.getByLabel("Week health: 43 out of 100")).toBeVisible();
@@ -64,12 +89,12 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     await expect(ch5.getByLabel("Week health: 67 out of 100")).toBeVisible();
 
     // Ch 6: Woven apricot proof panel with sample-figures label
-    await page.getByRole("button", { name: "Jump to chapter 6: proof" }).click();
+    await topNav.getByRole("button", { name: "Jump to chapter 6: proof" }).click();
     await page.waitForTimeout(1200);
     await expect(page.getByText("SAMPLE FIGURES · PENDING SUITE RUN")).toBeVisible();
     await expect(page.getByText("Median plan speed: 14 ms")).toBeVisible();
 
-    // Scroll craft photography strip into view and verify all visible studio images loaded cleanly
+    // Atelier craft gallery: all images loaded & 3D Flip Card interaction works
     const craftStrip = page.locator('section[aria-label="Lifelint tactile workbench gallery"]');
     await craftStrip.scrollIntoViewIfNeeded();
     await expect
@@ -84,11 +109,20 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
       )
       .toBe(true);
 
+    await craftStrip.getByRole("button", { name: "Flip card" }).first().click();
+    await expect(craftStrip.getByText("Promise Has Dedicated Work Time")).toBeVisible();
+    await craftStrip.getByRole("button", { name: "Back to photo" }).first().click();
+
+    // Safety comparison contrast band visible
+    const safety = page.locator('section[aria-label="Safety boundary comparison"]');
+    await safety.scrollIntoViewIfNeeded();
+    await expect(safety.getByText("QUARANTINED BY ARCHITECTURE")).toBeVisible();
+
     expect(consoleErrors).toEqual([]);
     expect(failedRequests).toEqual([]);
   });
 
-  test("responsive layouts at 390, 768, 1024, and 1440 have zero overflow and clear nav", async ({
+  test("responsive layouts at 390, 768, 1024, and 1440 have zero overflow and clear top nav", async ({
     page,
   }) => {
     for (const vp of [
@@ -111,20 +145,22 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
         await expect(nav).toBeHidden();
       } else {
         await expect(nav).toBeVisible();
-        await nav.getByRole("button", { name: "Jump to chapter 6: proof" }).click();
-        await page.waitForTimeout(1200);
-        const navBox = await nav.boundingBox();
-        const proofBox = await page.locator("#chapter-proof > div").boundingBox();
-        expect(navBox).not.toBeNull();
-        expect(proofBox).not.toBeNull();
-        if (navBox && proofBox) {
-          expect(proofBox.y + proofBox.height).toBeLessThanOrEqual(navBox.y);
+        const headerBox = await page.locator("header").boundingBox();
+        const heroCtaBox = await page
+          .locator("main section")
+          .first()
+          .getByRole("link", { name: "Open the Loom" })
+          .boundingBox();
+        expect(headerBox).not.toBeNull();
+        expect(heroCtaBox).not.toBeNull();
+        if (headerBox && heroCtaBox) {
+          expect(heroCtaBox.y).toBeGreaterThan(headerBox.y + headerBox.height);
         }
       }
     }
   });
 
-  test("reduced motion skips horizontal pin, stacks vertically, and draws static canvas", async ({
+  test("reduced motion skips horizontal pin, stacks vertically, and renders static canvas", async ({
     browser,
   }) => {
     const context = await browser.newContext({
@@ -134,7 +170,7 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     const page = await context.newPage();
     await page.goto("/", { waitUntil: "networkidle" });
 
-    // Confirm Ch 2..5 stack vertically (increasing Y, same X column) under reduced motion
+    // Confirm Ch 2..5 stack vertically under reduced motion
     const tops = await Promise.all(
       ["#chapter-roller", "#chapter-pattern", "#chapter-patch", "#chapter-seal"].map(
         async (sel) => (await page.locator(sel).boundingBox())?.y ?? -1
@@ -166,13 +202,14 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     await page.goto("/", { waitUntil: "networkidle" });
     await page.waitForTimeout(1100);
 
-    // Header links must appear cleanly before bottom-left floating chapter buttons
     await page.keyboard.press("Tab");
     const firstHref = await page.evaluate(() => document.activeElement?.getAttribute("href"));
     expect(firstHref).toBe("/");
     await page.keyboard.press("Tab");
-    const secondText = await page.evaluate(() => document.activeElement?.textContent?.trim());
-    expect(secondText).toBe("See the proof");
+    const secondAria = await page.evaluate(() =>
+      document.activeElement?.getAttribute("aria-label")
+    );
+    expect(secondAria).toBe("Jump to chapter 1: tangle");
 
     // /app route
     await page.goto("/app", { waitUntil: "networkidle" });
@@ -201,7 +238,6 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     const cdp = await context.newCDPSession(page);
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
 
-    // Move pointer over ThreadCanvas while measuring rAF frame cadence
     const canvasBox = await page.locator("canvas").boundingBox();
     expect(canvasBox).not.toBeNull();
     if (canvasBox) {
@@ -228,6 +264,7 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     );
 
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
+    await cdp.detach();
     console.log(`[4x-cpu-throttle] measured ThreadCanvas rAF FPS: ${fps}`);
     test.info().annotations.push({ type: "4x-cpu-fps", description: `${fps} fps` });
     expect(fps).toBeGreaterThanOrEqual(40);

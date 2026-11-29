@@ -1,0 +1,32 @@
+name: Feature or task group
+description: Plan a group of tasks from the master plan
+labels: ["type:feat"]
+body:
+  - type: input
+    id: phase
+    attributes:
+      label: Phase
+      placeholder: "P4"
+    validations:
+      required: true
+  - type: textarea
+    id: goal
+    attributes:
+      label: Goal
+      description: What should be true when this is done?
+    validations:
+      required: true
+  - type: textarea
+    id: tasks
+    attributes:
+      label: Tasks
+      description: Checklist of task ids and commit messages
+      placeholder: "- [ ] T4.14 feat(gcal): ..."
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+    validations:
+      required: true

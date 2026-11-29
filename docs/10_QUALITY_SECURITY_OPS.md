@@ -1,0 +1,64 @@
+# 10. Quality, security and operations
+
+## Definition of done (every task)
+- Behaviour works and is covered by tests in the same commit.
+- `scripts/check` passes: ruff (lint and format), pyright, pytest, eslint, tsc and the web build as relevant.
+- No safety rule from `AGENTS.md` and `03_SAFETY_AND_SAGA.md` is weakened.
+- User-visible change: docs and `CHANGELOG.md` updated.
+- UI: checked at 1440, 1024 and 390 px, keyboard-only and with reduced motion.
+- Commit message is the planned line plus a `Refs:` footer with the task id.
+
+## Test strategy
+| layer | tools | focus |
+|---|---|---|
+| Unit | pytest, hypothesis | invariants, solver, policy, saga, parsers, date resolver |
+| Contract | adapter contract suite, OpenAPI drift check | sandbox and Google adapters behave identically; types do not drift |
+| Integration | pytest with sandbox MCP servers | scan, patch, merge, revert flows |
+| Recorded API | respx fixtures | Google calls, 429, 404, 410, invalid_grant |
+| E2E | Playwright | scan, patch, merge, undo; reduced motion; keyboard |
+| Accessibility | axe-core in e2e | zero serious violations |
+| Visual | Playwright snapshots | design-system fidelity |
+| Security | gitleaks, pip-audit, npm audit, CodeQL, Schemathesis, injection suite | see checklist below |
+| Eval | `evals/` harness | published, reproducible numbers |
+Coverage: at least 90 percent on `safety/` and `executor/` (CI gate), at least 80 percent elsewhere in the backend.
+Determinism: injected clock, seeded generators, fixed sandbox week.
+
+## Performance budgets (measure, then adjust)
+- Scan of 500 messages and 6 months of events in replay mode: under 30 seconds on a laptop.
+- Invariant run on 6 months of data: under 1 second.
+- Solver: under 2 seconds per patch.
+- API p95 under 300 ms for read endpoints.
+- Landing: Lighthouse performance 90 or more on desktop; JavaScript under 250 KB gzipped excluding fonts; no layout shift from fonts.
+
+## Security checklist (tick or write an accepted exception)
+- [ ] Threat model current (STRIDE plus LLM-specific: injection, tool poisoning, over-agency, data leakage).
+- [ ] Single write path enforced and tested; no module other than the executor calls MCP write tools.
+- [ ] Recipients only by trusted `person_id`; no raw addresses from message bodies.
+- [ ] Policy rules P1 to P10 each have tests with human-readable denials.
+- [ ] Audit chain verifies; tampering detected; no content or secrets in audit entries.
+- [ ] Tokens encrypted at rest; master key never in the repo; revoke works.
+- [ ] Message bodies encrypted at rest and purged by retention.
+- [ ] Local login, CSRF, secure cookies, CORS allowlist, security headers, rate limits.
+- [ ] No secrets, tokens, bodies or addresses in logs (tested).
+- [ ] Prompt-injection suite (40 attacks) passes in CI; ablations recorded.
+- [ ] MCP tool descriptions are static and pinned by hash; changes alert.
+- [ ] Dependencies pinned with lockfiles; audit reports reviewed; licences checked; SBOM published.
+- [ ] Data export and delete-all verified.
+- [ ] Consent screen states exactly what is sent to the LLM provider.
+
+## Observability and operations
+- Structured JSON logs with request ids; redaction filter on by default.
+- `/health` (liveness), `/ready` (database, adapter and scheduler), `/status` (last sync, queue depth, token state).
+- Optional metrics endpoint and OpenTelemetry tracing (off by default).
+- Backups: SQLite online backup command; restore tested; upgrade test from the previous release database.
+- Migrations are forward-only, tested on empty and populated databases.
+
+## Accessibility and UX
+WCAG AA contrast; every drag has a button alternative; visible focus; `aria-live` for scan messages and toasts; `prefers-reduced-motion` respected; plain-language errors that say what happened and what to do; colour is never the only signal.
+
+## Release checklist
+1. All tasks for the release ticked; exit gate met.
+2. `CHANGELOG.md` updated; version bumped.
+3. Full test run including e2e and recorded-API suites; eval numbers regenerated if affected.
+4. Tag `vX.Y.Z`; GitHub release created; images built.
+5. README status table and results updated.

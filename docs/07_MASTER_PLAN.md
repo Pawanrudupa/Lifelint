@@ -30,7 +30,7 @@ M1 backend core, M2 lint and fix, M3 safety and saga, M4 landing journey (commit
 
 ## Phase A. Foundation (6)
 - [x] A1 docs(design): adopt the apricot palette v2, imagery rules and new landing sections (merge `04a_DESIGN_UPDATE_ORANGE.md` into `04_DESIGN_SYSTEM.md`)
-- [ ] A2 chore(repo): add .gitattributes, .editorconfig and MIT LICENSE
+- [x] A2 chore(repo): add .gitattributes, .editorconfig and MIT LICENSE
 - [ ] A3 docs(readme): replace README for a solo product project (no event or team wording)
 - [ ] A4 docs(context): remove event, team, demo and 24-hour wording from AGENTS.md and docs; adopt plan v2 and the workflows
 - [ ] A5 ci(github): add CI (api, web, secrets), PR template, issue templates and dependabot

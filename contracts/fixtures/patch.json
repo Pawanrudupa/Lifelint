@@ -1,0 +1,11 @@
+{
+  "id":"p_001","title":"Block time for Friday's logo pack and Dev's review",
+  "summary":"Adds two focus blocks that satisfy both promises without moving any fixed event.",
+  "violationIds":["v_001","v_004"],
+  "actions":[
+    {"id":"a_1","seq":1,"tool":"calendar_create_event","args":{"title":"Focus: logo pack for Rohan","start":"2026-12-03T14:00:00+05:30","end":"2026-12-03T17:00:00+05:30","kind":"work"},"risk":"reversible","rationale":"Latest free 3-hour window that ends 24 hours before the Friday 17:00 due time.","compensation":{"tool":"calendar_delete_event","args":{"event_id":"$result.event_id"}},"policy":{"decision":"allow","reason":"Reversible write on own calendar within daily budget"},"status":"pending"},
+    {"id":"a_2","seq":2,"tool":"calendar_create_event","args":{"title":"Review Dev's PR","start":"2026-12-03T09:30:00+05:30","end":"2026-12-03T10:30:00+05:30","kind":"work"},"risk":"reversible","rationale":"Morning slot before the Thursday 18:00 promise.","compensation":{"tool":"calendar_delete_event","args":{"event_id":"$result.event_id"}},"policy":{"decision":"allow","reason":"Reversible write on own calendar within daily budget"},"status":"pending"}
+  ],
+  "verification":{"resolves":["v_001","v_004"],"introduces":[],"scoreBefore":58,"scoreAfter":76},
+  "graphVersion":3,"status":"proposed"
+}

@@ -1,0 +1,102 @@
+# 01. Architecture
+
+## Flow
+```
+Demo workspace (workspace.db: mail + calendar)
+   ^ owned by two FastMCP servers: mail_server.py, calendar_server.py
+   | (stdio MCP; MCP_TRANSPORT=inproc is a same-interface fallback)
+McpGateway (the ONLY MCP client; reads open, writes only via executor)
+   v read tools
+Quarantined Extractor (LLM, NO tools, schema-validated JSON) -> facts (untrusted-derived)
+   v
+Graph builder -> nodes/edges + graph_version
+   v
+Invariant engine -> Violations
+   v
+Fixer (OR-Tools CP-SAT + structured drafter) -> candidate ChangeSet
+   v
+Shadow world: apply actions to an in-memory copy, re-lint -> verification
+   v
+PolicyGate (per action: allow | ask | deny) -> user review in UI
+   v approve
+SagaExecutor -> McpGateway write tools -> compensation stack, settle queue
+   v
+AuditLog (hash chain) -> UI (Loom, patch review, audit)
+```
+
+## Repo layout
+```
+lifelint/
+  AGENTS.md  README.md  .env.example
+  .agents/rules/  .agents/workflows/
+  docs/  contracts/{types.ts,fixtures/}
+  services/api/
+    requirements.txt
+    app/
+      main.py config.py deps.py
+      models.py                  # pydantic mirrors of contracts/types.ts
+      db.py                      # sqlite helpers, migrations, snapshot/restore
+      seed/ seed.py demo_week.json extraction_fixtures.json
+      llm/ provider.py mock.py claude.py cache.py prompts.py
+      mcp_servers/ mail_server.py calendar_server.py
+      mcp_gateway.py             # stdio client + inproc fallback
+      ingest/ extractor.py
+      graph/ builder.py queries.py
+      invariants/ base.py registry.py rules_*.py
+      fixer/ solver.py drafts.py grouping.py shadow.py
+      safety/ trust.py policy.py audit.py
+      executor/ saga.py settle.py
+      routes/ scan.py loom.py patches.py audit.py evals.py events.py
+    tests/
+  apps/web/                      # Next.js app (see doc 04)
+  evals/ run_evals.py naive_agent.py injection_suite.json extraction_set.json fault_injection_test.py
+```
+
+## Dependencies (ask before adding others)
+- API: fastapi, uvicorn[standard], pydantic>=2, python-dateutil, ortools, mcp (official Python SDK, FastMCP), anthropic, httpx, pytest, pytest-asyncio, ruff.
+- Web: next (App Router), react, typescript, tailwindcss, gsap (+ ScrollTrigger), lenis, zustand, clsx. No 3D library.
+- Fonts via next/font: Young Serif (display), Schibsted Grotesk (body), Spline Sans Mono (labels/data).
+
+## MCP servers (demo workspace, real MCP tool surface)
+mail_server tools:
+- `mail_list_messages(since_iso, limit)` read
+- `mail_get_message(id)` read
+- `mail_create_draft(to_person_id, subject, body)` draft; compensation `mail_delete_draft(draft_id)`
+- `mail_schedule_send(draft_id, delay_seconds)` irreversible; compensation `mail_cancel_send(send_id)` valid only inside the settle window
+- `mail_delete_draft(draft_id)`, `mail_cancel_send(send_id)`
+calendar_server tools:
+- `calendar_list_events(start_iso, end_iso)` read
+- `calendar_create_event(title, start, end, kind, location?)` reversible; compensation `calendar_delete_event`
+- `calendar_move_event(event_id, start, end)` reversible; compensation `calendar_move_event` back to previous times
+- `calendar_create_reminder(title, at)` reversible; compensation `calendar_delete_event`
+- `calendar_delete_event(event_id)`
+All write tools take an `idempotency_key`. Tool descriptions are static strings in code (no dynamic descriptions: avoids tool-poisoning surface). Real Gmail/Calendar adapters can later replace the servers with no change above the gateway.
+
+## LLM provider
+`LLM_MODE` selects behaviour:
+- `mock`: deterministic fixtures (`extraction_fixtures.json`, templated drafts). Default. Works offline.
+- `record`: call the API and cache each response by SHA-256 of (model, prompt, schema).
+- `replay`: serve from cache only. Use this at the venue.
+- `live`: call the API.
+Roles: **extractor** (model `LLM_MODEL_EXTRACTOR`, no tools, JSON-schema output, temperature 0) and **drafter** (model `LLM_MODEL_DRAFTER`, receives structured facts only, never raw message bodies). The "planner" is deterministic code (solver and rules).
+
+## API (all JSON; shapes in contracts/types.ts)
+- `POST /api/seed/reset` -> `{ok, now}`. Restores demo workspace and clears lifelint.db.
+- `POST /api/scan` -> `{scanId, graphVersion, violations: Violation[], score}`
+- `GET /api/events` (SSE) -> `ScanEvent` stream during a scan (ingest, extract, graph, lint, done). Used by the landing "Inspection" demo and the app's scan animation.
+- `GET /api/loom?from=&to=` -> `LoomResponse`
+- `GET /api/violations` -> `Violation[]`
+- `POST /api/patches` body `{violationIds}` -> `ChangeSet` (verified, status proposed)
+- `GET /api/patches/{id}` -> `ChangeSet`
+- `POST /api/patches/{id}/merge` body `{approvedActionIds, edits?}` -> `{status, actions, audit}`. Rejected with 409 if `graphVersion` drifted (re-plan).
+- `POST /api/patches/{id}/revert` -> `{status}`
+- `GET /api/audit` -> `{entries: AuditEntry[], chainValid: boolean}`
+- `GET /api/score` -> `{score, open: {high, medium, low}}`
+- `GET /api/evals/latest` -> eval summary for the proof section
+- Errors: `{error: {code, message}}`, human-readable, never stack traces.
+
+## Key sequences
+**Scan:** reset-safe read via gateway -> extractor (per message, parallel, schema validated) -> upsert people/facts -> build graph (increment `graph_version`) -> run invariants -> persist violations -> emit SSE events.
+**Patch:** pick violations -> fixer groups (max 5 actions per patch) -> CP-SAT solve -> shadow-world verify -> policy dry-run on every action -> persist as `proposed`.
+**Merge:** re-check graph_version -> human approval for each `ask` action -> executor runs actions in order, pushing compensations -> settle queue for irreversible -> audit every step -> status `merged`.
+**Revert:** run compensations in reverse order (idempotent) -> status `reverted` -> audit.

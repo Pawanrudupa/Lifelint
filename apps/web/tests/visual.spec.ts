@@ -1,0 +1,67 @@
+import { expect, test } from "@playwright/test";
+
+test.describe("Lifelint visual regression snapshots", () => {
+  test("desktop 1440x900 key sections match snapshots", async ({ browser }) => {
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      reducedMotion: "reduce",
+    });
+    const page = await context.newPage();
+    await page.goto("/", { waitUntil: "networkidle" });
+    await page.evaluate(() => document.fonts?.ready);
+
+    await expect(page).toHaveScreenshot("desktop-hero-1440.png", { maxDiffPixelRatio: 0.02 });
+
+    await page.locator("#chapter-tangle").scrollIntoViewIfNeeded();
+    await expect(page.locator("#chapter-tangle")).toHaveScreenshot("desktop-ch1-tangle.png", {
+      maxDiffPixelRatio: 0.02,
+    });
+
+    await page.locator("#chapter-patch").scrollIntoViewIfNeeded();
+    await page.getByRole("button", { name: "Attach patch" }).click();
+    await expect(page.locator("#chapter-patch")).toHaveScreenshot(
+      "desktop-ch4-patch-attached.png",
+      { maxDiffPixelRatio: 0.02 }
+    );
+
+    await page.locator("#chapter-proof").scrollIntoViewIfNeeded();
+    await expect(page.locator("#chapter-proof")).toHaveScreenshot("desktop-ch6-proof.png", {
+      maxDiffPixelRatio: 0.02,
+    });
+
+    const craftStrip = page.locator('section[aria-label="Lifelint tactile workbench gallery"]');
+    await craftStrip.scrollIntoViewIfNeeded();
+    await expect
+      .poll(async () =>
+        craftStrip.locator("img").evaluateAll((imgs) =>
+          imgs.every(
+            (img) =>
+              (img as HTMLImageElement).complete &&
+              (img as HTMLImageElement).naturalWidth > 0
+          )
+        )
+      )
+      .toBe(true);
+    await expect(craftStrip).toHaveScreenshot("desktop-craft-strip.png", {
+      maxDiffPixelRatio: 0.02,
+    });
+
+    await page.goto("/missing-thread-404", { waitUntil: "networkidle" });
+    await expect(page).toHaveScreenshot("desktop-404.png", { maxDiffPixelRatio: 0.02 });
+
+    await context.close();
+  });
+
+  test("mobile 390x844 hero matches snapshot", async ({ browser }) => {
+    const context = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      reducedMotion: "reduce",
+    });
+    const page = await context.newPage();
+    await page.goto("/", { waitUntil: "networkidle" });
+    await page.evaluate(() => document.fonts?.ready);
+
+    await expect(page).toHaveScreenshot("mobile-hero-390.png", { maxDiffPixelRatio: 0.02 });
+    await context.close();
+  });
+});

@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { fetchLoom } from "@/lib/api";
+import { Button } from "@/components/ui/Button";
 import { CareLabel } from "@/components/CareLabel";
 import { SpoolMeter } from "@/components/SpoolMeter";
 
@@ -11,7 +12,7 @@ export default async function LoomPlaceholderPage() {
     <main className="mx-auto flex min-h-screen max-w-4xl flex-col justify-center px-6 py-16">
       <div className="rounded-xl border-2 border-ink bg-paper p-8 shadow-print">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <CareLabel tone="indigo">THE LOOM · WORKBENCH PREVIEW</CareLabel>
+          <CareLabel tone="apricot">THE LOOM · WORKBENCH PREVIEW</CareLabel>
           <SpoolMeter score={loom.score} />
         </div>
         <h1 className="mt-6 font-serif text-4xl text-ink">The Loom is ready for Milestone 5.</h1>
@@ -20,9 +21,9 @@ export default async function LoomPlaceholderPage() {
           patch review, and audit hangtags arrive next.
         </p>
         <div className="mt-6">
-          <Link href="/" className="tactile-btn tactile-btn-paper">
+          <Button href="/" tone="paper">
             Return to story
-          </Link>
+          </Button>
         </div>
       </div>
     </main>

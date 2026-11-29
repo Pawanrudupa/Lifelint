@@ -25,53 +25,55 @@ export function ProofChart({ summary }: { summary: EvalSummary }) {
       label: "First-pass verified patches",
       valueText: `${summary.firstPlanVerifiedRate}% clean`,
       widthPct: Math.max(8, summary.firstPlanVerifiedRate),
-      tone: "bg-turmeric",
+      tone: "bg-apricot-deep",
     },
     {
       label: "Fault-rollback snapshot match",
       valueText: `${summary.faultInjectionPassRate}% identical`,
       widthPct: Math.max(8, summary.faultInjectionPassRate),
-      tone: "bg-indigo-wash",
+      tone: "bg-turmeric",
     },
   ];
 
   return (
-    <div className="indigo-weave relative rounded-xl border-2 border-ink px-6 py-8 text-paper shadow-print md:px-10 md:py-10">
+    <div className="apricot-weave relative rounded-xl border-2 border-ink px-6 py-7 text-ink shadow-print md:px-10 md:py-8">
       <div className="mx-auto max-w-5xl">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <span className="font-mono text-xs text-paper/90">Chapter 06 · The proof</span>
+          <span className="font-mono text-xs font-semibold text-ink">
+            Chapter 06 · The proof
+          </span>
           {summary.isSample ? (
-            <CareLabel tone="turmeric">SAMPLE FIGURES · PRE-RUN REFERENCE</CareLabel>
+            <CareLabel tone="turmeric">SAMPLE FIGURES · PENDING SUITE RUN</CareLabel>
           ) : (
             <CareLabel tone="healed">VERIFIED SUITE RESULTS</CareLabel>
           )}
         </div>
 
-        <h2 className="mt-3 max-w-3xl font-serif text-3xl leading-[1.08] tracking-tight text-paper md:text-5xl">
+        <h2 className="mt-2.5 max-w-3xl font-serif text-3xl leading-[1.06] tracking-tight text-ink md:text-[2.65rem]">
           {headline}
         </h2>
 
-        <p className="mt-3 max-w-2xl text-base text-paper/90 md:text-lg">
+        <p className="mt-2.5 max-w-2xl text-base text-ink/90">
           {summary.isSample
             ? "Every external message stays isolated from calendar and mail writes. Only trusted contacts, verified patches, and approved steps cross the boundary."
             : "Untrusted text never chooses recipients or tools, and every multi-step merge rolls back cleanly if any step fails."}
         </p>
 
         {/* Woven fabric bar ribbons */}
-        <div className="mt-6 space-y-4">
+        <div className="mt-5 space-y-3.5">
           {bars.map((bar) => (
             <div key={bar.label} className="space-y-1.5">
               <div className="flex items-baseline justify-between gap-3 text-sm">
-                <span className="font-medium text-paper">{bar.label}</span>
-                <span className="font-mono text-xs font-semibold text-paper">{bar.valueText}</span>
+                <span className="font-semibold text-ink">{bar.label}</span>
+                <span className="font-mono text-xs font-semibold text-ink">{bar.valueText}</span>
               </div>
-              <div className="h-6 w-full overflow-hidden rounded border-2 border-ink bg-paper/15 p-0.5">
+              <div className="h-6 w-full overflow-hidden rounded border-2 border-ink bg-paper p-0.5">
                 <div
                   className={`proof-bar h-full rounded-sm border border-ink/60 ${bar.tone}`}
                   style={{
                     width: `${bar.widthPct}%`,
                     backgroundImage:
-                      "repeating-linear-gradient(45deg, transparent 0 6px, rgba(26,31,61,0.12) 6px 8px)",
+                      "repeating-linear-gradient(45deg, transparent 0 6px, rgba(31,24,21,0.14) 6px 8px)",
                   }}
                 />
               </div>

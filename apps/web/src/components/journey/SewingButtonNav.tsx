@@ -39,12 +39,14 @@ export function SewingButtonNav({
             onClick={() => onSelect(idx, ch.id)}
             aria-current={active ? "step" : undefined}
             aria-label={`Jump to chapter ${idx + 1}: ${ch.label}`}
-            className="group flex flex-col items-center gap-0.5 rounded px-1.5 py-1 text-center transition-transform duration-150 hover:-translate-y-0.5 active:translate-y-0.5"
+            className={`group flex flex-col items-center gap-0.5 rounded px-1.5 py-1 text-center transition-transform duration-150 hover:-translate-y-0.5 active:translate-y-0.5 ${
+              active ? "bg-apricot-wash/75" : ""
+            }`}
           >
             <ButtonSvg className="h-7 w-7" active={active} />
             <span
               className={`font-mono text-[10px] leading-none ${
-                active ? "font-semibold text-indigo" : "text-ink/75 group-hover:text-ink"
+                active ? "font-semibold text-apricot-deep" : "text-ink/75 group-hover:text-ink"
               }`}
             >
               {ch.label}

@@ -33,7 +33,7 @@ export function NeedlePreloader() {
           <svg viewBox="0 0 120 28" className="h-7 w-28" fill="none">
             <path
               d="M6 14 C34 4, 66 24, 114 14"
-              stroke="var(--indigo)"
+              stroke="var(--apricot-deep)"
               strokeWidth="2.8"
               strokeLinecap="round"
             />

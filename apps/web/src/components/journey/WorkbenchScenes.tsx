@@ -1,14 +1,15 @@
 "use client";
 
 import React, { useRef, useState } from "react";
+import Image from "next/image";
 import type { ChangeSet, Violation } from "@contracts/types";
 import { handDrawnLine } from "@/lib/prng";
 import { CareLabel } from "@/components/CareLabel";
 import { Hangtag } from "@/components/Hangtag";
+import { LintRoller } from "@/components/LintRoller";
 import { Patch } from "@/components/Patch";
 import {
   ButtonSvg,
-  LintRollerSvg,
   NeedleSvg,
   SeamGaugeProp,
   SeamRipperSvg,
@@ -17,6 +18,8 @@ import {
 } from "@/components/RisoIllustrations";
 import { SnagPin } from "@/components/SnagPin";
 import { SpoolMeter } from "@/components/SpoolMeter";
+import { Button } from "@/components/ui/Button";
+import { BastingStitchTimeline } from "./BastingStitchTimeline";
 
 function formatShortDue(iso: string | null): string {
   if (!iso) return "No reply yet";
@@ -37,8 +40,8 @@ export function TangleWorkbench({ violations }: { violations: Violation[] }) {
   const overlapExample =
     violations.find((v) => v.invariant === "NO_OVERLAP") ?? violations[1];
 
-  const knotLineA = handDrawnLine(40, 140, 390, 155, 11, 8, 2.2);
-  const knotLineB = handDrawnLine(55, 195, 380, 110, 29, 8, 2.4);
+  const knotLineA = handDrawnLine(40, 125, 390, 140, 11, 8, 2.2);
+  const knotLineB = handDrawnLine(55, 175, 380, 95, 29, 8, 2.4);
 
   return (
     <div className="relative flex min-h-[40vh] flex-col justify-between rounded-lg border-2 border-ink bg-paper p-5 shadow-print md:p-7">
@@ -52,37 +55,36 @@ export function TangleWorkbench({ violations }: { violations: Violation[] }) {
         </div>
       </div>
 
-      {/* Hero Prop (~40% viewport scene): Tangled skein + red snag loops */}
-      <div className="relative my-3 flex items-center justify-center">
-        <svg viewBox="0 0 430 250" className="h-52 w-full max-w-[460px] md:h-64" fill="none">
-          {/* Top-left paper highlight & riso wash */}
-          <ellipse cx="215" cy="130" rx="146" ry="74" fill="var(--indigo-wash)" opacity="0.6" />
+      {/* Hero Prop: Tangled skein + red snag loops */}
+      <div className="relative my-2 flex items-center justify-center">
+        <svg viewBox="0 0 430 220" className="h-44 w-full max-w-[460px] md:h-52" fill="none">
+          <ellipse cx="215" cy="115" rx="146" ry="68" fill="var(--apricot-wash)" opacity="0.72" />
           <path d={knotLineA} stroke="var(--thread)" strokeWidth="2.5" />
           <path d={knotLineB} stroke="var(--ink)" strokeWidth="2" />
-          {/* Continuous indigo strand tangling into a messy loop */}
+          {/* Continuous persimmon-orange strand tangling into a messy loop */}
           <path
-            d="M20 128 C95 128, 125 60, 185 78 C245 96, 150 198, 212 195 C276 192, 232 62, 295 85 C345 103, 305 162, 410 142"
-            stroke="var(--indigo)"
+            d="M20 112 C95 112, 125 50, 185 68 C245 86, 150 180, 212 178 C276 175, 232 52, 295 75 C345 92, 305 145, 410 126"
+            stroke="var(--apricot-deep)"
             strokeWidth="3.5"
             strokeLinecap="round"
           />
           {/* Red tangled snag loop */}
           <path
-            d="M170 116 C188 76, 256 76, 250 128 C244 176, 174 172, 186 128 C194 98, 236 112, 224 142"
+            d="M170 104 C188 64, 256 64, 250 114 C244 162, 174 158, 186 114 C194 84, 236 98, 224 128"
             stroke="var(--snag)"
             strokeWidth="3.2"
             strokeLinecap="round"
           />
-          <circle cx="214" cy="126" r="7" fill="var(--snag)" stroke="var(--ink)" strokeWidth="2" />
+          <circle cx="214" cy="114" r="7" fill="var(--snag)" stroke="var(--ink)" strokeWidth="2" />
           <path
-            d="M214 126 L196 98 M214 126 L240 104 M214 126 L228 156"
+            d="M214 114 L196 86 M214 114 L240 92 M214 114 L228 144"
             stroke="var(--snag)"
             strokeWidth="2"
             strokeLinecap="round"
           />
           {/* Dropped safety pin prop */}
           <path
-            d="M320 212 L378 196 C386 194 388 206 380 208 L322 222 C312 224 310 214 320 212 Z"
+            d="M320 186 L378 170 C386 168 388 180 380 182 L322 196 C312 198 310 188 320 186 Z"
             fill="var(--paper)"
             stroke="var(--ink)"
             strokeWidth="2"
@@ -90,7 +92,10 @@ export function TangleWorkbench({ violations }: { violations: Violation[] }) {
         </svg>
       </div>
 
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      {/* Real fixture mail vs calendar stitch cross-check */}
+      <BastingStitchTimeline violations={violations} />
+
+      <div className="mt-4 flex flex-wrap items-end justify-between gap-3">
         <div className="flex flex-col gap-1.5">
           <SnagPin
             label={
@@ -113,10 +118,12 @@ export function InspectionWorkbench({
   violations,
   progress,
   onProgressChange,
+  onAnnounce,
 }: {
   violations: Violation[];
   progress: number;
   onProgressChange: (next: number) => void;
+  onAnnounce?: (message: string) => void;
 }) {
   const swatchRef = useRef<HTMLDivElement | null>(null);
   const [dragging, setDragging] = useState(false);
@@ -130,7 +137,11 @@ export function InspectionWorkbench({
     if (!el) return;
     const rect = el.getBoundingClientRect();
     const ratio = (clientX - rect.left) / Math.max(1, rect.width);
-    onProgressChange(Math.max(0, Math.min(1, ratio)));
+    const clamped = Math.max(0, Math.min(1, ratio));
+    onProgressChange(clamped);
+    if (clamped >= 0.9) {
+      onAnnounce?.(`Lint roller spotted all ${violations.length} snags.`);
+    }
   };
 
   return (
@@ -139,16 +150,24 @@ export function InspectionWorkbench({
         <CareLabel tone="snag">
           {caughtCount} OF {violations.length} SNAGS SPOTTED
         </CareLabel>
-        <button
-          type="button"
-          onClick={() => onProgressChange(pct > 0.85 ? 0.15 : 1)}
-          className="tactile-btn tactile-btn-paper text-sm"
+        <Button
+          tone="paper"
+          size="sm"
+          onClick={() => {
+            const next = pct > 0.85 ? 0.15 : 1;
+            onProgressChange(next);
+            onAnnounce?.(
+              next === 1
+                ? `Lint roller swept the week: ${violations.length} of ${violations.length} snags spotted.`
+                : "Lint roller reset to start."
+            );
+          }}
         >
           {pct > 0.85 ? "Reset roller" : "Run the roller"}
-        </button>
+        </Button>
       </div>
 
-      {/* Hero Interactive Swatch + Draggable Lint Roller (~40vh scene) */}
+      {/* Hero Interactive Swatch + Draggable Lint Roller */}
       <div
         ref={swatchRef}
         onPointerDown={(e) => {
@@ -197,7 +216,7 @@ export function InspectionWorkbench({
           className="pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2 transition-[left] duration-150 ease-out"
           style={{ left: `${10 + pct * 80}%` }}
         >
-          <LintRollerSvg className="h-28 w-28 drop-shadow-sm md:h-32 md:w-32" />
+          <LintRoller className="h-28 w-28 drop-shadow-sm md:h-32 md:w-32" progress={pct} />
         </div>
       </div>
 
@@ -236,14 +255,25 @@ const PATTERN_PIECES = [
 export function PatternWorkbench() {
   return (
     <div className="relative flex min-h-[40vh] flex-col justify-between rounded-lg border-2 border-ink bg-paper p-5 shadow-print md:p-7">
-      <div className="flex items-center justify-between">
-        <CareLabel tone="indigo">CUTTING LAYOUT · 4 CORE PATTERNS</CareLabel>
-        <div data-parallax="12">
-          <ThimbleSvg className="h-10 w-10" />
+      <div className="flex items-center justify-between gap-3">
+        <CareLabel tone="apricot">CUTTING LAYOUT · 4 CORE PATTERNS</CareLabel>
+        <div className="flex items-center gap-3">
+          <div className="hidden overflow-hidden rounded border-2 border-ink bg-cotton sm:block">
+            <Image
+              src="/images/atelier-pattern-bench.jpg"
+              alt="Dressmaking tracing paper, ruler, and apricot sewing pins"
+              width={112}
+              height={72}
+              className="h-12 w-20 object-cover"
+            />
+          </div>
+          <div data-parallax="12">
+            <ThimbleSvg className="h-10 w-10" />
+          </div>
         </div>
       </div>
 
-      {/* Cut-out dressmaking pattern pieces (~40vh scene) */}
+      {/* Cut-out dressmaking pattern pieces */}
       <div className="relative my-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
         {PATTERN_PIECES.map((piece, idx) => (
           <div
@@ -258,7 +288,9 @@ export function PatternWorkbench() {
               className="absolute -top-1.5 left-6 h-3 w-3 rotate-45 border-r-2 border-b-2 border-ink bg-paper"
               aria-hidden="true"
             />
-            <div className="font-mono text-[11px] font-semibold text-indigo">{piece.name}</div>
+            <div className="font-mono text-[11px] font-semibold text-apricot-deep">
+              {piece.name}
+            </div>
             <p className="mt-1 text-sm font-medium text-ink">{piece.rule}</p>
           </div>
         ))}
@@ -279,15 +311,26 @@ export function PatchWorkbench({
   patch,
   attached,
   onAttachChange,
+  onAnnounce,
 }: {
   patch: ChangeSet;
   attached: boolean;
   onAttachChange: (next: boolean) => void;
+  onAnnounce?: (message: string) => void;
 }) {
   const [dragOffset, setDragOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const dragStart = useRef<{ x: number; y: number } | null>(null);
   const firstAction = patch.actions[0];
   const secondAction = patch.actions[1];
+
+  const triggerAttach = (next: boolean) => {
+    onAttachChange(next);
+    onAnnounce?.(
+      next
+        ? `Tested on a copy of your week: fixes ${patch.verification.resolves.length}, creates ${patch.verification.introduces.length} new problems. Score ${patch.verification.scoreBefore} to ${patch.verification.scoreAfter}.`
+        : "Patch detached back to snag state."
+    );
+  };
 
   return (
     <div className="relative flex min-h-[40vh] flex-col justify-between rounded-lg border-2 border-ink bg-paper p-5 shadow-print md:p-7">
@@ -297,16 +340,16 @@ export function PatchWorkbench({
             ? `TESTED ON A COPY OF YOUR WEEK: FIXES ${patch.verification.resolves.length}, CREATES ${patch.verification.introduces.length} NEW PROBLEMS. SCORE ${patch.verification.scoreBefore} TO ${patch.verification.scoreAfter}.`
             : `PATCH ${patch.id.toUpperCase()} READY · SCORE ${patch.verification.scoreBefore} TO ${patch.verification.scoreAfter}`}
         </CareLabel>
-        <button
-          type="button"
-          onClick={() => onAttachChange(!attached)}
-          className={`tactile-btn text-sm ${attached ? "tactile-btn-paper" : "tactile-btn-primary"}`}
+        <Button
+          tone={attached ? "paper" : "primary"}
+          size="sm"
+          onClick={() => triggerAttach(!attached)}
         >
           {attached ? "Reset patch" : "Attach patch"}
-        </button>
+        </Button>
       </div>
 
-      {/* Hero Drag-to-Attach Zone (~40vh scene) */}
+      {/* Hero Drag-to-Attach Zone */}
       <div className="my-4 grid grid-cols-1 items-center gap-4 md:grid-cols-2">
         {/* Draggable Patch */}
         <div
@@ -319,11 +362,14 @@ export function PatchWorkbench({
             if (!dragStart.current || attached) return;
             const dx = e.clientX - dragStart.current.x;
             const dy = e.clientY - dragStart.current.y;
-            setDragOffset({ x: Math.max(-24, Math.min(140, dx)), y: Math.max(-24, Math.min(24, dy)) });
+            setDragOffset({
+              x: Math.max(-24, Math.min(140, dx)),
+              y: Math.max(-24, Math.min(24, dy)),
+            });
             if (dx > 55) {
               dragStart.current = null;
               setDragOffset({ x: 0, y: 0 });
-              onAttachChange(true);
+              triggerAttach(true);
             }
           }}
           onPointerUp={() => {
@@ -352,7 +398,7 @@ export function PatchWorkbench({
         <div
           className={`rounded-lg border-2 p-4 transition-colors duration-300 ${
             attached
-              ? "border-healed bg-indigo-wash/60 shadow-print"
+              ? "border-healed bg-apricot-wash/75 shadow-print"
               : "border-dashed border-snag bg-cotton"
           }`}
         >
@@ -406,10 +452,12 @@ export function SealWorkbench({
   patch,
   stitched,
   onStitchChange,
+  onAnnounce,
 }: {
   patch: ChangeSet;
   stitched: boolean;
   onStitchChange: (next: boolean) => void;
+  onAnnounce?: (message: string) => void;
 }) {
   const startScore = patch.verification.scoreBefore;
   const endScore = patch.verification.scoreAfter;
@@ -419,26 +467,32 @@ export function SealWorkbench({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <SpoolMeter score={stitched ? endScore : startScore} />
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => onStitchChange(true)}
-            className="tactile-btn tactile-btn-primary text-sm"
+          <Button
+            tone="primary"
+            size="sm"
+            onClick={() => {
+              onStitchChange(true);
+              onAnnounce?.("Merged. You can undo this.");
+            }}
             disabled={stitched}
           >
             Stitch patch
-          </button>
-          <button
-            type="button"
-            onClick={() => onStitchChange(false)}
-            className="tactile-btn tactile-btn-paper text-sm"
+          </Button>
+          <Button
+            tone="paper"
+            size="sm"
+            onClick={() => {
+              onStitchChange(false);
+              onAnnounce?.("Undone. Your week is back as it was.");
+            }}
             disabled={!stitched}
           >
             Undo with seam ripper
-          </button>
+          </Button>
         </div>
       </div>
 
-      {/* Hero Stitch & Seam Ripper Workbench (~40vh scene) */}
+      {/* Hero Stitch & Seam Ripper Workbench */}
       <div className="my-4 rounded-md border-2 border-ink bg-cotton p-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
@@ -457,7 +511,7 @@ export function SealWorkbench({
 
           <div className="flex items-center gap-3">
             <CareLabel tone="turmeric">SETTLE WINDOW: 20 SECONDS</CareLabel>
-            <SeamRipperSvg className="h-14 w-14" />
+            <SeamRipperSvg className="h-12 w-12" />
           </div>
         </div>
 
@@ -466,12 +520,19 @@ export function SealWorkbench({
           <line x1="16" y1="38" x2="424" y2="38" stroke="var(--thread)" strokeWidth="2" />
           {[70, 165, 265, 365].map((cx, idx) => (
             <g key={cx}>
-              <circle cx={cx} cy="38" r="5" fill="var(--paper)" stroke="var(--ink)" strokeWidth="1.8" />
+              <circle
+                cx={cx}
+                cy="38"
+                r="5"
+                fill="var(--paper)"
+                stroke="var(--ink)"
+                strokeWidth="1.8"
+              />
               {stitched ? (
                 <>
                   <path
                     d={`M ${cx - 18} 38 Q ${cx} 14 ${cx + 18} 38`}
-                    stroke="var(--indigo)"
+                    stroke="var(--apricot-deep)"
                     strokeWidth="2.8"
                     strokeLinecap="round"
                   />
@@ -490,13 +551,27 @@ export function SealWorkbench({
         </svg>
       </div>
 
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <Hangtag
           label={stitched ? "Merged. You can undo this." : "Undone. Your week is back as it was."}
           detail="Settle timer holds outgoing sends for 20s"
         />
-        <div data-parallax="12">
-          <SpoolSvg className="h-12 w-10" fillRatio={stitched ? endScore / 100 : startScore / 100} />
+        <div className="flex items-center gap-3">
+          <div className="hidden overflow-hidden rounded border-2 border-ink bg-cotton sm:block">
+            <Image
+              src="/images/atelier-mended-seam.jpg"
+              alt="Macro view of apricot stitches securing a cream linen patch"
+              width={96}
+              height={64}
+              className="h-11 w-16 object-cover"
+            />
+          </div>
+          <div data-parallax="12">
+            <SpoolSvg
+              className="h-12 w-10"
+              fillRatio={stitched ? endScore / 100 : startScore / 100}
+            />
+          </div>
         </div>
       </div>
     </div>
@@ -510,28 +585,28 @@ export function FinishedBowProp() {
       <path
         d="M130 60 C95 20, 40 35, 65 72 C85 95, 118 72, 130 60 Z M130 60 C165 20, 220 35, 195 72 C175 95, 142 72, 130 60 Z"
         fill="var(--turmeric)"
-        opacity="0.45"
+        opacity="0.48"
         transform="translate(3, 3)"
       />
-      {/* Bow loops */}
+      {/* Light-orange bow loops */}
       <path
         d="M128 58 C92 18, 36 32, 62 70 C82 94, 116 70, 128 58 Z"
-        fill="var(--indigo-wash)"
-        stroke="var(--indigo)"
+        fill="var(--apricot)"
+        stroke="var(--apricot-deep)"
         strokeWidth="3"
         strokeLinejoin="round"
       />
       <path
         d="M128 58 C164 18, 220 32, 194 70 C174 94, 140 70, 128 58 Z"
-        fill="var(--indigo-wash)"
-        stroke="var(--indigo)"
+        fill="var(--apricot)"
+        stroke="var(--apricot-deep)"
         strokeWidth="3"
         strokeLinejoin="round"
       />
       {/* Bow tails */}
       <path
         d="M126 61 L96 106 M130 61 L160 106"
-        stroke="var(--indigo)"
+        stroke="var(--apricot-deep)"
         strokeWidth="3"
         strokeLinecap="round"
       />

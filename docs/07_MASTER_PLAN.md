@@ -14,7 +14,7 @@ Lifelint is a real product built by one person with no deadline. Plan v1 (310 ta
 - **Live:** real Google Calendar and Gmail through our MCP servers. Read-only by default; writes only after an explicit opt-in.
 
 ## Current state (done)
-M1 backend core, M2 lint and fix, M3 safety and saga, M4 landing journey (commit cf1ad41) are pushed. The M5 plan exists but is **parked** until A1 to A6 and B1 are committed.
+M1 backend core, M2 lint and fix, M3 safety and saga, M4 landing journey (commit cf1ad41) are pushed. The M5 plan exists but is **parked** until A1 to A6, B1 and B1b are committed.
 
 ## Release map
 | tag | after |
@@ -29,7 +29,7 @@ M1 backend core, M2 lint and fix, M3 safety and saga, M4 landing journey (commit
 ---
 
 ## Phase A. Foundation (6)
-- [ ] A1 docs(design): adopt the apricot palette v2, imagery rules and new landing sections (merge `04a_DESIGN_UPDATE_ORANGE.md` into `04_DESIGN_SYSTEM.md`)
+- [x] A1 docs(design): adopt the apricot palette v2, imagery rules and new landing sections (merge `04a_DESIGN_UPDATE_ORANGE.md` into `04_DESIGN_SYSTEM.md`)
 - [ ] A2 chore(repo): add .gitattributes, .editorconfig and MIT LICENSE
 - [ ] A3 docs(readme): replace README for a solo product project (no event or team wording)
 - [ ] A4 docs(context): remove event, team, demo and 24-hour wording from AGENTS.md and docs; adopt plan v2 and the workflows

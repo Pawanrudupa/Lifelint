@@ -1,0 +1,32 @@
+# Secrets and local environment
+.env
+.env.local
+.env.*.local
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# SQLite databases and runtime artifacts
+services/api/data/
+*.db
+*.db-shm
+*.db-wal
+
+# LLM record/replay cache (if containing real responses, keep explicit or manage carefully)
+# Node / Next.js
+apps/web/node_modules/
+apps/web/.next/
+apps/web/out/
+node_modules/
+.next/
+
+# OS / Editor
+.DS_Store
+Thumbs.db

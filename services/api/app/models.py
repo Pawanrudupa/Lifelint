@@ -1,0 +1,213 @@
+"""Pydantic v2 models mirroring contracts/types.ts and extractor output schemas."""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic.alias_generators import to_camel
+
+InvariantId = Literal[
+    "PROMISE_HAS_SLOT",
+    "NO_OVERLAP",
+    "TRAVEL_BUFFER",
+    "DEADLINE_RUNWAY",
+    "DATE_DISAGREEMENT",
+    "RENEWAL_REMINDER",
+    "UNANSWERED_REQUEST",
+    "FOCUS_FLOOR",
+]
+Severity = Literal["high", "medium", "low"]
+Trust = Literal["trusted", "untrusted"]
+Risk = Literal["read", "draft", "reversible", "irreversible"]
+ViolationStatus = Literal["open", "patched", "merged", "dismissed"]
+CalEventKind = Literal["meeting", "work", "reminder", "personal"]
+CommitmentKind = Literal["promise", "request", "deadline", "renewal"]
+PolicyDecision = Literal["allow", "ask", "deny"]
+ActionStatus = Literal["pending", "done", "failed", "compensated"]
+PatchStatus = Literal["proposed", "merging", "merged", "reverted", "failed"]
+AuditActor = Literal["user", "system", "extractor", "policy", "executor"]
+ScanEventType = Literal["ingest", "extract", "graph", "lint", "done"]
+FactKind = Literal["promise", "request", "deadline", "renewal", "date_change", "none"]
+FactOwner = Literal["me", "other"]
+
+
+class CamelModel(BaseModel):
+    """Base model using camelCase JSON serialization aliases matching contracts/types.ts."""
+
+    model_config = ConfigDict(
+        alias_generator=to_camel,
+        populate_by_name=True,
+        extra="forbid",
+    )
+
+
+class Evidence(CamelModel):
+    source_type: Literal["mail", "event", "fact"]
+    source_id: str
+    quote: str | None = None
+    trust: Trust
+
+
+class Violation(CamelModel):
+    id: str
+    invariant: InvariantId
+    severity: Severity
+    title: str
+    explanation: str
+    evidence: list[Evidence]
+    entity_ids: list[str]
+    due_at: str | None = None
+    status: ViolationStatus
+
+
+class CalEvent(CamelModel):
+    id: str
+    title: str
+    start: str
+    end: str
+    location: str | None = None
+    movable: bool
+    kind: CalEventKind
+
+
+class Commitment(CamelModel):
+    id: str
+    kind: CommitmentKind
+    text: str
+    counterparty_id: str | None = None
+    due_at: str | None = None
+    effort_min: int | None = None
+    source_message_id: str
+    confidence: float
+
+
+class PolicyResult(CamelModel):
+    decision: PolicyDecision
+    reason: str
+
+
+class CompensationRef(CamelModel):
+    tool: str
+    args: dict[str, Any]
+
+
+class PatchAction(CamelModel):
+    id: str
+    seq: int
+    tool: str
+    args: dict[str, Any]
+    risk: Risk
+    rationale: str
+    compensation: CompensationRef | None = None
+    policy: PolicyResult
+    status: ActionStatus
+
+
+class VerificationResult(CamelModel):
+    resolves: list[str]
+    introduces: list[str]
+    score_before: int
+    score_after: int
+
+
+class ChangeSet(CamelModel):
+    id: str
+    title: str
+    summary: str
+    violation_ids: list[str]
+    actions: list[PatchAction]
+    verification: VerificationResult
+    graph_version: int
+    status: PatchStatus
+
+
+class AuditEntry(CamelModel):
+    seq: int
+    ts: str
+    actor: AuditActor
+    event: str
+    payload: dict[str, Any]
+    hash: str
+    prev_hash: str
+
+
+class ScanEvent(CamelModel):
+    type: ScanEventType
+    ts: str
+    message: str
+    count: int | None = None
+
+
+class LoomResponse(CamelModel):
+    now: str
+    days: list[str]
+    events: list[CalEvent]
+    commitments: list[Commitment]
+    violations: list[Violation]
+    score: int
+
+
+def _validate_iso8601(value: str | None) -> str | None:
+    if value is None:
+        return None
+    datetime.fromisoformat(value)
+    return value
+
+
+class ExtractedFact(BaseModel):
+    """Strict schema produced by the quarantined extractor LLM (no extra fields)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    kind: FactKind
+    owner: FactOwner
+    counterparty_name: str | None = None
+    counterparty_email: str | None = None
+    text: str = Field(max_length=140)
+    due_at: str | None = None
+    effort_min: int | None = Field(default=None, ge=0, le=600)
+    event_ref: str | None = None
+    new_start: str | None = None
+    amount_inr: int | None = None
+    quote: str = Field(max_length=160)
+    confidence: float = Field(ge=0.0, le=1.0)
+
+    @field_validator("due_at", "new_start")
+    @classmethod
+    def check_iso8601(cls, v: str | None) -> str | None:
+        return _validate_iso8601(v)
+
+
+class ExtractionResult(BaseModel):
+    """Top-level schema returned per message by the quarantined extractor."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    message_id: str
+    facts: list[ExtractedFact]
+
+
+class SeedResetResponse(CamelModel):
+    ok: bool
+    now: str
+
+
+class ScanResponse(CamelModel):
+    scan_id: str
+    graph_version: int
+    facts_count: int
+    suspicious_count: int
+    violations: list[Violation]
+    score: int
+    score_is_stub: bool = True
+
+
+class ErrorDetail(CamelModel):
+    code: str
+    message: str
+
+
+class ErrorResponse(CamelModel):
+    error: ErrorDetail

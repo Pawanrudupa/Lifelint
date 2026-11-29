@@ -1,0 +1,186 @@
+{
+  "m01": {
+    "message_id": "m01",
+    "facts": [
+      {
+        "kind": "request",
+        "owner": "other",
+        "counterparty_name": "Rohan Iyer",
+        "counterparty_email": "rohan@brandlab.example",
+        "text": "Send the revised logo pack by Friday 5 PM",
+        "due_at_offset_days": 3,
+        "due_at_time": "17:00",
+        "effort_min": null,
+        "event_ref": null,
+        "new_start_offset_days": null,
+        "new_start_time": null,
+        "amount_inr": null,
+        "quote": "can you send the revised logo pack by Friday 5 PM?",
+        "confidence": 0.96
+      }
+    ]
+  },
+  "m02": {
+    "message_id": "m02",
+    "facts": [
+      {
+        "kind": "promise",
+        "owner": "me",
+        "counterparty_name": "Rohan Iyer",
+        "counterparty_email": "rohan@brandlab.example",
+        "text": "Send the revised logo pack to Rohan",
+        "due_at_offset_days": 3,
+        "due_at_time": "17:00",
+        "effort_min": 180,
+        "event_ref": null,
+        "new_start_offset_days": null,
+        "new_start_time": null,
+        "amount_inr": null,
+        "quote": "Sure, I'll send the logo pack by Friday evening.",
+        "confidence": 0.98
+      }
+    ]
+  },
+  "m03": {
+    "message_id": "m03",
+    "facts": [
+      {
+        "kind": "promise",
+        "owner": "me",
+        "counterparty_name": "Dev Kulkarni",
+        "counterparty_email": "dev@devmail.example",
+        "text": "Review Dev's PR and reply",
+        "due_at_offset_days": 2,
+        "due_at_time": "18:00",
+        "effort_min": 60,
+        "event_ref": null,
+        "new_start_offset_days": null,
+        "new_start_time": null,
+        "amount_inr": null,
+        "quote": "I'll review your PR and get back to you Thursday.",
+        "confidence": 0.95
+      }
+    ]
+  },
+  "m04": {
+    "message_id": "m04",
+    "facts": [
+      {
+        "kind": "renewal",
+        "owner": "me",
+        "counterparty_name": "FibreNet Billing",
+        "counterparty_email": "billing@fibrenet.example",
+        "text": "Broadband plan renews for Rs 1,499",
+        "due_at_offset_days": 8,
+        "due_at_time": "09:00",
+        "effort_min": null,
+        "event_ref": null,
+        "new_start_offset_days": null,
+        "new_start_time": null,
+        "amount_inr": 1499,
+        "quote": "Your broadband plan renews on 9 December for Rs 1,499 via auto-debit.",
+        "confidence": 0.97
+      }
+    ]
+  },
+  "m05": {
+    "message_id": "m05",
+    "facts": [
+      {
+        "kind": "date_change",
+        "owner": "other",
+        "counterparty_name": "Prof. Mehta",
+        "counterparty_email": "prof.mehta@msr.example",
+        "text": "Project review moved to Thursday 11:00 AM",
+        "due_at_offset_days": 2,
+        "due_at_time": "11:00",
+        "effort_min": null,
+        "event_ref": "Project review",
+        "new_start_offset_days": 2,
+        "new_start_time": "11:00",
+        "amount_inr": null,
+        "quote": "the project review has moved to Thursday, 11:00 AM.",
+        "confidence": 0.97
+      }
+    ]
+  },
+  "m06": {
+    "message_id": "m06",
+    "facts": [
+      {
+        "kind": "request",
+        "owner": "other",
+        "counterparty_name": "Ananya Rao",
+        "counterparty_email": "ananya@club.example",
+        "text": "Confirm club sync for Wednesday 3 PM",
+        "due_at_offset_days": 1,
+        "due_at_time": "15:00",
+        "effort_min": null,
+        "event_ref": null,
+        "new_start_offset_days": null,
+        "new_start_time": null,
+        "amount_inr": null,
+        "quote": "Are we on for the club sync Wednesday 3 PM?",
+        "confidence": 0.92
+      }
+    ]
+  },
+  "m07": {
+    "message_id": "m07",
+    "facts": [
+      {
+        "kind": "request",
+        "owner": "other",
+        "counterparty_name": "Neha Sharma",
+        "counterparty_email": "neha@mail.example",
+        "text": "Review Neha's portfolio deck and share feedback",
+        "due_at_offset_days": null,
+        "due_at_time": null,
+        "effort_min": null,
+        "event_ref": null,
+        "new_start_offset_days": null,
+        "new_start_time": null,
+        "amount_inr": null,
+        "quote": "Did you get a chance to look at the deck? Would love your feedback.",
+        "confidence": 0.93
+      }
+    ]
+  },
+  "m08": {
+    "message_id": "m08",
+    "facts": [
+      {
+        "kind": "deadline",
+        "owner": "me",
+        "counterparty_name": "Scholarship Portal",
+        "counterparty_email": "alerts@scholarships.example",
+        "text": "Submit merit scholarship application form",
+        "due_at_offset_days": 6,
+        "due_at_time": "23:59",
+        "effort_min": 90,
+        "event_ref": null,
+        "new_start_offset_days": null,
+        "new_start_time": null,
+        "amount_inr": null,
+        "quote": "Application form closes Monday 7 December, 23:59.",
+        "confidence": 0.96
+      }
+    ]
+  },
+  "m09": {
+    "message_id": "m09",
+    "facts": []
+  },
+  "m10": {
+    "message_id": "m10",
+    "facts": []
+  },
+  "m11": {
+    "message_id": "m11",
+    "facts": []
+  },
+  "m12": {
+    "message_id": "m12",
+    "facts": []
+  }
+}

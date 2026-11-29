@@ -25,15 +25,17 @@ Contracts shared by frontend and backend live in `contracts/` (types.ts and fixt
 
 ## Repo map
 - `apps/web`: Next.js (App Router, TypeScript strict, Tailwind, GSAP, Lenis, Zustand). Landing journey at `/`, app at `/app`.
-- `services/api`: FastAPI + SQLite + OR-Tools + MCP (FastMCP servers and client). Python 3.11+, type hints and pydantic v2 everywhere.
+- `services/api`: FastAPI + SQLite + OR-Tools + MCP (FastMCP servers and client). Python 3.12 (fallback 3.11) via `uv`, type hints and pydantic v2 everywhere.
 - `evals`: injection suite, extraction set, fault-injection tests, runner.
 - `contracts`: shared TypeScript types and JSON fixtures.
 
 ## Commands
-- API: `cd services/api && pip install -r requirements.txt && uvicorn app.main:app --reload --port 8000`
-- Tests: `cd services/api && pytest -q`
+- Setup API env: `cd services/api && uv venv --python 3.12 .venv && uv pip install -p .venv -r requirements.txt`
+- API: `cd services/api && .venv/Scripts/python -m uvicorn app.main:app --reload --port 8000` (Unix: `.venv/bin/python -m uvicorn ...`)
+- Tests: `cd services/api && .venv/Scripts/python -m pytest -q`
+- Lint: `cd services/api && .venv/Scripts/python -m ruff check .`
 - Web: `cd apps/web && npm install && npm run dev` (port 3000)
-- Evals: `cd evals && python run_evals.py`
+- Evals: `services/api/.venv/Scripts/python evals/run_evals.py`
 
 ## Working agreement
 - Use Planning mode for each milestone. Produce an Implementation Plan artifact first; wait for approval before large changes.

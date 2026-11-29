@@ -1,0 +1,140 @@
+"""Append-only SHA-256 hash-chained audit log."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from pathlib import Path
+from typing import Any
+
+from app.db import connect, init_lifelint_db
+from app.models import AuditActor, AuditEntry
+
+GENESIS_HASH = "0" * 64
+
+
+def _canonical_json(data: dict[str, Any]) -> str:
+    return json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+
+
+def compute_entry_hash(
+    prev_hash: str,
+    ts: str,
+    actor: str,
+    event: str,
+    payload: dict[str, Any],
+) -> str:
+    """Compute the SHA-256 chain hash for a single audit log entry."""
+    body = _canonical_json(
+        {
+            "ts": ts,
+            "actor": actor,
+            "event": event,
+            "payload": payload,
+        }
+    )
+    return hashlib.sha256((prev_hash + body).encode("utf-8")).hexdigest()
+
+
+def append(
+    db_path: Path,
+    actor: AuditActor,
+    event: str,
+    payload: dict[str, Any],
+    ts: str,
+) -> AuditEntry:
+    """Append an entry to the hash-chained audit_log table and return it."""
+    init_lifelint_db(db_path)
+    payload_json = _canonical_json(payload)
+
+    with connect(db_path) as conn:
+        last = conn.execute(
+            "SELECT hash FROM audit_log ORDER BY seq DESC LIMIT 1"
+        ).fetchone()
+        prev_hash = str(last["hash"]) if last is not None else GENESIS_HASH
+        entry_hash = compute_entry_hash(prev_hash, ts, actor, event, payload)
+        cursor = conn.execute(
+            "INSERT INTO audit_log (ts, actor, event, payload, prev_hash, hash) "
+            "VALUES (?, ?, ?, ?, ?, ?)",
+            (ts, actor, event, payload_json, prev_hash, entry_hash),
+        )
+        seq = int(cursor.lastrowid or 0)
+
+    return AuditEntry(
+        seq=seq,
+        ts=ts,
+        actor=actor,
+        event=event,
+        payload=payload,
+        hash=entry_hash,
+        prev_hash=prev_hash,
+    )
+
+
+def verify(db_path: Path) -> tuple[bool, int | None]:
+    """Verify the full audit hash chain from genesis.
+
+    Returns (True, None) if valid, else (False, first_invalid_seq).
+    """
+    init_lifelint_db(db_path)
+    with connect(db_path) as conn:
+        rows = conn.execute(
+            "SELECT seq, ts, actor, event, payload, prev_hash, hash "
+            "FROM audit_log ORDER BY seq ASC"
+        ).fetchall()
+
+    expected_prev = GENESIS_HASH
+    for row in rows:
+        seq = int(row["seq"])
+        if str(row["prev_hash"]) != expected_prev:
+            return False, seq
+        try:
+            payload = json.loads(str(row["payload"]))
+        except json.JSONDecodeError:
+            return False, seq
+        expected_hash = compute_entry_hash(
+            expected_prev,
+            str(row["ts"]),
+            str(row["actor"]),
+            str(row["event"]),
+            payload,
+        )
+        if str(row["hash"]) != expected_hash:
+            return False, seq
+        expected_prev = expected_hash
+
+    return True, None
+
+
+def list_entries(
+    db_path: Path,
+    actor: AuditActor | None = None,
+) -> tuple[list[AuditEntry], bool]:
+    """Return audit entries (newest first) alongside full chain validity."""
+    chain_valid, _ = verify(db_path)
+    with connect(db_path) as conn:
+        if actor is not None:
+            rows = conn.execute(
+                "SELECT seq, ts, actor, event, payload, prev_hash, hash "
+                "FROM audit_log WHERE actor = ? ORDER BY seq DESC",
+                (actor,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT seq, ts, actor, event, payload, prev_hash, hash "
+                "FROM audit_log ORDER BY seq DESC"
+            ).fetchall()
+
+    entries = [
+        AuditEntry(
+            seq=int(row["seq"]),
+            ts=str(row["ts"]),
+            actor=row["actor"],
+            event=str(row["event"]),
+            payload=json.loads(str(row["payload"])),
+            hash=str(row["hash"]),
+            prev_hash=str(row["prev_hash"]),
+        )
+        for row in rows
+    ]
+    return entries, chain_valid

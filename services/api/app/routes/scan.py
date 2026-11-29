@@ -1,7 +1,8 @@
-"""Seed reset and scan routes (M1 core pipeline)."""
+"""Seed reset and full scan routes (ingest -> graph -> invariants)."""
 
 from __future__ import annotations
 
+import json
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
@@ -9,7 +10,9 @@ from fastapi import APIRouter, Depends
 from app.config import Settings, get_settings
 from app.db import connect, init_all_dbs
 from app.deps import get_llm_provider, get_mcp_gateway
+from app.graph.builder import build_graph
 from app.ingest.extractor import ingest_messages
+from app.invariants.registry import run_invariants
 from app.models import ScanResponse, SeedResetResponse
 from app.safety import audit
 from app.seed.seed import reset_seed
@@ -27,11 +30,7 @@ def seed_reset(settings: SettingsDep) -> SeedResetResponse:
 
 @router.post("/scan", response_model=ScanResponse)
 async def run_scan(settings: SettingsDep) -> ScanResponse:
-    """Read messages via MCP, run quarantined extraction, and persist facts.
-
-    Note: In M1, violations is [] and score=100 is a stub (score_is_stub=True)
-    until M2 implements the graph builder and 8 invariants.
-    """
+    """Read mail and calendar via MCP, extract facts, build graph, and run invariants."""
     init_all_dbs(settings.workspace_db, settings.lifelint_db)
 
     with connect(settings.lifelint_db) as conn:
@@ -53,6 +52,7 @@ async def run_scan(settings: SettingsDep) -> ScanResponse:
     gateway = get_mcp_gateway(settings)
     llm = get_llm_provider(settings)
     messages = await gateway.list_messages(limit=200)
+    events = await gateway.list_events()
 
     summary = ingest_messages(
         messages=messages,
@@ -69,6 +69,56 @@ async def run_scan(settings: SettingsDep) -> ScanResponse:
             (scan_id, settings.demo_now, settings.demo_now, next_gv),
         )
 
+    world = build_graph(
+        workspace_db=settings.workspace_db,
+        lifelint_db=settings.lifelint_db,
+        scan_id=scan_id,
+        graph_version=next_gv,
+        now_iso=settings.demo_now,
+        raw_events=events,
+        raw_messages=messages,
+    )
+
+    violations, score = run_invariants(
+        world,
+        include_focus_floor=settings.focus_floor_enabled,
+    )
+
+    with connect(settings.lifelint_db) as conn:
+        conn.execute("DELETE FROM violations WHERE scan_id = ?", (scan_id,))
+        for v in violations:
+            conn.execute(
+                "INSERT INTO violations (id, invariant, severity, title, explanation, "
+                "evidence, entity_ids, due_at, status, scan_id) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    v.id,
+                    v.invariant,
+                    v.severity,
+                    v.title,
+                    v.explanation,
+                    json.dumps([e.model_dump(by_alias=True) for e in v.evidence]),
+                    json.dumps(v.entity_ids),
+                    v.due_at,
+                    v.status,
+                    scan_id,
+                ),
+            )
+
+    for v in violations:
+        audit.append(
+            settings.lifelint_db,
+            actor="system",
+            event="violation.found",
+            payload={
+                "violation_id": v.id,
+                "invariant": v.invariant,
+                "severity": v.severity,
+                "scan_id": scan_id,
+            },
+            ts=settings.demo_now,
+        )
+
     audit.append(
         settings.lifelint_db,
         actor="system",
@@ -79,6 +129,8 @@ async def run_scan(settings: SettingsDep) -> ScanResponse:
             "facts_count": summary.facts_count,
             "suspicious_count": summary.suspicious_count,
             "rejected_count": summary.rejected_count,
+            "violations_count": len(violations),
+            "score": score,
         },
         ts=settings.demo_now,
     )
@@ -88,7 +140,7 @@ async def run_scan(settings: SettingsDep) -> ScanResponse:
         graph_version=next_gv,
         facts_count=summary.facts_count,
         suspicious_count=summary.suspicious_count,
-        violations=[],
-        score=100,
-        score_is_stub=True,
+        violations=violations,
+        score=score,
+        score_is_stub=False,
     )

@@ -50,6 +50,7 @@ class Settings:
     daily_write_budget: int
     workspace_db: Path
     lifelint_db: Path
+    focus_floor_enabled: bool = False
 
 
 @lru_cache(maxsize=1)
@@ -75,4 +76,5 @@ def get_settings() -> Settings:
         daily_write_budget=int(env.get("DAILY_WRITE_BUDGET", "12")),
         workspace_db=_resolve_path(env.get("WORKSPACE_DB", "services/api/data/workspace.db")),
         lifelint_db=_resolve_path(env.get("LIFELINT_DB", "services/api/data/lifelint.db")),
+        focus_floor_enabled=env.get("FOCUS_FLOOR_ENABLED", "0") == "1",
     )

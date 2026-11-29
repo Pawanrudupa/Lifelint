@@ -70,6 +70,7 @@ class CalEvent(CamelModel):
     location: str | None = None
     movable: bool
     kind: CalEventKind
+    linked_fact_id: str | None = None
 
 
 class Commitment(CamelModel):
@@ -201,7 +202,26 @@ class ScanResponse(CamelModel):
     suspicious_count: int
     violations: list[Violation]
     score: int
-    score_is_stub: bool = True
+    score_is_stub: bool = False
+
+
+class OpenSeverityCounts(CamelModel):
+    high: int
+    medium: int
+    low: int
+
+
+class ScoreResponse(CamelModel):
+    score: int
+    open: OpenSeverityCounts
+
+
+class PatchCreateRequest(CamelModel):
+    violation_ids: list[str]
+
+
+class PatchPlanRequest(CamelModel):
+    violation_ids: list[str] | None = None
 
 
 class ErrorDetail(CamelModel):

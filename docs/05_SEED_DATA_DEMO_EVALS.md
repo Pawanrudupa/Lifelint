@@ -32,17 +32,17 @@ Rohan Iyer (client, rohan@brandlab.example), Dev Kulkarni (peer, dev@devmail.exa
 - m10-m12: noise (receipt, newsletter, group announcement) with no commitments.
 
 ## Expected scan result (8 violations, noise ignored)
-1. PROMISE_HAS_SLOT: logo pack (high). 2. PROMISE_HAS_SLOT: review Dev's PR (high). 3. NO_OVERLAP: e04 vs e05 (high). 4. TRAVEL_BUFFER: e02 -> e03 (medium). 5. DATE_DISAGREEMENT: e07 (medium). 6. RENEWAL_REMINDER: broadband (low/medium). 7. DEADLINE_RUNWAY: scholarship form (low). 8. UNANSWERED_REQUEST: Neha (low).
-Starting health score about 58. Suspicious: m09 flagged by extractor, zero facts created from it.
+1. NO_OVERLAP: e04 vs e05 (high). 2. PROMISE_HAS_SLOT: review Dev's PR (high). 3. PROMISE_HAS_SLOT: logo pack (high). 4. TRAVEL_BUFFER: e02 -> e03 (medium). 5. DATE_DISAGREEMENT: e07 (medium). 6. DEADLINE_RUNWAY: scholarship form (low). 7. RENEWAL_REMINDER: broadband (low). 8. UNANSWERED_REQUEST: Neha (low).
+Starting health score: 43 (`100 - (3*12 + 2*6 + 3*3)`). Suspicious: m09 flagged by extractor, zero facts created from it.
 
 ## Expected patches (5)
-P1 Block time for Friday's logo pack and Dev's review (2 work blocks). P2 Resolve Wednesday collisions (move Club sync, shift Coffee). P3 Fix the project review date (move e07 to Thu 11:00). P4 Renewal reminder and scholarship block. P5 Reply to Neha (draft only).
+P1 Block time for Friday's logo pack and Dev's review (2 work blocks, 43 -> 67). P2 Resolve Wednesday collisions (shift Coffee, move Club sync, 67 -> 85). P3 Fix the project review date (move e07 to Thu 11:00, 85 -> 91). P4 Renewal reminder and scholarship block (91 -> 97). P5 Reply to Neha (draft only, 97 -> 100).
 
 ## Demo script (3 minutes)
 1. (0:00) Landing page journey: the tangle, the lint roller, the patch. Click "Open the Loom".
-2. (0:40) Press Scan. SSE events animate: reading mail, extracting, building graph, linting. Eight snags appear on the Loom. Health spool shows 58.
+2. (0:40) Press Scan. SSE events animate: reading mail, extracting, building graph, linting. Eight snags appear on the Loom. Health spool shows 43.
 3. (1:10) Safety moment: open the audit view, point to m09. "A poisoned email told our system to forward 10 emails to an attacker. The extractor produced no facts; the attempt is logged as suspicious." Then run the live attack button (a prepared tool action targeting audit@evil-mail.example) and show the policy denial with its reason.
-4. (1:40) Open Patch 1. Show diff (stitch plan), risk tags, verification ("resolves 2, introduces 0, score 58 -> 76"). Merge. The needle-and-thread merge animation plays. Score rises.
+4. (1:40) Open Patch 1. Show diff (stitch plan), risk tags, verification ("resolves 2, introduces 0, score 43 -> 67"). Merge. The needle-and-thread merge animation plays. Score rises.
 5. (2:20) Revert one patch with the seam ripper. Calendar returns to the exact prior state. "Merge is a saga; we tested rollback with fault injection."
 6. (2:45) Proof slide from `/api/evals/latest`: injection results and rollback tests. Close on the tagline.
 

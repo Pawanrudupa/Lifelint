@@ -15,7 +15,7 @@ export interface Violation {
   status: 'open' | 'patched' | 'merged' | 'dismissed';
 }
 
-export interface CalEvent { id: string; title: string; start: string; end: string; location: string | null; movable: boolean; kind: 'meeting' | 'work' | 'reminder' | 'personal' }
+export interface CalEvent { id: string; title: string; start: string; end: string; location: string | null; movable: boolean; kind: 'meeting' | 'work' | 'reminder' | 'personal'; linkedFactId?: string | null }
 export interface Commitment { id: string; kind: 'promise' | 'request' | 'deadline' | 'renewal'; text: string; counterpartyId: string | null; dueAt: string | null; effortMin: number | null; sourceMessageId: string; confidence: number }
 
 export interface PolicyResult { decision: 'allow' | 'ask' | 'deny'; reason: string }
@@ -35,3 +35,5 @@ export interface ChangeSet {
 export interface AuditEntry { seq: number; ts: string; actor: 'user' | 'system' | 'extractor' | 'policy' | 'executor'; event: string; payload: Record<string, unknown>; hash: string; prevHash: string }
 export interface ScanEvent { type: 'ingest' | 'extract' | 'graph' | 'lint' | 'done'; ts: string; message: string; count?: number }
 export interface LoomResponse { now: string; days: string[]; events: CalEvent[]; commitments: Commitment[]; violations: Violation[]; score: number }
+export interface ScoreResponse { score: number; open: { high: number; medium: number; low: number } }
+export interface PatchPlanRequest { violationIds?: string[] }

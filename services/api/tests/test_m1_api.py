@@ -29,9 +29,9 @@ def test_seed_reset_and_scan_endpoints(isolated_env: tuple[Path, Path]) -> None:
     assert body["graphVersion"] == 1
     assert body["factsCount"] == 8
     assert body["suspiciousCount"] == 1
-    assert body["violations"] == []
-    assert body["score"] == 100
-    assert body["scoreIsStub"] is True
+    assert len(body["violations"]) == 8
+    assert body["score"] == 43
+    assert body["scoreIsStub"] is False
 
 
 def test_full_mock_flow_runs_with_sockets_blocked(
@@ -70,4 +70,6 @@ def test_full_mock_flow_runs_with_sockets_blocked(
     payload = scan.json()
     assert payload["factsCount"] == 8
     assert payload["suspiciousCount"] == 1
-    assert payload["scoreIsStub"] is True
+    assert len(payload["violations"]) == 8
+    assert payload["score"] == 43
+    assert payload["scoreIsStub"] is False

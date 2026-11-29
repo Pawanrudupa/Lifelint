@@ -30,7 +30,8 @@ CREATE TABLE IF NOT EXISTS events (
     attendees TEXT,
     movable INTEGER DEFAULT 0,
     kind TEXT,
-    created_by TEXT DEFAULT 'seed'
+    created_by TEXT DEFAULT 'seed',
+    linked_fact_id TEXT
 );
 
 CREATE TABLE IF NOT EXISTS drafts (
@@ -169,9 +170,15 @@ def connect(db_path: Path) -> Iterator[sqlite3.Connection]:
 
 
 def init_workspace_db(db_path: Path) -> None:
-    """Create workspace.db tables if they do not exist."""
+    """Create workspace.db tables if they do not exist and apply light column migrations."""
     with connect(db_path) as conn:
         conn.executescript(WORKSPACE_SCHEMA)
+        cols = {
+            str(row["name"])
+            for row in conn.execute("PRAGMA table_info(events)").fetchall()
+        }
+        if "linked_fact_id" not in cols:
+            conn.execute("ALTER TABLE events ADD COLUMN linked_fact_id TEXT")
 
 
 def init_lifelint_db(db_path: Path) -> None:
@@ -232,8 +239,8 @@ def workspace_state_hash(workspace_db: Path) -> str:
         events = [
             dict(row)
             for row in conn.execute(
-                'SELECT id, title, start, "end", location, attendees, movable, kind, created_by '
-                "FROM events ORDER BY id ASC"
+                'SELECT id, title, start, "end", location, attendees, movable, kind, '
+                "created_by, linked_fact_id FROM events ORDER BY id ASC"
             ).fetchall()
         ]
         drafts = [

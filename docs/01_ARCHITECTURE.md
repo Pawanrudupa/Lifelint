@@ -66,9 +66,9 @@ mail_server tools:
 - `mail_delete_draft(draft_id)`, `mail_cancel_send(send_id)`
 calendar_server tools:
 - `calendar_list_events(start_iso, end_iso)` read
-- `calendar_create_event(title, start, end, kind, location?)` reversible; compensation `calendar_delete_event`
+- `calendar_create_event(title, start, end, kind, location?, linked_fact_id?)` reversible; compensation `calendar_delete_event`
 - `calendar_move_event(event_id, start, end)` reversible; compensation `calendar_move_event` back to previous times
-- `calendar_create_reminder(title, at)` reversible; compensation `calendar_delete_event`
+- `calendar_create_reminder(title, at, linked_fact_id?)` reversible; compensation `calendar_delete_event`
 - `calendar_delete_event(event_id)`
 All write tools take an `idempotency_key`. Tool descriptions are static strings in code (no dynamic descriptions: avoids tool-poisoning surface). Real Gmail/Calendar adapters can later replace the servers with no change above the gateway.
 
@@ -87,6 +87,7 @@ Roles: **extractor** (model `LLM_MODEL_EXTRACTOR`, no tools, JSON-schema output,
 - `GET /api/loom?from=&to=` -> `LoomResponse`
 - `GET /api/violations` -> `Violation[]`
 - `POST /api/patches` body `{violationIds}` -> `ChangeSet` (verified, status proposed)
+- `POST /api/patches/plan` body `{violationIds?}` -> `ChangeSet[]` (plans and cumulatively shadow-verifies all open violations if none given)
 - `GET /api/patches/{id}` -> `ChangeSet`
 - `POST /api/patches/{id}/merge` body `{approvedActionIds, edits?}` -> `{status, actions, audit}`. Rejected with 409 if `graphVersion` drifted (re-plan).
 - `POST /api/patches/{id}/revert` -> `{status}`

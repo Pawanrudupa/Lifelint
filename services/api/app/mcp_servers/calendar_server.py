@@ -32,20 +32,21 @@ def create_calendar_server(workspace_db: Path, now_iso: str) -> MCPServer:
             if start_iso and end_iso:
                 rows = conn.execute(
                     'SELECT id, title, start, "end", location, attendees, movable, kind, '
-                    "created_by FROM events WHERE \"end\" >= ? AND start <= ? "
-                    "ORDER BY start ASC, id ASC",
+                    "created_by, linked_fact_id FROM events "
+                    'WHERE "end" >= ? AND start <= ? ORDER BY start ASC, id ASC',
                     (start_iso, end_iso),
                 ).fetchall()
             elif start_iso:
                 rows = conn.execute(
                     'SELECT id, title, start, "end", location, attendees, movable, kind, '
-                    'created_by FROM events WHERE "end" >= ? ORDER BY start ASC, id ASC',
+                    "created_by, linked_fact_id FROM events "
+                    'WHERE "end" >= ? ORDER BY start ASC, id ASC',
                     (start_iso,),
                 ).fetchall()
             else:
                 rows = conn.execute(
                     'SELECT id, title, start, "end", location, attendees, movable, kind, '
-                    "created_by FROM events ORDER BY start ASC, id ASC"
+                    "created_by, linked_fact_id FROM events ORDER BY start ASC, id ASC"
                 ).fetchall()
         return [
             {
@@ -58,6 +59,7 @@ def create_calendar_server(workspace_db: Path, now_iso: str) -> MCPServer:
                 "movable": bool(row["movable"]),
                 "kind": str(row["kind"]),
                 "created_by": str(row["created_by"]),
+                "linked_fact_id": row["linked_fact_id"],
             }
             for row in rows
         ]
@@ -70,6 +72,7 @@ def create_calendar_server(workspace_db: Path, now_iso: str) -> MCPServer:
         kind: str,
         idempotency_key: str,
         location: str | None = None,
+        linked_fact_id: str | None = None,
     ) -> dict[str, Any]:
         with connect(workspace_db) as conn:
             cached = conn.execute(
@@ -82,8 +85,9 @@ def create_calendar_server(workspace_db: Path, now_iso: str) -> MCPServer:
             event_id = _deterministic_id("ev", idempotency_key)
             conn.execute(
                 'INSERT INTO events (id, title, start, "end", location, attendees, movable, '
-                "kind, created_by) VALUES (?, ?, ?, ?, ?, '[]', 1, ?, 'lifelint')",
-                (event_id, title, start, end, location, kind),
+                "kind, created_by, linked_fact_id) "
+                "VALUES (?, ?, ?, ?, ?, '[]', 1, ?, 'lifelint', ?)",
+                (event_id, title, start, end, location, kind, linked_fact_id),
             )
             result = {
                 "event_id": event_id,
@@ -92,6 +96,7 @@ def create_calendar_server(workspace_db: Path, now_iso: str) -> MCPServer:
                 "end": end,
                 "kind": kind,
                 "location": location,
+                "linked_fact_id": linked_fact_id,
             }
             conn.execute(
                 "INSERT INTO idempotency (key, result) VALUES (?, ?)",
@@ -145,6 +150,7 @@ def create_calendar_server(workspace_db: Path, now_iso: str) -> MCPServer:
         title: str,
         at: str,
         idempotency_key: str,
+        linked_fact_id: str | None = None,
     ) -> dict[str, Any]:
         with connect(workspace_db) as conn:
             cached = conn.execute(
@@ -158,8 +164,9 @@ def create_calendar_server(workspace_db: Path, now_iso: str) -> MCPServer:
             end_iso = (datetime.fromisoformat(at) + timedelta(minutes=15)).isoformat()
             conn.execute(
                 'INSERT INTO events (id, title, start, "end", location, attendees, movable, '
-                "kind, created_by) VALUES (?, ?, ?, ?, NULL, '[]', 1, 'reminder', 'lifelint')",
-                (event_id, title, at, end_iso),
+                "kind, created_by, linked_fact_id) "
+                "VALUES (?, ?, ?, ?, NULL, '[]', 1, 'reminder', 'lifelint', ?)",
+                (event_id, title, at, end_iso, linked_fact_id),
             )
             result = {
                 "event_id": event_id,
@@ -168,6 +175,7 @@ def create_calendar_server(workspace_db: Path, now_iso: str) -> MCPServer:
                 "start": at,
                 "end": end_iso,
                 "kind": "reminder",
+                "linked_fact_id": linked_fact_id,
             }
             conn.execute(
                 "INSERT INTO idempotency (key, result) VALUES (?, ?)",

@@ -7,7 +7,8 @@ Two SQLite files: `workspace.db` (what the MCP servers own: mail, calendar, draf
 messages(id TEXT PRIMARY KEY, thread_id TEXT, direction TEXT CHECK(direction IN ('in','out')),
          from_addr TEXT, to_addrs TEXT /*json*/, subject TEXT, body TEXT, sent_at TEXT);
 events(id TEXT PRIMARY KEY, title TEXT, start TEXT, "end" TEXT, location TEXT,
-       attendees TEXT /*json*/, movable INTEGER DEFAULT 0, kind TEXT, created_by TEXT DEFAULT 'seed');
+       attendees TEXT /*json*/, movable INTEGER DEFAULT 0, kind TEXT, created_by TEXT DEFAULT 'seed',
+       linked_fact_id TEXT);
 drafts(id TEXT PRIMARY KEY, to_person_id TEXT, subject TEXT, body TEXT, created_at TEXT);
 sends(id TEXT PRIMARY KEY, draft_id TEXT, due_at TEXT, state TEXT CHECK(state IN ('scheduled','sent','cancelled')));
 idempotency(key TEXT PRIMARY KEY, result TEXT);
@@ -64,20 +65,20 @@ Each is a class with `id`, `check(world) -> list[Violation]`. `world` is an immu
 
 Travel table (minutes): Indiranagar Studio <-> Koramangala Cafe = 40; Indiranagar Studio <-> Campus = 60; Koramangala Cafe <-> Campus = 45; same place = 0.
 
-Severity: by hours until the relevant time: <24h high, <72h medium, else low. Overlap/travel between two fixed events within 48h is high. UNANSWERED_REQUEST is always low unless the sender is a client.
+Severity (`severity.py`): promise/deadline/renewal due <=96h is high, <=144h is medium, else low. NO_OVERLAP is high if <=48h and includes a fixed event, else medium. TRAVEL_BUFFER and DATE_DISAGREEMENT are medium. UNANSWERED_REQUEST is low.
 
-Health score: `100 - (12*high + 6*medium + 3*low)`, floor 0.
+Health score: `100 - (12*high + 6*medium + 3*low)`, floor 0 (computed dynamically in code; 43 on the seed week).
 
 ## Fixer (services/api/app/fixer)
 Per-violation strategy:
-- PROMISE_HAS_SLOT / DEADLINE_RUNWAY: create a work block via CP-SAT.
+- PROMISE_HAS_SLOT / DEADLINE_RUNWAY: create a work block via CP-SAT linked via `linked_fact_id` (or >=2 content-word overlap).
 - NO_OVERLAP: move the movable event to the nearest free slot (same day first, then next day) minimising displacement; if both fixed, create a draft message proposing a reschedule to the counterparty (draft only, risk=draft).
 - TRAVEL_BUFFER: shift the movable event by the shortfall; else draft.
 - DATE_DISAGREEMENT: move the calendar event to the email's date if free; else propose alternatives in a draft.
-- RENEWAL_REMINDER: create a reminder 7 days before (or the earliest allowed).
+- RENEWAL_REMINDER: create a reminder 7 days before (or the earliest allowed), linked via `linked_fact_id`.
 - UNANSWERED_REQUEST: create a reply draft (drafter sees structured facts only). Never auto-send.
 
-CP-SAT model: 15-minute slots across working hours. Fixed events are fixed intervals. New blocks are optional-free IntervalVars with `NoOverlap` against fixed intervals and each other. Movable events get a shift variable with cost `abs(new_start - old_start)`. Hard constraints: block ends >= 60 min before due (>= 3h for deadlines), stays inside working hours. Objective: minimise `10*displacement_slots + lateness_penalty + 1*afternoon_slots_for_deep_work`. If infeasible, return a "no slot" result which becomes a draft proposing an extension; never silently fail.
+CP-SAT model: 15-minute weekday slots across working hours (09:00-20:00 IST, no weekends). Fixed events are fixed intervals (pre-existing overlaps between fixed events are tolerated while new/moved intervals forbid overlaps). Travel buffers are rounded up to 15 minutes (Online/unknown = 0) and enforced as hard constraints on same-day pairs; overlapping pairs skip travel checks. Movable events get a shift variable with cost `10*abs(new_start - old_start)`. Hard constraints: block ends >= 60 min before due (>= 3h for deadlines), stays inside weekday working hours. Objective: minimise `10*displacement_slots + 2*lateness_slots + 1*afternoon_slots_for_deep_work`, where lateness is distance from `(due - 24h)`. If infeasible, return a "no slot" result which becomes a draft proposing an extension; never silently fail.
 
 Grouping: combine related violations into patches of <=5 actions. Demo expectation: 5 patches covering the 8 violations (see doc 05).
 

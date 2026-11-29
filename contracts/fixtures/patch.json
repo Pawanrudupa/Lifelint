@@ -1,11 +1,72 @@
 {
-  "id":"p_001","title":"Block time for Friday's logo pack and Dev's review",
-  "summary":"Adds two focus blocks that satisfy both promises without moving any fixed event.",
-  "violationIds":["v_001","v_004"],
-  "actions":[
-    {"id":"a_1","seq":1,"tool":"calendar_create_event","args":{"title":"Focus: logo pack for Rohan","start":"2026-12-03T14:00:00+05:30","end":"2026-12-03T17:00:00+05:30","kind":"work"},"risk":"reversible","rationale":"Latest free 3-hour window that ends 24 hours before the Friday 17:00 due time.","compensation":{"tool":"calendar_delete_event","args":{"event_id":"$result.event_id"}},"policy":{"decision":"allow","reason":"Reversible write on own calendar within daily budget"},"status":"pending"},
-    {"id":"a_2","seq":2,"tool":"calendar_create_event","args":{"title":"Review Dev's PR","start":"2026-12-03T09:30:00+05:30","end":"2026-12-03T10:30:00+05:30","kind":"work"},"risk":"reversible","rationale":"Morning slot before the Thursday 18:00 promise.","compensation":{"tool":"calendar_delete_event","args":{"event_id":"$result.event_id"}},"policy":{"decision":"allow","reason":"Reversible write on own calendar within daily budget"},"status":"pending"}
+  "id": "p_001",
+  "title": "Block time for promised deliverables",
+  "summary": "Adds focus work blocks before each promised deadline without moving fixed events.",
+  "violationIds": [
+    "v_002",
+    "v_003"
   ],
-  "verification":{"resolves":["v_001","v_004"],"introduces":[],"scoreBefore":58,"scoreAfter":76},
-  "graphVersion":3,"status":"proposed"
+  "actions": [
+    {
+      "id": "p_001_a_1",
+      "seq": 1,
+      "tool": "calendar_create_event",
+      "args": {
+        "title": "Focus: Review Dev's PR and reply",
+        "start": "2026-12-02T17:00:00+05:30",
+        "end": "2026-12-02T18:00:00+05:30",
+        "kind": "work",
+        "linked_fact_id": "f_scan_001_m03_01"
+      },
+      "risk": "reversible",
+      "rationale": "Schedules 1.0h free weekday block on Wed 02 Dec 17:00-18:00.",
+      "compensation": {
+        "tool": "calendar_delete_event",
+        "args": {
+          "event_id": "$result.event_id"
+        }
+      },
+      "policy": {
+        "decision": "allow",
+        "reason": "Reversible write on own calendar within policy."
+      },
+      "status": "pending"
+    },
+    {
+      "id": "p_001_a_2",
+      "seq": 2,
+      "tool": "calendar_create_event",
+      "args": {
+        "title": "Focus: Send the revised logo pack to Rohan",
+        "start": "2026-12-03T15:00:00+05:30",
+        "end": "2026-12-03T18:00:00+05:30",
+        "kind": "work",
+        "linked_fact_id": "f_scan_001_m02_01"
+      },
+      "risk": "reversible",
+      "rationale": "Schedules 3.0h free weekday block on Thu 03 Dec 15:00-18:00.",
+      "compensation": {
+        "tool": "calendar_delete_event",
+        "args": {
+          "event_id": "$result.event_id"
+        }
+      },
+      "policy": {
+        "decision": "allow",
+        "reason": "Reversible write on own calendar within policy."
+      },
+      "status": "pending"
+    }
+  ],
+  "verification": {
+    "resolves": [
+      "v_002",
+      "v_003"
+    ],
+    "introduces": [],
+    "scoreBefore": 43,
+    "scoreAfter": 67
+  },
+  "graphVersion": 1,
+  "status": "proposed"
 }

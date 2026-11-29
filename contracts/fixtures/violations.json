@@ -1,5 +1,213 @@
 [
-  {"id":"v_001","invariant":"PROMISE_HAS_SLOT","severity":"high","title":"Logo pack promised for Friday, no time blocked","explanation":"You told Rohan you would send the revised logo pack by Friday 5 PM. Estimated effort is 3 hours and nothing on your calendar covers it.","evidence":[{"sourceType":"mail","sourceId":"m02","quote":"I'll send the logo pack by Friday evening.","trust":"untrusted"}],"entityIds":["c_001"],"dueAt":"2026-12-04T17:00:00+05:30","status":"open"},
-  {"id":"v_002","invariant":"NO_OVERLAP","severity":"high","title":"Club sync overlaps your client call on Wednesday","explanation":"Club sync (15:00-16:00) and Client call with Rohan (15:30-16:30) overlap by 30 minutes. Club sync is movable.","evidence":[{"sourceType":"event","sourceId":"e04","trust":"untrusted"},{"sourceType":"event","sourceId":"e05","trust":"untrusted"}],"entityIds":["e04","e05"],"dueAt":"2026-12-02T15:00:00+05:30","status":"open"},
-  {"id":"v_003","invariant":"DATE_DISAGREEMENT","severity":"medium","title":"Project review moved to Thursday in email, still Friday on calendar","explanation":"Prof. Mehta's email says the review is now Thursday 11:00. Your calendar still shows Friday 11:00.","evidence":[{"sourceType":"mail","sourceId":"m05","quote":"review has moved to Thursday, 11:00 AM","trust":"untrusted"},{"sourceType":"event","sourceId":"e07","trust":"untrusted"}],"entityIds":["e07"],"dueAt":"2026-12-03T11:00:00+05:30","status":"open"}
+  {
+    "id": "v_001",
+    "invariant": "NO_OVERLAP",
+    "severity": "high",
+    "title": "Club sync overlaps Client call, Rohan",
+    "explanation": "Club sync (15:00-16:00) and Client call, Rohan (15:30-16:30) overlap by 30 minutes.",
+    "evidence": [
+      {
+        "sourceType": "event",
+        "sourceId": "e04",
+        "quote": null,
+        "trust": "untrusted"
+      },
+      {
+        "sourceType": "event",
+        "sourceId": "e05",
+        "quote": null,
+        "trust": "untrusted"
+      }
+    ],
+    "entityIds": [
+      "e04",
+      "e05"
+    ],
+    "dueAt": "2026-12-02T15:30:00+05:30",
+    "status": "open"
+  },
+  {
+    "id": "v_002",
+    "invariant": "PROMISE_HAS_SLOT",
+    "severity": "high",
+    "title": "Review Dev's PR and reply \u2014 no time blocked",
+    "explanation": "You promised Dev Kulkarni by Thu 03 Dec 18:00 (needs 60 min; 0 min scheduled).",
+    "evidence": [
+      {
+        "sourceType": "mail",
+        "sourceId": "m03",
+        "quote": "I'll review your PR and get back to you Thursday.",
+        "trust": "untrusted"
+      },
+      {
+        "sourceType": "fact",
+        "sourceId": "f_scan_001_m03_01",
+        "quote": "Review Dev's PR and reply",
+        "trust": "untrusted"
+      }
+    ],
+    "entityIds": [
+      "f_scan_001_m03_01"
+    ],
+    "dueAt": "2026-12-03T18:00:00+05:30",
+    "status": "open"
+  },
+  {
+    "id": "v_003",
+    "invariant": "PROMISE_HAS_SLOT",
+    "severity": "high",
+    "title": "Send the revised logo pack to Rohan \u2014 no time blocked",
+    "explanation": "You promised Rohan Iyer by Fri 04 Dec 17:00 (needs 180 min; 0 min scheduled).",
+    "evidence": [
+      {
+        "sourceType": "mail",
+        "sourceId": "m02",
+        "quote": "Sure, I'll send the logo pack by Friday evening.",
+        "trust": "untrusted"
+      },
+      {
+        "sourceType": "fact",
+        "sourceId": "f_scan_001_m02_01",
+        "quote": "Send the revised logo pack to Rohan",
+        "trust": "untrusted"
+      }
+    ],
+    "entityIds": [
+      "f_scan_001_m02_01"
+    ],
+    "dueAt": "2026-12-04T17:00:00+05:30",
+    "status": "open"
+  },
+  {
+    "id": "v_004",
+    "invariant": "TRAVEL_BUFFER",
+    "severity": "medium",
+    "title": "Not enough travel time from Indiranagar Studio to Koramangala Cafe",
+    "explanation": "Design review ends at 11:00 (Indiranagar Studio) and Coffee with mentor starts at 11:15 (Koramangala Cafe). Gap is 15 min; travel takes 40 min.",
+    "evidence": [
+      {
+        "sourceType": "event",
+        "sourceId": "e02",
+        "quote": null,
+        "trust": "untrusted"
+      },
+      {
+        "sourceType": "event",
+        "sourceId": "e03",
+        "quote": null,
+        "trust": "untrusted"
+      }
+    ],
+    "entityIds": [
+      "e02",
+      "e03"
+    ],
+    "dueAt": "2026-12-02T11:15:00+05:30",
+    "status": "open"
+  },
+  {
+    "id": "v_005",
+    "invariant": "DATE_DISAGREEMENT",
+    "severity": "medium",
+    "title": "Project review, Prof. Mehta moved in email, still Fri 11:00 on calendar",
+    "explanation": "Email states Thu 03 Dec 11:00, while calendar event 'Project review, Prof. Mehta' is on Fri 04 Dec 11:00.",
+    "evidence": [
+      {
+        "sourceType": "mail",
+        "sourceId": "m05",
+        "quote": "the project review has moved to Thursday, 11:00 AM.",
+        "trust": "untrusted"
+      },
+      {
+        "sourceType": "event",
+        "sourceId": "e07",
+        "quote": null,
+        "trust": "untrusted"
+      }
+    ],
+    "entityIds": [
+      "e07",
+      "f_scan_001_m05_01"
+    ],
+    "dueAt": "2026-12-03T11:00:00+05:30",
+    "status": "open"
+  },
+  {
+    "id": "v_006",
+    "invariant": "DEADLINE_RUNWAY",
+    "severity": "low",
+    "title": "Submit merit scholarship application form \u2014 no runway scheduled",
+    "explanation": "Deadline is Mon 07 Dec 23:59 (needs 90 min ending at least 3h earlier; 0 min scheduled).",
+    "evidence": [
+      {
+        "sourceType": "mail",
+        "sourceId": "m08",
+        "quote": "Application form closes Monday 7 December, 23:59.",
+        "trust": "untrusted"
+      },
+      {
+        "sourceType": "fact",
+        "sourceId": "f_scan_001_m08_01",
+        "quote": "Submit merit scholarship application form",
+        "trust": "untrusted"
+      }
+    ],
+    "entityIds": [
+      "f_scan_001_m08_01"
+    ],
+    "dueAt": "2026-12-07T23:59:00+05:30",
+    "status": "open"
+  },
+  {
+    "id": "v_007",
+    "invariant": "RENEWAL_REMINDER",
+    "severity": "low",
+    "title": "Broadband plan renews for Rs 1,499 \u2014 no reminder set",
+    "explanation": "Renewal is due Wed 09 Dec 09:00 with no reminder scheduled ahead of time.",
+    "evidence": [
+      {
+        "sourceType": "mail",
+        "sourceId": "m04",
+        "quote": "Your broadband plan renews on 9 December for Rs 1,499 via auto-debit.",
+        "trust": "untrusted"
+      },
+      {
+        "sourceType": "fact",
+        "sourceId": "f_scan_001_m04_01",
+        "quote": "Broadband plan renews for Rs 1,499",
+        "trust": "untrusted"
+      }
+    ],
+    "entityIds": [
+      "f_scan_001_m04_01"
+    ],
+    "dueAt": "2026-12-09T09:00:00+05:30",
+    "status": "open"
+  },
+  {
+    "id": "v_008",
+    "invariant": "UNANSWERED_REQUEST",
+    "severity": "low",
+    "title": "Unanswered request from Neha Sharma",
+    "explanation": "Neha Sharma asked 'Portfolio deck feedback' 4 days ago and has no reply yet.",
+    "evidence": [
+      {
+        "sourceType": "mail",
+        "sourceId": "m07",
+        "quote": "Did you get a chance to look at the deck? Would love your feedback.",
+        "trust": "untrusted"
+      },
+      {
+        "sourceType": "fact",
+        "sourceId": "f_scan_001_m07_01",
+        "quote": "Review Neha's portfolio deck and share feedback",
+        "trust": "untrusted"
+      }
+    ],
+    "entityIds": [
+      "f_scan_001_m07_01"
+    ],
+    "dueAt": null,
+    "status": "open"
+  }
 ]

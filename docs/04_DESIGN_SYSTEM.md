@@ -58,7 +58,7 @@ LANDING (desktop)
 
 APP: THE LOOM (>=1024px)
 +--------------------------------------------------------------+
-| Lifelint   Tue 1 Dec        spool [=====----] 58   [Scan]    |
+| Lifelint   Tue 1 Dec        spool [=====----] 43   [Scan]    |
 +-----------------------------------------+--------------------+
 |  Mon Tue Wed Thu Fri Sat Sun   (warp)   |  Snags (8)         |
 |  8  |   |   |   |   |                   |  care-label list,  |
@@ -115,7 +115,7 @@ Orchestrated moments (one per chapter, everything else static): hero threads rea
 ### Patch review (`/app/patch/[id]`)
 - Left: **stitch plan**, the ordered actions as stitches along a thread. Each action shows tool in plain words ("Add a 3-hour block Thu 14:00-17:00"), rationale, risk care label (draft, reversible, irreversible), and policy result (allowed / needs your OK / denied with reason).
 - Right: before/after week preview with a toggle.
-- Top: verification label: "Tested on a copy of your week: fixes 2, creates 0 new problems. Score 58 to 76."
+- Top: verification label: "Tested on a copy of your week: fixes 2, creates 0 new problems. Score 43 to 67."
 - Actions: **Merge patch** (primary indigo), **Edit**, **Reject**. If an action is irreversible, a separate confirmation label appears with the 20-second settle countdown.
 - **The merge moment (the memorable animation, 2.4s):** needle path runs along the stitch plan; each action's thread turns indigo with a small green knot; red snag pins dissolve; spool winds to the new score; toast: "Merged. You can undo this." Respect reduced motion (instant state change with a clear confirmation).
 - **Undo:** "Undo with seam ripper" button; the ripper runs back along the stitches and the snags return. Disabled for sent mail with a care label explaining why.

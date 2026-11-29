@@ -9,6 +9,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.models import ErrorDetail, ErrorResponse
+from app.routes.loom import router as loom_router
+from app.routes.patches import router as patches_router
 from app.routes.scan import router as scan_router
 
 logging.basicConfig(
@@ -54,6 +56,8 @@ def create_app() -> FastAPI:
         return {"ok": True}
 
     application.include_router(scan_router)
+    application.include_router(loom_router)
+    application.include_router(patches_router)
     return application
 
 

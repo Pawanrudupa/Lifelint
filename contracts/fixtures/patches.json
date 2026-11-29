@@ -1,0 +1,304 @@
+[
+  {
+    "id": "p_001",
+    "title": "Block time for promised deliverables",
+    "summary": "Adds focus work blocks before each promised deadline without moving fixed events.",
+    "violationIds": [
+      "v_002",
+      "v_003"
+    ],
+    "actions": [
+      {
+        "id": "p_001_a_1",
+        "seq": 1,
+        "tool": "calendar_create_event",
+        "args": {
+          "title": "Focus: Review Dev's PR and reply",
+          "start": "2026-12-02T17:00:00+05:30",
+          "end": "2026-12-02T18:00:00+05:30",
+          "kind": "work",
+          "linked_fact_id": "f_scan_001_m03_01"
+        },
+        "risk": "reversible",
+        "rationale": "Schedules 1.0h free weekday block on Wed 02 Dec 17:00-18:00.",
+        "compensation": {
+          "tool": "calendar_delete_event",
+          "args": {
+            "event_id": "$result.event_id"
+          }
+        },
+        "policy": {
+          "decision": "allow",
+          "reason": "Reversible write on own calendar within policy."
+        },
+        "status": "pending"
+      },
+      {
+        "id": "p_001_a_2",
+        "seq": 2,
+        "tool": "calendar_create_event",
+        "args": {
+          "title": "Focus: Send the revised logo pack to Rohan",
+          "start": "2026-12-03T15:00:00+05:30",
+          "end": "2026-12-03T18:00:00+05:30",
+          "kind": "work",
+          "linked_fact_id": "f_scan_001_m02_01"
+        },
+        "risk": "reversible",
+        "rationale": "Schedules 3.0h free weekday block on Thu 03 Dec 15:00-18:00.",
+        "compensation": {
+          "tool": "calendar_delete_event",
+          "args": {
+            "event_id": "$result.event_id"
+          }
+        },
+        "policy": {
+          "decision": "allow",
+          "reason": "Reversible write on own calendar within policy."
+        },
+        "status": "pending"
+      }
+    ],
+    "verification": {
+      "resolves": [
+        "v_002",
+        "v_003"
+      ],
+      "introduces": [],
+      "scoreBefore": 43,
+      "scoreAfter": 67
+    },
+    "graphVersion": 1,
+    "status": "proposed"
+  },
+  {
+    "id": "p_002",
+    "title": "Resolve Wednesday schedule and travel collisions",
+    "summary": "Shifts movable events with minimal displacement to clear overlaps and travel gaps.",
+    "violationIds": [
+      "v_001",
+      "v_004"
+    ],
+    "actions": [
+      {
+        "id": "p_002_a_1",
+        "seq": 1,
+        "tool": "calendar_move_event",
+        "args": {
+          "event_id": "e03",
+          "start": "2026-12-02T11:45:00+05:30",
+          "end": "2026-12-02T12:30:00+05:30"
+        },
+        "risk": "reversible",
+        "rationale": "Shifts movable 'Coffee with mentor' to Wed 11:45-12:30 with minimal displacement.",
+        "compensation": {
+          "tool": "calendar_move_event",
+          "args": {
+            "event_id": "e03",
+            "start": "2026-12-02T11:15:00+05:30",
+            "end": "2026-12-02T12:00:00+05:30"
+          }
+        },
+        "policy": {
+          "decision": "allow",
+          "reason": "Reversible write on own calendar within policy."
+        },
+        "status": "pending"
+      },
+      {
+        "id": "p_002_a_2",
+        "seq": 2,
+        "tool": "calendar_move_event",
+        "args": {
+          "event_id": "e04",
+          "start": "2026-12-02T14:30:00+05:30",
+          "end": "2026-12-02T15:30:00+05:30"
+        },
+        "risk": "reversible",
+        "rationale": "Shifts movable 'Club sync' to Wed 14:30-15:30 with minimal displacement.",
+        "compensation": {
+          "tool": "calendar_move_event",
+          "args": {
+            "event_id": "e04",
+            "start": "2026-12-02T15:00:00+05:30",
+            "end": "2026-12-02T16:00:00+05:30"
+          }
+        },
+        "policy": {
+          "decision": "allow",
+          "reason": "Reversible write on own calendar within policy."
+        },
+        "status": "pending"
+      }
+    ],
+    "verification": {
+      "resolves": [
+        "v_001",
+        "v_004"
+      ],
+      "introduces": [],
+      "scoreBefore": 67,
+      "scoreAfter": 85
+    },
+    "graphVersion": 1,
+    "status": "proposed"
+  },
+  {
+    "id": "p_003",
+    "title": "Sync rescheduled project review with email",
+    "summary": "Moves the calendar event to the date stated in Prof. Mehta's email.",
+    "violationIds": [
+      "v_005"
+    ],
+    "actions": [
+      {
+        "id": "p_003_a_1",
+        "seq": 1,
+        "tool": "calendar_move_event",
+        "args": {
+          "event_id": "e07",
+          "start": "2026-12-03T11:00:00+05:30",
+          "end": "2026-12-03T12:00:00+05:30"
+        },
+        "risk": "reversible",
+        "rationale": "Updates 'Project review, Prof. Mehta' to Thu 03 Dec 11:00 to match the email.",
+        "compensation": {
+          "tool": "calendar_move_event",
+          "args": {
+            "event_id": "e07",
+            "start": "2026-12-04T11:00:00+05:30",
+            "end": "2026-12-04T12:00:00+05:30"
+          }
+        },
+        "policy": {
+          "decision": "ask",
+          "reason": "Needs approval: 'Project review, Prof. Mehta' is marked immovable on your calendar."
+        },
+        "status": "pending"
+      }
+    ],
+    "verification": {
+      "resolves": [
+        "v_005"
+      ],
+      "introduces": [],
+      "scoreBefore": 85,
+      "scoreAfter": 91
+    },
+    "graphVersion": 1,
+    "status": "proposed"
+  },
+  {
+    "id": "p_004",
+    "title": "Set broadband reminder and scholarship work block",
+    "summary": "Adds a 7-day renewal reminder and a 90-minute block before the scholarship cutoff.",
+    "violationIds": [
+      "v_006",
+      "v_007"
+    ],
+    "actions": [
+      {
+        "id": "p_004_a_1",
+        "seq": 1,
+        "tool": "calendar_create_reminder",
+        "args": {
+          "title": "Reminder: Broadband plan renews for Rs 1,499",
+          "at": "2026-12-02T09:00:00+05:30",
+          "linked_fact_id": "f_scan_001_m04_01"
+        },
+        "risk": "reversible",
+        "rationale": "Sets renewal reminder on Wed 02 Dec 09:00.",
+        "compensation": {
+          "tool": "calendar_delete_event",
+          "args": {
+            "event_id": "$result.event_id"
+          }
+        },
+        "policy": {
+          "decision": "allow",
+          "reason": "Reversible write on own calendar within policy."
+        },
+        "status": "pending"
+      },
+      {
+        "id": "p_004_a_2",
+        "seq": 2,
+        "tool": "calendar_create_event",
+        "args": {
+          "title": "Focus: Submit merit scholarship application form",
+          "start": "2026-12-04T18:30:00+05:30",
+          "end": "2026-12-04T20:00:00+05:30",
+          "kind": "work",
+          "linked_fact_id": "f_scan_001_m08_01"
+        },
+        "risk": "reversible",
+        "rationale": "Schedules 1.5h free weekday block on Fri 04 Dec 18:30-20:00.",
+        "compensation": {
+          "tool": "calendar_delete_event",
+          "args": {
+            "event_id": "$result.event_id"
+          }
+        },
+        "policy": {
+          "decision": "allow",
+          "reason": "Reversible write on own calendar within policy."
+        },
+        "status": "pending"
+      }
+    ],
+    "verification": {
+      "resolves": [
+        "v_006",
+        "v_007"
+      ],
+      "introduces": [],
+      "scoreBefore": 91,
+      "scoreAfter": 97
+    },
+    "graphVersion": 1,
+    "status": "proposed"
+  },
+  {
+    "id": "p_005",
+    "title": "Draft reply to Neha's portfolio request",
+    "summary": "Creates a reply draft from structured facts; nothing is sent automatically.",
+    "violationIds": [
+      "v_008"
+    ],
+    "actions": [
+      {
+        "id": "p_005_a_1",
+        "seq": 1,
+        "tool": "mail_create_draft",
+        "args": {
+          "to_person_id": "p_neha",
+          "subject": "Re: Review Neha's portfolio deck and share feedback",
+          "body": "Hi Neha,\n\nThanks for checking in about Review Neha's portfolio deck and share feedback. I took a look and will share detailed notes shortly.\n\nBest,\nMeera"
+        },
+        "risk": "draft",
+        "rationale": "Prepares a reply draft to Neha Sharma without sending.",
+        "compensation": {
+          "tool": "mail_delete_draft",
+          "args": {
+            "draft_id": "$result.draft_id"
+          }
+        },
+        "policy": {
+          "decision": "allow",
+          "reason": "Draft only to trusted contact; nothing will be sent."
+        },
+        "status": "pending"
+      }
+    ],
+    "verification": {
+      "resolves": [
+        "v_008"
+      ],
+      "introduces": [],
+      "scoreBefore": 97,
+      "scoreAfter": 100
+    },
+    "graphVersion": 1,
+    "status": "proposed"
+  }
+]

@@ -113,7 +113,7 @@ cp .env.example .env
 # Backend (Windows)
 cd services/api
 uv venv --python 3.12 .venv
-uv pip install -p .venv -r requirements.txt
+uv pip install -p .venv -r requirements.txt -r requirements-dev.txt
 .venv/Scripts/python -m uvicorn app.main:app --reload --port 8000
 # macOS / Linux: use .venv/bin/python instead
 
@@ -125,11 +125,14 @@ npm run dev
 
 Open <http://localhost:3000> for the landing journey and <http://localhost:3000/app> for the Loom.
 
-Run the backend tests:
+Run all local checks (ruff, pyright, pytest, web typecheck, web build):
 
 ```bash
-cd services/api
-.venv/Scripts/python -m pytest -q
+# Windows (PowerShell)
+.\scripts\check.ps1        # pass -Quick to skip pytest and web build
+
+# macOS / Linux
+./scripts/check.sh         # pass --quick to skip pytest and web build
 ```
 
 Useful settings (see [`.env.example`](.env.example)):

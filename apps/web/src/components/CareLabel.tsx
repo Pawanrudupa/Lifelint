@@ -21,7 +21,7 @@ export function CareLabel({ children, tone = "neutral", className }: CareLabelPr
   return (
     <div
       className={clsx(
-        "care-label px-4 py-2.5 pl-5 font-mono text-[11px] uppercase tracking-[0.09em] text-ink",
+        "care-label px-4 py-2.5 pl-5 font-mono text-xs uppercase tracking-[0.09em] text-ink",
         accentBar,
         className
       )}

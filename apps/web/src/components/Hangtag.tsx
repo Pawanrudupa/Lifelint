@@ -21,7 +21,7 @@ export function Hangtag({ label, detail, className }: HangtagProps) {
       />
       <div className="leading-tight">
         <div className="font-mono text-xs font-semibold text-ink">{label}</div>
-        {detail ? <div className="font-mono text-[11px] text-ink/75">{detail}</div> : null}
+        {detail ? <div className="font-mono text-xs text-ink/75">{detail}</div> : null}
       </div>
     </div>
   );

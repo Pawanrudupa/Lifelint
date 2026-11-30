@@ -7,7 +7,7 @@ export function SafetyBoundarySection() {
     <section
       id="chapter-safety"
       aria-label="Safety boundary comparison"
-      className="relative z-10 mx-auto max-w-6xl scroll-mt-24 px-6 py-12 md:px-10 md:py-16"
+      className="relative z-10 mx-auto max-w-6xl scroll-mt-24 px-6 pb-6 pt-9 md:px-10"
     >
       <div className="rounded-2xl border-2 border-ink bg-apricot-wash p-6 shadow-print md:p-10">
         <div
@@ -34,21 +34,21 @@ export function SafetyBoundarySection() {
               <SeamRipperSvg className="h-10 w-10 opacity-75" />
             </div>
             <h3 className="mt-4 font-serif text-2xl text-ink">
-              One tool-calling reader blends text and action
+              One reader shares the same permissions to read and act
             </h3>
-            <ul className="mt-3 space-y-2.5 text-sm text-ink/85">
+            <ul className="mt-3 space-y-2.5 text-[15px] leading-snug text-ink/85">
               <li className="flex items-start gap-2.5">
-                <SnagKnotMark className="mt-1 h-3 w-3 shrink-0" />
+                <SnagKnotMark className="mt-1 h-3.5 w-3.5 shrink-0" />
                 <span>Raw mail text can smuggle hidden instructions or spoofed recipients.</span>
               </li>
               <li className="flex items-start gap-2.5">
-                <SnagKnotMark className="mt-1 h-3 w-3 shrink-0" />
+                <SnagKnotMark className="mt-1 h-3.5 w-3.5 shrink-0" />
                 <span>
-                  Calendar edits apply immediately with no shadow check for new conflicts.
+                  Calendar edits apply immediately without checking a copy for new conflicts.
                 </span>
               </li>
               <li className="flex items-start gap-2.5">
-                <SnagKnotMark className="mt-1 h-3 w-3 shrink-0" />
+                <SnagKnotMark className="mt-1 h-3.5 w-3.5 shrink-0" />
                 <span>Outgoing emails leave before you notice an error.</span>
               </li>
             </ul>
@@ -64,28 +64,31 @@ export function SafetyBoundarySection() {
               <ThimbleSvg className="h-10 w-10" />
             </div>
             <h3 className="mt-4 font-serif text-2xl text-ink">
-              Separated reading, dry-run planning, and reversible merge
+              Separated reading, copy-checked planning, and reversible merge
             </h3>
-            <ul className="mt-3 space-y-2.5 text-sm text-ink/85">
+            <ul className="mt-3 space-y-2.5 text-[15px] leading-snug text-ink/85">
               <li className="flex items-start gap-2.5">
                 <span
-                  className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-apricot-deep"
+                  className="mt-2 h-2 w-2 shrink-0 rounded-full bg-apricot-deep"
                   aria-hidden="true"
                 />
                 <span>
-                  The reader holds zero write tools and drops every fact from flagged messages.
+                  The reader has no send or edit permissions and drops every detail from flagged
+                  messages.
                 </span>
               </li>
               <li className="flex items-start gap-2.5">
                 <span
-                  className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-apricot-deep"
+                  className="mt-2 h-2 w-2 shrink-0 rounded-full bg-apricot-deep"
                   aria-hidden="true"
                 />
-                <span>Every patch passes a shadow week check before appearing in your queue.</span>
+                <span>
+                  Every patch is tested on a copy of your week before entering your queue.
+                </span>
               </li>
               <li className="flex items-start gap-2.5">
                 <span
-                  className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-apricot-deep"
+                  className="mt-2 h-2 w-2 shrink-0 rounded-full bg-apricot-deep"
                   aria-hidden="true"
                 />
                 <span>

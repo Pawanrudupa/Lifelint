@@ -1,5 +1,4 @@
 import React from "react";
-import Link from "next/link";
 import { fetchLoom } from "@/lib/api";
 import { Button } from "@/components/ui/Button";
 import { CareLabel } from "@/components/CareLabel";

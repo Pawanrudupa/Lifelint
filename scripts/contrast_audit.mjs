@@ -144,12 +144,15 @@ for (const legacyHex of ["#c6281e", "#d93226", "#f0b323", "#f49b56", "#443732"])
   }
 }
 
-// 3. Scan components for forbidden tokens or hard-coded hex/rgb literals
+// 3. Scan components for forbidden tokens, sub-12px sizing, or hard-coded hex/rgb literals
 for (const file of walkFiles(COMPONENTS_DIR)) {
   const rel = path.relative(ROOT, file);
   const src = fs.readFileSync(file, "utf8");
   if (/turmeric|indigo|sage-wash|sage-linen/i.test(src)) {
     errors.push(`Legacy color token reference in component ${rel}`);
+  }
+  if (/text-\[(?:[1-9]|1[01])px\]/.test(src)) {
+    errors.push(`Sub-12px typography token found in component ${rel}`);
   }
   if (/#[0-9a-fA-F]{3,8}\b/.test(src) || /rgba?\(\s*\d/i.test(src)) {
     errors.push(`Hard-coded hex or raw numeric rgb/rgba literal in component ${rel}`);
@@ -186,7 +189,9 @@ const PAIRS = [
   { name: "snag (#B3123F) on apricot-wash (crimson snag over wash)", fg: C.snag, bg: C["apricot-wash"], min: 4.5, where: "Cross-check highlight" },
   { name: "healed (#237857) on paper (verified stitch label)", fg: C.healed, bg: C.paper, min: 4.5, where: "CareLabel healed, Proof bar" },
   { name: "healed (#237857) on apricot-wash/75 over paper (attached)", fg: C.healed, bg: blend(C["apricot-wash"], C.paper, 0.75), min: 4.5, where: "PatchWorkbench attached" },
-  { name: "paper on ink (TopAtelierBar ticker & header CTA)", fg: C.paper, bg: C.ink, min: 4.5, where: "TopAtelierBar ticker, header CTA" },
+  { name: "paper on ink (TopAtelierBar ticker)", fg: C.paper, bg: C.ink, min: 4.5, where: "TopAtelierBar ticker" },
+  { name: "ink/70 on cotton (disabled button text)", fg: blend(C.ink, C.cotton, 0.70), bg: C.cotton, min: 4.5, where: ".tactile-btn:disabled" },
+  { name: "ink/70 on paper (unlit snag card & meta keys)", fg: blend(C.ink, C.paper, 0.70), bg: C.paper, min: 4.5, where: "InspectionWorkbench unlit, FlatlayCard, error.tsx" },
   { name: "focus outer ink vs cotton/paper", fg: C.ink, bg: C.cotton, min: 3.0, where: "Global :focus-visible outer ring" },
   { name: "focus inner apricot-deep vs cotton/paper", fg: C["apricot-deep"], bg: C.cotton, min: 3.0, where: "Global :focus-visible inner ring" },
 ];

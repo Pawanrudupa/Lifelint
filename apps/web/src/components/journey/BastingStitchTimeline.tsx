@@ -48,12 +48,10 @@ export function BastingStitchTimeline({ violations }: { violations: Violation[] 
       aria-label="Mail and calendar thread cross-checks"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-ink/20">
-        <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
+        <span className="font-mono text-xs font-semibold uppercase tracking-[0.08em] text-ink">
           Cross-check loom · select a thread
         </span>
-        <span className="font-mono text-[11px] text-apricot-deep">
-          Sample week · Mail vs. Calendar
-        </span>
+        <span className="font-mono text-xs text-apricot-deep">Sample week · Mail vs. Calendar</span>
       </div>
 
       <ul className="mt-3 space-y-2.5">
@@ -73,10 +71,12 @@ export function BastingStitchTimeline({ violations }: { violations: Violation[] 
               >
                 <div className="grid grid-cols-1 items-center gap-2 sm:grid-cols-11">
                   <div className="sm:col-span-5">
-                    <div className="font-mono text-[10px] uppercase tracking-wider text-ink/70">
+                    <div className="font-mono text-xs uppercase tracking-wider text-ink/70">
                       Mail note
                     </div>
-                    <div className="text-xs font-medium text-ink">{item.mailSnippet}</div>
+                    <div className="text-[15px] font-medium leading-snug text-ink">
+                      {item.mailSnippet}
+                    </div>
                   </div>
 
                   {/* Stitched SVG basting link */}
@@ -104,15 +104,17 @@ export function BastingStitchTimeline({ violations }: { violations: Violation[] 
 
                   <div className="sm:col-span-5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-mono text-[10px] uppercase tracking-wider text-ink/70">
+                      <span className="font-mono text-xs uppercase tracking-wider text-ink/70">
                         Calendar check
                       </span>
-                      <span className="inline-flex items-center gap-1 rounded border border-snag/40 bg-paper px-1.5 py-0.5 font-mono text-[10px] font-semibold text-snag">
+                      <span className="inline-flex items-center gap-1 rounded border border-snag/40 bg-paper px-1.5 py-0.5 font-mono text-xs font-semibold text-snag">
                         <SnagKnotMark className="h-3 w-3 shrink-0" />
                         <span>{item.statusLabel}</span>
                       </span>
                     </div>
-                    <div className="mt-0.5 text-xs font-medium text-ink">{item.calendarState}</div>
+                    <div className="mt-0.5 text-[15px] font-medium leading-snug text-ink">
+                      {item.calendarState}
+                    </div>
                   </div>
                 </div>
               </button>

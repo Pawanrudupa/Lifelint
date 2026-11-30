@@ -58,7 +58,7 @@ export function AtelierLedgerStrip({ loom }: { loom: LoomResponse }) {
   return (
     <section
       aria-label="Sample week ledger"
-      className="relative z-10 mx-auto max-w-6xl px-4 pb-10 sm:px-6 md:px-10"
+      className="relative z-10 mx-auto max-w-6xl px-4 pb-6 sm:px-6 md:px-10"
     >
       <div className="ledger-grid rounded-2xl border-2 border-ink px-5 py-6 shadow-print sm:px-8 sm:py-8">
         <div
@@ -66,7 +66,7 @@ export function AtelierLedgerStrip({ loom }: { loom: LoomResponse }) {
           className="flex flex-wrap items-center justify-between gap-4 border-b border-ink/15 pb-4"
         >
           <div className="flex flex-wrap items-center gap-3">
-            <span className="inline-flex items-center gap-2 rounded-full border border-ink bg-apricot px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
+            <span className="inline-flex items-center gap-2 rounded-full border border-ink bg-apricot px-3 py-1 font-mono text-xs font-semibold uppercase tracking-[0.08em] text-ink">
               SAMPLE WEEK · DEC 01
             </span>
             <span className="font-mono text-xs text-ink/80">
@@ -83,7 +83,7 @@ export function AtelierLedgerStrip({ loom }: { loom: LoomResponse }) {
               type="button"
               onClick={() => setView("before")}
               aria-pressed={view === "before"}
-              className={`rounded-full border px-3 py-1 font-mono text-[11px] font-semibold transition-colors ${
+              className={`rounded-full border px-3 py-1 font-mono text-xs font-semibold transition-colors ${
                 view === "before"
                   ? "border-ink bg-paper text-ink shadow-print"
                   : "border-transparent text-ink/75 hover:text-ink"
@@ -95,7 +95,7 @@ export function AtelierLedgerStrip({ loom }: { loom: LoomResponse }) {
               type="button"
               onClick={() => setView("after")}
               aria-pressed={view === "after"}
-              className={`rounded-full border px-3 py-1 font-mono text-[11px] font-semibold transition-colors ${
+              className={`rounded-full border px-3 py-1 font-mono text-xs font-semibold transition-colors ${
                 view === "after"
                   ? "border-ink bg-apricot text-ink shadow-print"
                   : "border-transparent text-ink/75 hover:text-ink"
@@ -119,7 +119,7 @@ export function AtelierLedgerStrip({ loom }: { loom: LoomResponse }) {
               <div className="mt-1 font-mono text-xs font-semibold uppercase tracking-[0.06em] text-ink">
                 {item.label}
               </div>
-              <div className="mt-1 text-xs text-ink/70">{item.detail}</div>
+              <div className="mt-1 text-[15px] leading-snug text-ink/75">{item.detail}</div>
             </div>
           ))}
         </div>

@@ -223,11 +223,11 @@ export function PinkingDivider({ seed = 17 }: { seed?: number }) {
   const topD = pts.join(" ");
   const stitchD = handDrawnLine(0, 18, width, 18, seed, 24, 0.7);
   return (
-    <div className="w-full overflow-hidden py-1" aria-hidden="true">
+    <div className="w-full overflow-hidden py-0" aria-hidden="true">
       <svg
         viewBox="0 0 1200 24"
         preserveAspectRatio="none"
-        className="h-5 w-full block"
+        className="block h-6 w-full"
         fill="none"
       >
         <path d={`${topD} L 1200 24 L 0 24 Z`} fill="var(--paper)" opacity="0.65" />

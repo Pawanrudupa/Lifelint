@@ -59,7 +59,7 @@ export function AtelierFlatlayCard({
   interactive = true,
   seed = 101,
   backTitle = "Thread Pattern Specification",
-  backNote = "Checked on a shadow copy of your week before anything touches your calendar.",
+  backNote = "Checked on a copy of your week before anything touches your calendar.",
   backDetails = [
     { label: "Status", value: "Verified · 0 new snags" },
     { label: "Undo", value: "Instant via seam ripper" },
@@ -111,9 +111,9 @@ export function AtelierFlatlayCard({
           />
         </div>
         <figcaption className="mt-2.5 flex flex-wrap items-center justify-between gap-2 px-0.5">
-          <span className="font-mono text-[11px] leading-tight text-ink">{caption}</span>
+          <span className="font-mono text-xs leading-tight text-ink">{caption}</span>
           {badge ? (
-            <span className="rounded-sm border border-ink bg-apricot-wash px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-ink">
+            <span className="rounded-sm border border-ink bg-apricot-wash px-1.5 py-0.5 font-mono text-xs font-semibold uppercase tracking-[0.06em] text-ink">
               {badge}
             </span>
           ) : null}
@@ -144,7 +144,7 @@ export function AtelierFlatlayCard({
       {/* 3D Rotatable Inner Card */}
       <div
         className={clsx(
-          "preserve-3d relative transition-transform duration-500 ease-out motion-reduce:transition-none",
+          "preserve-3d relative min-h-[340px] transition-transform duration-500 ease-out motion-reduce:transition-none",
           flipped && "rotate-y-180"
         )}
         style={{
@@ -159,7 +159,7 @@ export function AtelierFlatlayCard({
         <div
           aria-hidden={flipped}
           className={clsx(
-            "backface-hidden photo-mount relative p-2.5 pb-3 transition-shadow duration-200",
+            "backface-hidden photo-mount relative flex min-h-[340px] flex-col justify-between p-2.5 pb-3 transition-shadow duration-200",
             hovered && "shadow-[7px_7px_0_rgb(var(--ink-rgb)/0.22)]"
           )}
         >
@@ -207,10 +207,10 @@ export function AtelierFlatlayCard({
           </div>
 
           <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 px-0.5">
-            <span className="font-mono text-[11px] leading-tight text-ink">{caption}</span>
+            <span className="font-mono text-xs leading-tight text-ink">{caption}</span>
             <div className="flex items-center gap-1.5">
               {badge ? (
-                <span className="rounded-sm border border-ink bg-apricot-wash px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-ink">
+                <span className="rounded-sm border border-ink bg-apricot-wash px-1.5 py-0.5 font-mono text-xs font-semibold uppercase tracking-[0.06em] text-ink">
                   {badge}
                 </span>
               ) : null}
@@ -218,7 +218,7 @@ export function AtelierFlatlayCard({
                 type="button"
                 onClick={() => setFlipped(true)}
                 tabIndex={flipped ? -1 : 0}
-                className="rounded-sm border border-ink bg-ink px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-paper transition-colors hover:bg-apricot hover:text-ink"
+                className="rounded-sm border border-ink bg-ink px-2 py-0.5 font-mono text-xs font-semibold uppercase tracking-[0.06em] text-paper transition-colors hover:bg-apricot hover:text-ink"
               >
                 Flip card
               </button>
@@ -229,33 +229,31 @@ export function AtelierFlatlayCard({
         {/* Back Face: Pattern Spec & Live Thread Breakdown */}
         <div
           aria-hidden={!flipped}
-          className="backface-hidden rotate-y-180 photo-mount absolute inset-0 flex flex-col justify-between bg-apricot-wash p-4 text-ink"
+          className="backface-hidden rotate-y-180 photo-mount absolute inset-0 flex flex-col justify-between bg-apricot-wash p-3.5 text-ink"
         >
           <div>
             <div className="flex items-center justify-between gap-2 border-b border-ink/25 pb-2">
-              <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.09em] text-ink">
+              <span className="font-mono text-xs font-semibold uppercase tracking-[0.08em] text-ink">
                 {badge ?? "PATTERN NOTE"}
               </span>
               <button
                 type="button"
                 onClick={() => setFlipped(false)}
                 tabIndex={flipped ? 0 : -1}
-                className="rounded-sm border border-ink bg-paper px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-ink transition-colors hover:bg-apricot"
+                className="rounded-sm border border-ink bg-paper px-2 py-0.5 font-mono text-xs font-semibold uppercase tracking-[0.06em] text-ink transition-colors hover:bg-apricot"
               >
                 Back to photo
               </button>
             </div>
-            <h3 className="mt-3 font-serif text-xl leading-tight text-ink">{backTitle}</h3>
-            <p className="mt-1.5 text-xs leading-relaxed text-ink/85">{backNote}</p>
+            <h3 className="mt-2.5 font-serif text-xl leading-tight text-ink">{backTitle}</h3>
+            <p className="mt-1.5 text-[15px] leading-snug text-ink/85">{backNote}</p>
           </div>
 
-          <dl className="space-y-1.5 rounded border border-ink/35 bg-paper p-2.5">
+          <dl className="space-y-1 rounded border border-ink/35 bg-paper p-2.5">
             {backDetails.map((d) => (
-              <div key={d.label} className="flex items-baseline justify-between gap-2 text-xs">
-                <dt className="font-mono text-[10px] uppercase tracking-wider text-ink/70">
-                  {d.label}
-                </dt>
-                <dd className="font-mono text-[11px] font-semibold text-ink">{d.value}</dd>
+              <div key={d.label} className="flex items-baseline justify-between gap-2">
+                <dt className="font-mono text-xs uppercase tracking-wide text-ink/75">{d.label}</dt>
+                <dd className="font-mono text-xs font-semibold text-ink">{d.value}</dd>
               </div>
             ))}
           </dl>

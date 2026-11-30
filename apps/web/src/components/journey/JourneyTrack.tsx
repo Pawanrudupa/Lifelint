@@ -7,7 +7,6 @@ import Lenis from "lenis";
 import type { ChangeSet, LoomResponse } from "@contracts/types";
 import type { EvalSummary } from "@/lib/api";
 import { AtelierBackdrop } from "@/components/AtelierBackdrop";
-import { CareLabel } from "@/components/CareLabel";
 import { Marquee } from "@/components/Marquee";
 import { PinkingDivider } from "@/components/RisoIllustrations";
 import { SpoolMeter } from "@/components/SpoolMeter";
@@ -572,7 +571,7 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
           />
         </div>
         <div className="h-2.5 w-6 rounded-sm border-2 border-ink bg-paper" />
-        <span className="font-mono text-[10px] text-ink/75">{Math.round(scrollRatio * 100)}%</span>
+        <span className="font-mono text-xs text-ink/75">{Math.round(scrollRatio * 100)}%</span>
       </aside>
 
       {/* Top Ticker Ribbon + Enlarged Floating Pill Navigation Panel */}
@@ -585,17 +584,14 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
 
       <main id="main-content" className="relative z-10">
         {/* Chapter 0: Hero */}
-        <section
-          id="chapter-hero"
-          className="relative mx-auto max-w-6xl px-6 pb-10 pt-5 md:px-10 md:pb-14 md:pt-8"
-        >
+        <section id="chapter-hero" className="relative mx-auto max-w-6xl px-6 pb-12 pt-6 md:px-10">
           <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-10">
-            <div className="lg:col-span-6">
-              <div className="mb-4 inline-flex flex-wrap items-center gap-2 rounded-full border border-ink bg-paper px-2 py-1 shadow-print">
-                <span className="rounded-full bg-apricot-wash px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-ink">
+            <div className="lg:col-span-7">
+              <div className="mb-3 inline-flex flex-wrap items-center gap-2 rounded-full border border-ink bg-paper px-2.5 py-1 shadow-print">
+                <span className="rounded-full bg-apricot-wash px-2.5 py-0.5 font-mono text-xs font-semibold uppercase tracking-wider text-ink">
                   SAMPLE WEEK
                 </span>
-                <span className="pr-2 font-mono text-[11px] uppercase tracking-wider text-ink/85">
+                <span className="pr-2 font-mono text-xs uppercase tracking-wider text-ink/85">
                   {loom.violations.length} SNAGS · HEALTH {loom.score} / 100
                 </span>
               </div>
@@ -604,14 +600,14 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
                 as="h1"
                 scope="hero"
                 text="Your promises are threads. Lifelint finds the ones about to snag."
-                className="font-serif text-[clamp(2.2rem,4.05vw,3.85rem)] leading-[1.03] tracking-[-0.02em] text-ink"
+                className="font-serif text-[clamp(2.25rem,4.45vw,6rem)] leading-[1.02] tracking-[-0.02em] text-ink"
               />
-              <p className="mt-4 max-w-[58ch] text-base leading-[1.6] text-ink/85 md:text-lg">
+              <p className="mt-3 max-w-[60ch] text-base leading-[1.6] text-ink/85 md:text-lg">
                 It reads your mail and calendar, checks that your commitments add up, and fixes what
                 doesn&apos;t as patches you can review and undo.
               </p>
 
-              <div className="mt-6 flex flex-wrap items-center gap-3.5">
+              <div className="mt-5 flex flex-wrap items-center gap-3.5">
                 <Button href="/app" tone="primary">
                   Open the Loom
                 </Button>
@@ -620,21 +616,21 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
                 </Button>
               </div>
 
-              <div className="mt-5 flex flex-wrap items-center gap-3">
+              <div className="mt-4 flex flex-wrap items-center gap-3">
                 <SpoolMeter score={loom.score} />
-                <span className="rounded border border-ink bg-apricot px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-ink">
-                  SHADOW-VERIFIED FIXES
+                <span className="rounded border border-ink bg-apricot px-2.5 py-1 font-mono text-xs font-semibold uppercase tracking-[0.08em] text-ink">
+                  TESTED ON A COPY FIRST
                 </span>
               </div>
             </div>
 
-            <div className="relative lg:col-span-6">
+            <div className="relative lg:col-span-5">
               <div className="hover-card-lift rounded-xl border-2 border-ink bg-paper/90 p-4 shadow-print">
                 <ThreadCanvas snagLabels={snagLabels} />
               </div>
 
               {/* Layered editorial studio photograph swatch tucked neatly on desktop */}
-              <div className="pointer-events-none mt-4 hidden lg:block lg:absolute lg:-bottom-6 lg:right-4 lg:mt-0 lg:w-44">
+              <div className="pointer-events-none mt-4 hidden lg:block lg:absolute lg:-bottom-6 lg:right-3 lg:mt-0 lg:w-44">
                 <AtelierFlatlayCard
                   src="/images/atelier-hero-swatch.jpg"
                   alt="Overhead tailor swatch with apricot spools and vintage brass shears"
@@ -656,29 +652,22 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
         {/* Chapter 1: The tangle (Vertical top continuous warm persimmon thread) */}
         <ChapterShell
           id="chapter-tangle"
-          className="mx-auto max-w-6xl px-6 py-14 md:px-10 md:py-20"
+          className="mx-auto max-w-6xl scroll-mt-24 px-6 py-6 md:px-10"
         >
           <svg
-            viewBox="0 0 1200 180"
-            className="pointer-events-none mx-auto mb-6 hidden h-20 w-full md:block"
+            viewBox="0 0 1200 140"
+            className="pointer-events-none mx-auto mb-3 hidden h-12 w-full md:block"
             fill="none"
             aria-hidden="true"
           >
             <path
               ref={topThreadRef}
-              d="M 140 0 C 140 90, 520 55, 580 115 C 625 160, 740 70, 1080 155"
+              d="M 140 0 C 140 70, 520 40, 580 90 C 625 130, 740 50, 1080 125"
               stroke="var(--apricot-deep)"
               strokeWidth="3.2"
               strokeLinecap="round"
             />
-            <circle
-              cx="580"
-              cy="115"
-              r="7"
-              fill="var(--snag)"
-              stroke="var(--ink)"
-              strokeWidth="2"
-            />
+            <circle cx="580" cy="90" r="7" fill="var(--snag)" stroke="var(--ink)" strokeWidth="2" />
           </svg>
 
           <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
@@ -736,7 +725,7 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
             {/* Chapter 2: The inspection */}
             <ChapterShell
               id="chapter-roller"
-              className="relative z-10 flex w-full shrink-0 items-center px-6 py-14 lg:min-h-screen lg:w-[100vw] lg:px-16 lg:pb-16 lg:pt-24 motion-reduce:lg:min-h-0 motion-reduce:lg:w-full motion-reduce:lg:py-16"
+              className="relative z-10 flex w-full shrink-0 scroll-mt-24 items-center px-6 py-9 lg:min-h-[min(78vh,680px)] lg:w-[100vw] lg:px-16 lg:py-12 motion-reduce:lg:min-h-0 motion-reduce:lg:w-full motion-reduce:lg:py-9"
             >
               <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-10 lg:grid-cols-12">
                 <div className="lg:col-span-5">
@@ -767,7 +756,7 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
             {/* Chapter 3: The pattern */}
             <ChapterShell
               id="chapter-pattern"
-              className="relative z-10 flex w-full shrink-0 items-center px-6 py-14 lg:min-h-screen lg:w-[100vw] lg:px-16 lg:pb-16 lg:pt-24 motion-reduce:lg:min-h-0 motion-reduce:lg:w-full motion-reduce:lg:py-16"
+              className="relative z-10 flex w-full shrink-0 scroll-mt-24 items-center px-6 py-9 lg:min-h-[min(78vh,680px)] lg:w-[100vw] lg:px-16 lg:py-12 motion-reduce:lg:min-h-0 motion-reduce:lg:w-full motion-reduce:lg:py-9"
             >
               <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-10 lg:grid-cols-12">
                 <div data-horiz-text="true" className="lg:col-span-5">
@@ -790,7 +779,7 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
             {/* Chapter 4: The patch */}
             <ChapterShell
               id="chapter-patch"
-              className="relative z-10 flex w-full shrink-0 items-center px-6 py-14 lg:min-h-screen lg:w-[100vw] lg:px-16 lg:pb-16 lg:pt-24 motion-reduce:lg:min-h-0 motion-reduce:lg:w-full motion-reduce:lg:py-16"
+              className="relative z-10 flex w-full shrink-0 scroll-mt-24 items-center px-6 py-9 lg:min-h-[min(78vh,680px)] lg:w-[100vw] lg:px-16 lg:py-12 motion-reduce:lg:min-h-0 motion-reduce:lg:w-full motion-reduce:lg:py-9"
             >
               <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-10 lg:grid-cols-12">
                 <div data-horiz-text="true" className="lg:col-span-5">
@@ -817,7 +806,7 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
             {/* Chapter 5: The seal */}
             <ChapterShell
               id="chapter-seal"
-              className="relative z-10 flex w-full shrink-0 items-center px-6 py-14 lg:min-h-screen lg:w-[100vw] lg:px-16 lg:pb-16 lg:pt-24 motion-reduce:lg:min-h-0 motion-reduce:lg:w-full motion-reduce:lg:py-16"
+              className="relative z-10 flex w-full shrink-0 scroll-mt-24 items-center px-6 py-9 lg:min-h-[min(78vh,680px)] lg:w-[100vw] lg:px-16 lg:py-12 motion-reduce:lg:min-h-0 motion-reduce:lg:w-full motion-reduce:lg:py-9"
             >
               <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-10 lg:grid-cols-12">
                 <div data-horiz-text="true" className="lg:col-span-5">
@@ -849,7 +838,10 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
         <PinkingDivider seed={41} />
 
         {/* Chapter 6: The proof (Woven light-orange apricot cloth section) */}
-        <ChapterShell id="chapter-proof" className="mx-auto max-w-6xl px-6 py-12 md:px-10 md:py-16">
+        <ChapterShell
+          id="chapter-proof"
+          className="mx-auto max-w-6xl scroll-mt-24 px-6 py-6 md:px-10"
+        >
           <ProofChart summary={evalSummary} />
         </ChapterShell>
 
@@ -864,19 +856,19 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
         <PinkingDivider seed={89} />
 
         {/* Chapter 7: Begin */}
-        <ChapterShell id="chapter-begin" className="pb-24 pt-10">
+        <ChapterShell id="chapter-begin" className="pb-24 pt-6">
           <Marquee />
 
-          <div className="mx-auto max-w-4xl px-6 pt-14 text-center md:px-10">
+          <div className="mx-auto max-w-4xl px-6 pt-12 text-center md:px-10">
             <svg
-              viewBox="0 0 240 80"
-              className="mx-auto hidden h-16 w-48 md:block"
+              viewBox="0 0 240 60"
+              className="mx-auto mb-2 hidden h-12 w-48 md:block"
               fill="none"
               aria-hidden="true"
             >
               <path
                 ref={bottomThreadRef}
-                d="M 120 0 C 120 35, 80 50, 120 78"
+                d="M 120 0 C 120 26, 80 38, 120 58"
                 stroke="var(--apricot-deep)"
                 strokeWidth="3.2"
                 strokeLinecap="round"
@@ -900,7 +892,7 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
               <Button href="/app" tone="primary">
                 Open the Loom
               </Button>
-              <StitchedLink href="#chapter-tangle" className="text-sm">
+              <StitchedLink href="#chapter-tangle" className="text-[15px]">
                 Back to the first snag
               </StitchedLink>
             </div>

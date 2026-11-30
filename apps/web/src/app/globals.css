@@ -126,7 +126,10 @@ body {
   }
 
   .tactile-btn:disabled {
-    opacity: 0.55;
+    background-color: var(--cotton);
+    color: rgb(var(--ink-rgb) / 0.7);
+    border-color: rgb(var(--ink-rgb) / 0.45);
+    box-shadow: none;
     cursor: not-allowed;
   }
 

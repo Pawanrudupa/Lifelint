@@ -1,0 +1,8 @@
+# Development, type-checking, property-testing, HTTP-mocking, and audit tools.
+# Install alongside requirements.txt:
+#   uv pip install -p .venv -r requirements.txt -r requirements-dev.txt
+hypothesis==6.170.24
+pip-audit==2.10.1
+pyright==1.1.414
+pytest-cov==7.1.0
+respx==0.23.1

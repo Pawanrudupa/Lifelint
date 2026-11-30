@@ -57,6 +57,8 @@ if [[ "$QUICK" -eq 0 ]]; then
     env LLM_MODE=mock MCP_TRANSPORT=inproc "$PYTHON" -m pytest -q
 fi
 
+run_step "Web: npm run lint" "$WEB_DIR" npm run lint
+run_step "Web: npm run format:check" "$WEB_DIR" npm run format:check
 run_step "Web: npm run typecheck" "$WEB_DIR" npm run typecheck
 
 if [[ "$QUICK" -eq 0 ]]; then

@@ -54,8 +54,13 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
       expect(heroCtaBox.y).toBeGreaterThan(navBox.y + navBox.height);
     }
 
-    // Ledger dark espresso contrast strip toggle
-    const ledger = page.locator('section[aria-label="Week ledger metrics"]');
+    // Sample-week ledger contrast strip (light paper, not dark) + toggle
+    const ledger = page.locator('section[aria-label="Sample week ledger"]');
+    const ledgerBg = await ledger
+      .locator(".ledger-grid")
+      .evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(ledgerBg).toBe("rgb(253, 252, 247)");
+    await expect(ledger.getByText("SAMPLE WEEK · DEC 01")).toBeVisible();
     await expect(ledger.getByText("43 → 100")).toBeVisible();
     await ledger.getByRole("button", { name: "Before scan" }).click();
     await expect(ledger.getByText("Starting week health")).toBeVisible();
@@ -66,7 +71,7 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     await topNav.getByRole("button", { name: "Jump to chapter 2: roller" }).click();
     await page.waitForTimeout(1200);
     await page.getByRole("button", { name: "Run the roller" }).click();
-    await expect(page.getByText("8 OF 8 SNAGS SPOTTED", { exact: true })).toBeVisible();
+    await expect(page.getByText("SAMPLE · 8 OF 8 SNAGS SPOTTED", { exact: true })).toBeVisible();
     await expect(page.getByRole("status")).toContainText("Lint roller swept the week");
 
     // Ch 4: Attach patch -> score 43 -> 67
@@ -76,7 +81,7 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     await ch4.getByRole("button", { name: "Attach patch" }).click();
     await expect(
       ch4.getByText(
-        "TESTED ON A COPY OF YOUR WEEK: FIXES 2, CREATES 0 NEW PROBLEMS. SCORE 43 TO 67."
+        "SAMPLE · TESTED ON A COPY OF YOUR WEEK: FIXES 2, CREATES 0 NEW PROBLEMS. SCORE 43 TO 67."
       )
     ).toBeVisible();
     await expect(ch4.getByLabel("Week health: 67 out of 100")).toBeVisible();
@@ -90,11 +95,12 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     await ch5.getByRole("button", { name: "Stitch patch" }).click();
     await expect(ch5.getByLabel("Week health: 67 out of 100")).toBeVisible();
 
-    // Ch 6: Woven apricot proof panel with sample-figures label
+    // Ch 6: Woven apricot proof panel with sample-figures label & no unmeasured perf metrics
     await topNav.getByRole("button", { name: "Jump to chapter 6: proof" }).click();
     await page.waitForTimeout(1200);
     await expect(page.getByText("SAMPLE FIGURES · PENDING SUITE RUN")).toBeVisible();
-    await expect(page.getByText("Median plan speed: 14 ms")).toBeVisible();
+    await expect(page.getByText("Minimal displacement over 15-minute slots")).toBeVisible();
+    await expect(page.getByText("14 ms")).toHaveCount(0);
 
     // Atelier craft gallery: all images loaded & 3D Flip Card interaction works
     const craftStrip = page.locator('section[aria-label="Lifelint tactile workbench gallery"]');
@@ -116,10 +122,19 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     await expect(craftStrip.getByText("Promise Has Dedicated Work Time")).toBeVisible();
     await craftStrip.getByRole("button", { name: "Back to photo" }).first().click();
 
-    // Safety comparison contrast band visible
+    await craftStrip.getByRole("button", { name: "Flip card" }).nth(2).click();
+    await expect(craftStrip.getByText("Hash-chained audit log")).toBeVisible();
+    await expect(page.getByText("SHA-256")).toHaveCount(0);
+    await craftStrip.getByRole("button", { name: "Back to photo" }).first().click();
+
+    // Safety comparison apricot-wash band visible (no mint green)
     const safety = page.locator('section[aria-label="Safety boundary comparison"]');
     await safety.scrollIntoViewIfNeeded();
     await expect(safety.getByText("QUARANTINED BY ARCHITECTURE")).toBeVisible();
+    const safetyBg = await safety
+      .locator("> div")
+      .evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(safetyBg).toBe("rgb(252, 232, 213)");
 
     expect(consoleErrors).toEqual([]);
     expect(failedRequests).toEqual([]);

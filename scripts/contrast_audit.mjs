@@ -98,7 +98,7 @@ for (const token of expectedTokens) {
   }
 }
 
-for (const banned of ["--indigo", "--indigo-wash", "--turmeric"]) {
+for (const banned of ["--indigo", "--indigo-wash", "--turmeric", "--sage-wash"]) {
   if (globalsText.includes(banned) || tailwindText.includes(banned.slice(2))) {
     errors.push(`Banned legacy token ${banned} still present in CSS or Tailwind config`);
   }
@@ -148,7 +148,7 @@ for (const legacyHex of ["#c6281e", "#d93226", "#f0b323", "#f49b56", "#443732"])
 for (const file of walkFiles(COMPONENTS_DIR)) {
   const rel = path.relative(ROOT, file);
   const src = fs.readFileSync(file, "utf8");
-  if (/turmeric|indigo/i.test(src)) {
+  if (/turmeric|indigo|sage-wash|sage-linen/i.test(src)) {
     errors.push(`Legacy color token reference in component ${rel}`);
   }
   if (/#[0-9a-fA-F]{3,8}\b/.test(src) || /rgba?\(\s*\d/i.test(src)) {
@@ -158,7 +158,7 @@ for (const file of walkFiles(COMPONENTS_DIR)) {
 
 // 4. Compute contrast ratios for all pairs used on `/` and `/app`
 const C = Object.fromEntries(expectedTokens.map((t) => [t, hexToRgb(cssVars[t])]));
-C["sage-wash"] = hexToRgb(cssVars["sage-wash"] ?? "#eaf3ee");
+const ledgerCardBg = blend(C.cotton, C.paper, 0.70);
 
 const PAIRS = [
   { name: "ink on cotton (body, headings, /app bg)", fg: C.ink, bg: C.cotton, min: 4.5, where: "Layout body, Hero, Chapters 1-7" },
@@ -170,25 +170,23 @@ const PAIRS = [
   { name: "ink/80 on paper (card descriptions & nav idle)", fg: blend(C.ink, C.paper, 0.80), bg: C.paper, min: 4.5, where: "TopAtelierBar, Inspection, Patch" },
   { name: "ink/75 on paper (rationales & SewingNav idle)", fg: blend(C.ink, C.paper, 0.75), bg: C.paper, min: 4.5, where: "Hangtag, SewingButtonNav, PatchWorkbench" },
   { name: "ink/70 on paper (digest & meta keys)", fg: blend(C.ink, C.paper, 0.70), bg: C.paper, min: 4.5, where: "error.tsx, FlatlayCard dt" },
-  { name: "ink/70 on cotton/70 over paper (basting idle)", fg: blend(C.ink, blend(C.cotton, C.paper, 0.70), 0.70), bg: blend(C.cotton, C.paper, 0.70), min: 4.5, where: "BastingStitchTimeline idle" },
+  { name: "ink/70 on cotton/70 over paper (basting idle & ledger)", fg: blend(C.ink, ledgerCardBg, 0.70), bg: ledgerCardBg, min: 4.5, where: "BastingStitchTimeline, Ledger details" },
   { name: "ink/70 on apricot-wash/60 over paper (basting active)", fg: blend(C.ink, blend(C["apricot-wash"], C.paper, 0.60), 0.70), bg: blend(C["apricot-wash"], C.paper, 0.60), min: 4.5, where: "BastingStitchTimeline active" },
-  { name: "ink on apricot-wash (flip back, badge)", fg: C.ink, bg: C["apricot-wash"], min: 4.5, where: "AtelierFlatlayCard back, Patch wash" },
+  { name: "ink on apricot-wash (SafetyBoundary, flip back, Hero pill)", fg: C.ink, bg: C["apricot-wash"], min: 4.5, where: "SafetyBoundarySection, FlatlayCard back, Hero" },
   { name: "ink/85 on apricot-wash (flip back body)", fg: blend(C.ink, C["apricot-wash"], 0.85), bg: C["apricot-wash"], min: 4.5, where: "AtelierFlatlayCard backNote" },
   { name: "ink on apricot-wash/75 over paper (SewingNav active)", fg: C.ink, bg: blend(C["apricot-wash"], C.paper, 0.75), min: 4.5, where: "SewingButtonNav active (fixed)" },
-  { name: "ink on apricot (CTA, Patch, ProofChart, Hero pill)", fg: C.ink, bg: C.apricot, min: 4.5, where: "Button primary, Patch, ProofChart, Hero" },
+  { name: "ink on apricot (CTA, Patch, ProofChart, Ledger badge)", fg: C.ink, bg: C.apricot, min: 4.5, where: "Button primary, Patch, ProofChart, Ledger" },
   { name: "ink/90 on apricot (ProofChart copy)", fg: blend(C.ink, C.apricot, 0.90), bg: C.apricot, min: 4.5, where: "ProofChart summary" },
   { name: "ink/80 on apricot (Patch subtitle)", fg: blend(C.ink, C.apricot, 0.80), bg: C.apricot, min: 4.5, where: "PatchWorkbench drag label" },
   { name: "apricot-deep on paper (thread labels, Proof bar)", fg: C["apricot-deep"], bg: C.paper, min: 4.5, where: "BastingStitchTimeline, ProofChart bar" },
+  { name: "apricot-deep on cotton/70 over paper (Ledger numerals)", fg: C["apricot-deep"], bg: ledgerCardBg, min: 4.5, where: "AtelierLedgerStrip numerals" },
   { name: "apricot-deep on cotton (chapter eyebrows, pattern)", fg: C["apricot-deep"], bg: C.cotton, min: 4.5, where: "Chapters 01-05, 07, Pattern pieces" },
   { name: "snag (#B3123F) on cotton (SnagPin, ThreadCanvas)", fg: C.snag, bg: C.cotton, min: 4.5, where: "SnagPin, Workbench" },
   { name: "snag (#B3123F) on paper (pill, global-error, canvas)", fg: C.snag, bg: C.paper, min: 4.5, where: "BastingStitchTimeline, global-error, canvas" },
   { name: "snag (#B3123F) on apricot-wash (crimson snag over wash)", fg: C.snag, bg: C["apricot-wash"], min: 4.5, where: "Cross-check highlight" },
   { name: "healed (#237857) on paper (verified stitch label)", fg: C.healed, bg: C.paper, min: 4.5, where: "CareLabel healed, Proof bar" },
   { name: "healed (#237857) on apricot-wash/75 over paper (attached)", fg: C.healed, bg: blend(C["apricot-wash"], C.paper, 0.75), min: 4.5, where: "PatchWorkbench attached" },
-  { name: "healed (#237857) on sage-wash (SafetyBoundary heading)", fg: C.healed, bg: C["sage-wash"], min: 4.5, where: "SafetyBoundarySection" },
-  { name: "paper on ink (TopAtelierBar ticker, CTA, Ledger)", fg: C.paper, bg: C.ink, min: 4.5, where: "TopAtelierBar, LedgerStrip" },
-  { name: "paper/75 on ink (Ledger detail text)", fg: blend(C.paper, C.ink, 0.75), bg: C.ink, min: 4.5, where: "AtelierLedgerStrip details" },
-  { name: "apricot on ink (Ledger stats 30px-36px)", fg: C.apricot, bg: C.ink, min: 3.0, where: "AtelierLedgerStrip numerals" },
+  { name: "paper on ink (TopAtelierBar ticker & header CTA)", fg: C.paper, bg: C.ink, min: 4.5, where: "TopAtelierBar ticker, header CTA" },
   { name: "focus outer ink vs cotton/paper", fg: C.ink, bg: C.cotton, min: 3.0, where: "Global :focus-visible outer ring" },
   { name: "focus inner apricot-deep vs cotton/paper", fg: C["apricot-deep"], bg: C.cotton, min: 3.0, where: "Global :focus-visible inner ring" },
 ];

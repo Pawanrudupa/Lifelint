@@ -527,11 +527,11 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
           <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-10">
             <div className="lg:col-span-6">
               <div className="mb-4 inline-flex flex-wrap items-center gap-2 rounded-full border border-ink bg-paper px-2 py-1 shadow-print">
-                <span className="rounded-full bg-ink px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-paper">
-                  {loom.violations.length} SNAGS FOUND
+                <span className="rounded-full bg-apricot-wash px-2.5 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-ink">
+                  SAMPLE WEEK
                 </span>
                 <span className="pr-2 font-mono text-[11px] uppercase tracking-wider text-ink/85">
-                  WEEK HEALTH {loom.score} / 100
+                  {loom.violations.length} SNAGS · HEALTH {loom.score} / 100
                 </span>
               </div>
 
@@ -573,7 +573,7 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
                 <AtelierFlatlayCard
                   src="/images/atelier-hero-swatch.jpg"
                   alt="Overhead tailor swatch with apricot spools and vintage brass shears"
-                  caption="Meera · 8 open threads"
+                  caption="Sample week · Meera"
                   tiltDeg={-2.2}
                   priority
                   interactive={false}
@@ -583,7 +583,7 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
           </div>
         </section>
 
-        {/* Complementary High-Contrast Dark Espresso Ledger Bar */}
+        {/* Sample week ledger strip */}
         <AtelierLedgerStrip loom={loom} />
 
         <PinkingDivider seed={7} />
@@ -793,7 +793,7 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
         {/* Editorial studio flat-lay triptych with 9-piece shatter scroll & 3D flip */}
         <AtelierCraftStrip />
 
-        {/* Calm Sage-Linen Safety Comparison Panel */}
+        {/* Safety boundary comparison panel */}
         <SafetyBoundarySection />
 
         <PinkingDivider seed={89} />

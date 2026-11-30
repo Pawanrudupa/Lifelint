@@ -13,8 +13,6 @@ const config: Config = {
         "apricot-deep": "rgb(var(--apricot-deep-rgb) / <alpha-value>)",
         snag: "rgb(var(--snag-rgb) / <alpha-value>)",
         healed: "rgb(var(--healed-rgb) / <alpha-value>)",
-        /* Temporary until B1b (L3) removes .sage-linen from SafetyBoundarySection */
-        "sage-wash": "rgb(var(--sage-wash-rgb) / <alpha-value>)",
         thread: "rgb(var(--thread-rgb) / <alpha-value>)",
       },
       fontFamily: {

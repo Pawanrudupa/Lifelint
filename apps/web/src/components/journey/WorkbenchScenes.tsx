@@ -147,7 +147,7 @@ export function InspectionWorkbench({
     <div className="hover-card-lift relative flex min-h-[40vh] flex-col justify-between rounded-lg border-2 border-ink bg-paper p-5 shadow-print md:p-7">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <CareLabel tone="snag">
-          {caughtCount} OF {violations.length} SNAGS SPOTTED
+          SAMPLE · {caughtCount} OF {violations.length} SNAGS SPOTTED
         </CareLabel>
         <Button
           tone="paper"
@@ -324,7 +324,7 @@ export function PatchWorkbench({
     onAttachChange(next);
     onAnnounce?.(
       next
-        ? `Tested on a copy of your week: fixes ${patch.verification.resolves.length}, creates ${patch.verification.introduces.length} new problems. Score ${patch.verification.scoreBefore} to ${patch.verification.scoreAfter}.`
+        ? `Sample figures. Tested on a copy of your week: fixes ${patch.verification.resolves.length}, creates ${patch.verification.introduces.length} new problems. Score ${patch.verification.scoreBefore} to ${patch.verification.scoreAfter}.`
         : "Patch detached back to snag state."
     );
   };
@@ -334,8 +334,8 @@ export function PatchWorkbench({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <CareLabel tone={attached ? "healed" : "apricot"}>
           {attached
-            ? `TESTED ON A COPY OF YOUR WEEK: FIXES ${patch.verification.resolves.length}, CREATES ${patch.verification.introduces.length} NEW PROBLEMS. SCORE ${patch.verification.scoreBefore} TO ${patch.verification.scoreAfter}.`
-            : `PATCH ${patch.id.toUpperCase()} READY · SCORE ${patch.verification.scoreBefore} TO ${patch.verification.scoreAfter}`}
+            ? `SAMPLE · TESTED ON A COPY OF YOUR WEEK: FIXES ${patch.verification.resolves.length}, CREATES ${patch.verification.introduces.length} NEW PROBLEMS. SCORE ${patch.verification.scoreBefore} TO ${patch.verification.scoreAfter}.`
+            : `SAMPLE · PATCH ${patch.id.toUpperCase()} READY · SCORE ${patch.verification.scoreBefore} TO ${patch.verification.scoreAfter}`}
         </CareLabel>
         <Button
           tone={attached ? "paper" : "primary"}
@@ -409,7 +409,7 @@ export function PatchWorkbench({
           ) : (
             <div className="space-y-2.5">
               <div className="flex items-center justify-between font-mono text-xs font-semibold text-healed">
-                <span>STITCH PLAN VERIFIED</span>
+                <span>SAMPLE STITCH PLAN VERIFIED</span>
                 <span>
                   {patch.verification.scoreBefore} → {patch.verification.scoreAfter}
                 </span>
@@ -551,7 +551,7 @@ export function SealWorkbench({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Hangtag
           label={stitched ? "Merged. You can undo this." : "Undone. Your week is back as it was."}
-          detail="Settle timer holds outgoing sends for 20s"
+          detail="Sample week · settle timer holds outgoing sends for 20s"
         />
         <div className="flex items-center gap-3">
           <div className="hidden overflow-hidden rounded border-2 border-ink bg-cotton sm:block">

@@ -18,14 +18,14 @@ export function AtelierCraftStrip() {
             Cut to fit your actual week, not an imaginary schedule.
           </h2>
           <p className="mt-2 text-sm text-ink/80">
-            Hover across a swatch to inspect seams, or select Flip card to view the stitch rules.
+            Sample week swatches: hover to inspect seams, or select Flip card to view stitch rules.
           </p>
         </div>
         <div className="flex items-center gap-3">
           <div data-desk-float="1">
             <ThimbleSvg className="h-10 w-10" />
           </div>
-          <CareLabel tone="apricot">CRAFTED FOR REAL CALENDARS</CareLabel>
+          <CareLabel tone="apricot">SAMPLE WEEK · CRAFTED FOR REAL CALENDARS</CareLabel>
         </div>
       </div>
 
@@ -33,14 +33,14 @@ export function AtelierCraftStrip() {
         <AtelierFlatlayCard
           src="/images/atelier-hero-swatch.jpg"
           alt="Overhead studio view of apricot thread spools, vintage brass shears, and cotton swatch"
-          caption="Logo pack for Rohan · 3h thread spun"
+          caption="Sample week · 3h logo block"
           badge="STEP 01"
           tiltDeg={-1.8}
           seed={301}
           backTitle="Promise Has Dedicated Work Time"
-          backNote="Detected from mail m02 before Friday 17:00 without disturbing fixed studio meetings."
+          backNote="Detected from sample mail m02 before Friday 17:00 without disturbing fixed studio meetings."
           backDetails={[
-            { label: "Commitment", value: "3h logo pack" },
+            { label: "Commitment", value: "Sample · 3h logo pack" },
             { label: "Slot placed", value: "Thu 15:00–18:00" },
             { label: "Shadow check", value: "0 new conflicts" },
           ]}
@@ -48,30 +48,30 @@ export function AtelierCraftStrip() {
         <AtelierFlatlayCard
           src="/images/atelier-pattern-bench.jpg"
           alt="Pattern tracing sheets paired with apricot-headed dressmaker pins, ruler, and amber thread spool"
-          caption="Wednesday overlap cleared in 15m slots"
+          caption="Sample week · overlap cleared"
           badge="STEP 02"
           tiltDeg={1.4}
           seed={509}
           backTitle="Minimal Displacement Constraint"
           backNote="The solver shifts only movable events along 15-minute weekday grid seams with travel buffers."
           backDetails={[
-            { label: "Moved", value: "Club sync (movable)" },
+            { label: "Moved", value: "Club sync (sample)" },
             { label: "Unchanged", value: "Client call Rohan" },
-            { label: "Plan latency", value: "14 ms median" },
+            { label: "Grid step", value: "15-minute weekday seams" },
           ]}
         />
         <AtelierFlatlayCard
           src="/images/atelier-mended-seam.jpg"
           alt="Macro closeup of neat apricot-orange hand stitches and green finishing knot holding a fabric patch"
-          caption="Verified seam stitched · instant undo"
+          caption="Sample seam stitched · instant undo"
           badge="STEP 03"
           tiltDeg={-1.1}
           seed={827}
           backTitle="Hash-Audited Merge & Seam Ripper"
           backNote="Every write goes through SagaExecutor with reverse compensation and a 20s mail settle window."
           backDetails={[
-            { label: "Patch p_001", value: "Score 43 → 67" },
-            { label: "Audit chain", value: "SHA-256 verified" },
+            { label: "Sample patch", value: "Score 43 → 67" },
+            { label: "Audit chain", value: "Hash-chained audit log" },
             { label: "Undo stack", value: "Instant revert" },
           ]}
         />

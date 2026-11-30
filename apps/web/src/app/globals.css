@@ -19,9 +19,6 @@
   --snag-rgb: 179 18 63;
   --healed: #237857;
   --healed-rgb: 35 120 87;
-  /* Temporary until B1b (L3) removes .sage-linen from SafetyBoundarySection */
-  --sage-wash: #eaf3ee;
-  --sage-wash-rgb: 234 243 238;
   --thread: #c9c6bb;
   --thread-rgb: 201 198 187;
   --print-shadow: 3px 3px 0 rgb(var(--ink-rgb) / 0.14);
@@ -265,22 +262,11 @@ body {
 
 /* Complementary editorial section weaves */
 .ledger-grid {
-  background-color: var(--ink);
+  background-color: var(--paper);
   background-image:
-    linear-gradient(to right, rgb(var(--apricot-rgb) / 0.08) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(var(--apricot-rgb) / 0.08) 1px, transparent 1px);
+    linear-gradient(to right, rgb(var(--apricot-deep-rgb) / 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(var(--apricot-deep-rgb) / 0.08) 1px, transparent 1px);
   background-size: 36px 36px;
-}
-
-.sage-linen {
-  background-color: var(--sage-wash);
-  background-image: repeating-linear-gradient(
-    90deg,
-    rgb(var(--healed-rgb) / 0.055) 0px,
-    rgb(var(--healed-rgb) / 0.055) 1px,
-    transparent 1px,
-    transparent 5px
-  );
 }
 
 /* 3D card flip & hover lift utilities */

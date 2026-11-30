@@ -51,7 +51,9 @@ export function BastingStitchTimeline({ violations }: { violations: Violation[] 
         <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
           Cross-check loom · select a thread
         </span>
-        <span className="font-mono text-[11px] text-apricot-deep">Mail thread vs. Calendar</span>
+        <span className="font-mono text-[11px] text-apricot-deep">
+          Sample week · Mail vs. Calendar
+        </span>
       </div>
 
       <ul className="mt-3 space-y-2.5">

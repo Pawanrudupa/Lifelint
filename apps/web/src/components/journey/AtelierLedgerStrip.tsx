@@ -57,34 +57,36 @@ export function AtelierLedgerStrip({ loom }: { loom: LoomResponse }) {
 
   return (
     <section
-      aria-label="Week ledger metrics"
+      aria-label="Sample week ledger"
       className="relative z-10 mx-auto max-w-6xl px-4 pb-10 sm:px-6 md:px-10"
     >
-      <div className="ledger-grid rounded-2xl border-2 border-ink px-5 py-6 text-paper shadow-print sm:px-8 sm:py-8">
+      <div className="ledger-grid rounded-2xl border-2 border-ink px-5 py-6 shadow-print sm:px-8 sm:py-8">
         <div
           data-scroll-reveal="text"
-          className="flex flex-wrap items-center justify-between gap-4 border-b border-paper/15 pb-4"
+          className="flex flex-wrap items-center justify-between gap-4 border-b border-ink/15 pb-4"
         >
           <div className="flex flex-wrap items-center gap-3">
-            <span className="inline-flex items-center gap-2 rounded-full border border-apricot bg-apricot px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
-              WEEK LEDGER · DEC 01
+            <span className="inline-flex items-center gap-2 rounded-full border border-ink bg-apricot px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-ink">
+              SAMPLE WEEK · DEC 01
             </span>
-            <span className="font-mono text-xs text-paper/85">
-              Compare Meera&apos;s raw inbox against one mended scan
+            <span className="font-mono text-xs text-ink/80">
+              Sample figures comparing Meera&apos;s raw inbox against one mended scan
             </span>
           </div>
 
           <div
             role="group"
             aria-label="Ledger state comparison"
-            className="inline-flex rounded-full border border-paper/30 bg-ink p-1"
+            className="inline-flex rounded-full border border-ink/25 bg-cotton p-1"
           >
             <button
               type="button"
               onClick={() => setView("before")}
               aria-pressed={view === "before"}
-              className={`rounded-full px-3 py-1 font-mono text-[11px] font-semibold transition-colors ${
-                view === "before" ? "bg-paper text-ink" : "text-paper/80 hover:text-paper"
+              className={`rounded-full border px-3 py-1 font-mono text-[11px] font-semibold transition-colors ${
+                view === "before"
+                  ? "border-ink bg-paper text-ink shadow-print"
+                  : "border-transparent text-ink/75 hover:text-ink"
               }`}
             >
               Before scan
@@ -93,8 +95,10 @@ export function AtelierLedgerStrip({ loom }: { loom: LoomResponse }) {
               type="button"
               onClick={() => setView("after")}
               aria-pressed={view === "after"}
-              className={`rounded-full px-3 py-1 font-mono text-[11px] font-semibold transition-colors ${
-                view === "after" ? "bg-apricot text-ink" : "text-paper/80 hover:text-paper"
+              className={`rounded-full border px-3 py-1 font-mono text-[11px] font-semibold transition-colors ${
+                view === "after"
+                  ? "border-ink bg-apricot text-ink shadow-print"
+                  : "border-transparent text-ink/75 hover:text-ink"
               }`}
             >
               After patches
@@ -107,15 +111,15 @@ export function AtelierLedgerStrip({ loom }: { loom: LoomResponse }) {
             <div
               key={item.label}
               data-scroll-reveal="text"
-              className="rounded-lg border border-paper/20 bg-paper/[0.04] p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-apricot/80 hover:bg-paper/[0.08]"
+              className="rounded-lg border border-ink/20 bg-cotton/70 p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-ink/50 hover:bg-cotton"
             >
-              <div className="font-serif text-3xl tracking-tight text-apricot sm:text-4xl">
+              <div className="font-serif text-3xl tracking-tight text-apricot-deep sm:text-4xl">
                 {item.value}
               </div>
-              <div className="mt-1 font-mono text-xs font-semibold uppercase tracking-[0.06em] text-paper">
+              <div className="mt-1 font-mono text-xs font-semibold uppercase tracking-[0.06em] text-ink">
                 {item.label}
               </div>
-              <div className="mt-1 text-xs text-paper/75">{item.detail}</div>
+              <div className="mt-1 text-xs text-ink/70">{item.detail}</div>
             </div>
           ))}
         </div>

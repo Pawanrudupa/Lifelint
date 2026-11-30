@@ -329,10 +329,8 @@ export function PatternWorkbench() {
               className="absolute -top-1.5 left-6 h-3 w-3 rotate-45 border-r-2 border-b-2 border-ink bg-paper"
               aria-hidden="true"
             />
-            <div className="font-mono text-[11px] font-semibold text-apricot-deep">
-              {piece.name}
-            </div>
-            <p className="mt-1 text-sm font-medium text-ink">{piece.rule}</p>
+            <div className="font-mono text-xs font-semibold text-apricot-deep">{piece.name}</div>
+            <p className="mt-1 text-[15px] font-medium leading-snug text-ink">{piece.rule}</p>
           </div>
         ))}
       </div>
@@ -379,7 +377,7 @@ export function PatchWorkbench({
         <CareLabel tone={attached ? "healed" : "apricot"}>
           {attached
             ? `SAMPLE · TESTED ON A COPY OF YOUR WEEK: FIXES ${patch.verification.resolves.length}, CREATES ${patch.verification.introduces.length} NEW PROBLEMS. SCORE ${patch.verification.scoreBefore} TO ${patch.verification.scoreAfter}.`
-            : `SAMPLE · PATCH ${patch.id.toUpperCase()} READY · SCORE ${patch.verification.scoreBefore} TO ${patch.verification.scoreAfter}`}
+            : `SAMPLE PATCH READY · SCORE ${patch.verification.scoreBefore} TO ${patch.verification.scoreAfter}`}
         </CareLabel>
         <Button
           tone={attached ? "paper" : "primary"}
@@ -427,11 +425,11 @@ export function PatchWorkbench({
           }`}
         >
           <Patch variant={attached ? "wash" : "apricot"}>
-            <div className="font-mono text-[11px] uppercase tracking-wider text-ink/80">
+            <div className="font-mono text-xs uppercase tracking-wider text-ink/80">
               {attached ? "Attached to seam" : "Drag right onto snag"}
             </div>
             <div className="mt-1 font-serif text-lg text-ink">{patch.title}</div>
-            <p className="mt-1 text-xs text-ink/85">{patch.summary}</p>
+            <p className="mt-1 text-[15px] leading-snug text-ink/85">{patch.summary}</p>
           </Patch>
         </div>
 
@@ -446,7 +444,7 @@ export function PatchWorkbench({
           {!attached ? (
             <div className="flex flex-col items-start gap-2 py-4">
               <SnagPin label="Open snag target" />
-              <p className="text-sm text-ink/80">
+              <p className="text-[15px] leading-snug text-ink/80">
                 Drop the patch here or press Attach patch to preview the stitch plan.
               </p>
             </div>
@@ -459,19 +457,19 @@ export function PatchWorkbench({
                 </span>
               </div>
               {firstAction ? (
-                <div className="rounded border border-ink/40 bg-paper px-3 py-2 text-xs">
-                  <div className="font-semibold text-ink">
+                <div className="rounded border border-ink/40 bg-paper px-3 py-2">
+                  <div className="text-[15px] font-semibold text-ink">
                     {String(firstAction.args.title ?? firstAction.tool)}
                   </div>
-                  <div className="font-mono text-[11px] text-ink/75">{firstAction.rationale}</div>
+                  <div className="font-mono text-xs text-ink/75">{firstAction.rationale}</div>
                 </div>
               ) : null}
               {secondAction ? (
-                <div className="rounded border border-ink/40 bg-paper px-3 py-2 text-xs">
-                  <div className="font-semibold text-ink">
+                <div className="rounded border border-ink/40 bg-paper px-3 py-2">
+                  <div className="text-[15px] font-semibold text-ink">
                     {String(secondAction.args.title ?? secondAction.tool)}
                   </div>
-                  <div className="font-mono text-[11px] text-ink/75">{secondAction.rationale}</div>
+                  <div className="font-mono text-xs text-ink/75">{secondAction.rationale}</div>
                 </div>
               ) : null}
             </div>
@@ -542,7 +540,7 @@ export function SealWorkbench({
               <div className="font-mono text-xs font-semibold text-ink">
                 {stitched ? "Stitched onto your week" : "Unpicked back to start"}
               </div>
-              <div className="text-xs text-ink/75">
+              <div className="text-[15px] leading-snug text-ink/75">
                 {stitched
                   ? "Every step recorded with an instant undo."
                   : "Seam ripper restored every block to where it began."}

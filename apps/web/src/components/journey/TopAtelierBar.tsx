@@ -29,9 +29,9 @@ export function TopAtelierBar({
 
   return (
     <>
-      {/* Top dark announcement ribbon matching wHACKiest header bar */}
+      {/* Top announcement ribbon */}
       <div className="marquee-wrap w-full overflow-hidden border-b-2 border-ink bg-ink py-1.5 text-paper">
-        <div className="marquee-top-track items-center gap-6 px-3 font-mono text-[11px] uppercase tracking-[0.11em] motion-reduce:w-full motion-reduce:flex-wrap motion-reduce:justify-center motion-reduce:gap-x-5 motion-reduce:gap-y-1">
+        <div className="marquee-top-track items-center gap-6 px-3 font-mono text-xs uppercase tracking-[0.11em] motion-reduce:w-full motion-reduce:flex-wrap motion-reduce:justify-center motion-reduce:gap-x-5 motion-reduce:gap-y-1">
           {[...tickerItems, ...tickerItems].map((item, idx) => {
             const isDuplicate = idx >= tickerItems.length;
             const hideOnMobileReduce = idx > 1;
@@ -96,7 +96,7 @@ export function TopAtelierBar({
           <div className="flex shrink-0 items-center gap-3">
             <StitchedLink
               href="#chapter-proof"
-              className="hidden text-xs sm:inline-block lg:hidden"
+              className="hidden text-[15px] sm:inline-block lg:hidden"
             >
               See the proof
             </StitchedLink>

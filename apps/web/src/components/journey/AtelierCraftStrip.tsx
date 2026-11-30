@@ -8,7 +8,7 @@ export function AtelierCraftStrip() {
     <section
       id="workbench-gallery"
       aria-label="Lifelint tactile workbench gallery"
-      className="relative z-10 mx-auto max-w-6xl px-6 py-12 md:px-10 md:py-16"
+      className="relative z-10 mx-auto max-w-6xl px-6 pb-9 pt-6 md:px-10"
     >
       <div data-scroll-reveal="text" className="flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -18,32 +18,33 @@ export function AtelierCraftStrip() {
           <h2 className="mt-1 font-serif text-3xl leading-[1.08] tracking-tight text-ink md:text-4xl">
             Cut to fit your actual week, not an imaginary schedule.
           </h2>
-          <p className="mt-2 text-sm text-ink/80">
+          <p className="mt-2 text-[15px] leading-relaxed text-ink/80">
             Sample week swatches: hover to inspect seams, or select Flip card to view stitch rules.
           </p>
         </div>
         <div className="flex items-center gap-3">
-          <div data-desk-float="1">
+          <div data-desk-float="1" className="flex items-center gap-2">
             <ThimbleSvg className="h-10 w-10" />
+            <SpoolSvg className="hidden h-10 w-9 sm:block" fillRatio={0.82} />
           </div>
           <CareLabel tone="apricot">SAMPLE WEEK · CRAFTED FOR REAL CALENDARS</CareLabel>
         </div>
       </div>
 
-      <div className="mt-8 grid grid-cols-1 gap-7 md:grid-cols-3">
+      <div className="mt-6 grid grid-cols-1 gap-7 md:grid-cols-3">
         <AtelierFlatlayCard
           src="/images/atelier-hero-swatch.jpg"
-          alt="Overhead studio view of apricot thread spools, vintage brass shears, and cotton swatch"
+          alt="Overhead photo of apricot thread spools, vintage brass shears, and cotton swatch"
           caption="Sample week · 3h logo block"
           badge="STEP 01"
           tiltDeg={-1.8}
           seed={301}
           backTitle="Promise Has Dedicated Work Time"
-          backNote="Detected from sample mail m02 before Friday 17:00 without disturbing fixed studio meetings."
+          backNote="Spotted in a sample email before Friday 17:00 without disturbing fixed meetings."
           backDetails={[
             { label: "Commitment", value: "Sample · 3h logo pack" },
             { label: "Slot placed", value: "Thu 15:00–18:00" },
-            { label: "Shadow check", value: "0 new conflicts" },
+            { label: "Week check", value: "0 new conflicts" },
           ]}
         />
         <AtelierFlatlayCard
@@ -54,11 +55,11 @@ export function AtelierCraftStrip() {
           tiltDeg={1.4}
           seed={509}
           backTitle="Minimal Displacement Constraint"
-          backNote="The solver shifts only movable events along 15-minute weekday grid seams with travel buffers."
+          backNote="Lifelint shifts only movable events along 15-minute weekday gaps with travel buffers."
           backDetails={[
             { label: "Moved", value: "Club sync (sample)" },
             { label: "Unchanged", value: "Client call Rohan" },
-            { label: "Grid step", value: "15-minute weekday seams" },
+            { label: "Grid step", value: "15-minute weekday slots" },
           ]}
         />
         <AtelierFlatlayCard
@@ -68,20 +69,14 @@ export function AtelierCraftStrip() {
           badge="STEP 03"
           tiltDeg={-1.1}
           seed={827}
-          backTitle="Hash-Audited Merge & Seam Ripper"
-          backNote="Every write goes through SagaExecutor with reverse compensation and a 20s mail settle window."
+          backTitle="Step-by-Step Merge & Seam Ripper"
+          backNote="Every change runs through one guarded path with instant undo and a 20-second delay before mail sends."
           backDetails={[
             { label: "Sample patch", value: "Score 43 → 67" },
-            { label: "Audit chain", value: "Hash-chained audit log" },
-            { label: "Undo stack", value: "Instant revert" },
+            { label: "Audit log", value: "Hash-chained audit log" },
+            { label: "Undo", value: "Reversible per step" },
           ]}
         />
-      </div>
-
-      <div className="mt-4 hidden justify-end md:flex" aria-hidden="true">
-        <div data-desk-float="-1" className="opacity-85">
-          <SpoolSvg className="h-11 w-10" fillRatio={0.82} />
-        </div>
       </div>
     </section>
   );

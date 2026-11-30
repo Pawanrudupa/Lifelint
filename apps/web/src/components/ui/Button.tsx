@@ -28,9 +28,25 @@ const TONE_CLASSES: Record<TactileTone, string> = {
   paper: "tactile-btn-paper",
 };
 
+function omitButtonCustomProps(
+  props: ButtonElementProps
+): React.ButtonHTMLAttributes<HTMLButtonElement> {
+  const buttonProps = { ...props } as Record<string, unknown>;
+  delete buttonProps.tone;
+  delete buttonProps.size;
+  delete buttonProps.className;
+  delete buttonProps.children;
+  return buttonProps as React.ButtonHTMLAttributes<HTMLButtonElement>;
+}
+
 export function Button(props: ButtonProps) {
   const { tone = "primary", size = "md", className, children } = props;
-  const classes = clsx("tactile-btn", TONE_CLASSES[tone], size === "sm" && "text-sm", className);
+  const classes = clsx(
+    "tactile-btn",
+    TONE_CLASSES[tone],
+    size === "sm" && "!text-[15px]",
+    className
+  );
 
   if (typeof props.href === "string") {
     return (
@@ -40,9 +56,9 @@ export function Button(props: ButtonProps) {
     );
   }
 
-  const { type = "button", tone: _t, size: _s, className: _c, children: _ch, ...rest } = props;
+  const buttonProps = omitButtonCustomProps(props);
   return (
-    <button type={type} className={classes} {...rest}>
+    <button type={buttonProps.type ?? "button"} className={classes} {...buttonProps}>
       {children}
     </button>
   );

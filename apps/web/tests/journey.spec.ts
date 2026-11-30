@@ -1,4 +1,7 @@
+import path from "node:path";
 import { expect, test } from "@playwright/test";
+
+const axeScriptPath = path.join(__dirname, "..", "node_modules", "axe-core", "axe.min.js");
 
 test.describe("Lifelint landing journey smoke & accessibility suite", () => {
   test("desktop 1440x900 interactions, flip cards, ledger strip, and zero console errors", async ({
@@ -122,14 +125,17 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     await ch5.getByRole("button", { name: "Stitch patch" }).click();
     await expect(ch5.getByLabel("Week health: 67 out of 100")).toBeVisible();
 
-    // Ch 6: Woven apricot proof panel with sample-figures label & no unmeasured perf metrics
+    // Ch 6: Woven apricot proof panel with identical empty pending bars ("Not measured yet")
     await topNav.getByRole("button", { name: "Jump to chapter 6: proof" }).click();
     await page.waitForTimeout(1200);
     await expect(page.getByText("SAMPLE FIGURES · PENDING SUITE RUN")).toBeVisible();
+    await expect(page.locator('[data-proof-track="pending"]')).toHaveCount(3);
+    await expect(page.locator('[data-proof-track="pending"] .proof-bar')).toHaveCount(0);
+    await expect(page.getByText("Not measured yet")).toHaveCount(3);
     await expect(page.getByText("Minimal displacement over 15-minute slots")).toBeVisible();
     await expect(page.getByText("14 ms")).toHaveCount(0);
 
-    // Atelier craft gallery: all images loaded & 3D Flip Card interaction works
+    // Atelier craft gallery: all images loaded, plain language, & 3D Flip Card interaction works
     const craftStrip = page.locator('section[aria-label="Lifelint tactile workbench gallery"]');
     await craftStrip.scrollIntoViewIfNeeded();
     await expect
@@ -151,6 +157,7 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
 
     await craftStrip.getByRole("button", { name: "Flip card" }).nth(2).click();
     await expect(craftStrip.getByText("Hash-chained audit log")).toBeVisible();
+    await expect(page.getByText("SagaExecutor")).toHaveCount(0);
     await expect(page.getByText("SHA-256")).toHaveCount(0);
     await craftStrip.getByRole("button", { name: "Back to photo" }).first().click();
 
@@ -390,6 +397,147 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
       await expect(topNav.locator('button[aria-current="step"]')).toHaveCount(1);
       await expect(topNav.locator('button[aria-current="step"]')).toContainText(item.expected);
     }
+  });
+
+  test("hero headline <=96px, wraps <=4 lines, and CTAs + Week health are visible at 1366x768 and 1440x900", async ({
+    page,
+  }) => {
+    for (const vp of [
+      { width: 1366, height: 768 },
+      { width: 1440, height: 900 },
+    ]) {
+      await page.setViewportSize(vp);
+      await page.goto("/", { waitUntil: "networkidle" });
+      await page.evaluate(() => document.fonts?.ready);
+      await page.waitForTimeout(900);
+
+      const hero = page.locator("#chapter-hero");
+      const metrics = await hero.locator("h1").evaluate((h1) => {
+        const style = getComputedStyle(h1);
+        const fontSize = parseFloat(style.fontSize);
+        const lineHeight = parseFloat(style.lineHeight) || fontSize * 1.02;
+        const height = h1.getBoundingClientRect().height;
+        return { fontSize, lineCount: Math.round(height / lineHeight) };
+      });
+      expect(metrics.fontSize).toBeLessThanOrEqual(96);
+      expect(metrics.lineCount).toBeLessThanOrEqual(4);
+
+      const headerBox = await page.locator("header").boundingBox();
+      const openBox = await hero.getByRole("link", { name: "Open the Loom" }).boundingBox();
+      const inspectBox = await hero.getByRole("link", { name: "Run inspection" }).boundingBox();
+      const healthBox = await hero.getByLabel("Week health: 43 out of 100").boundingBox();
+
+      expect(headerBox).not.toBeNull();
+      expect(openBox).not.toBeNull();
+      expect(inspectBox).not.toBeNull();
+      expect(healthBox).not.toBeNull();
+
+      if (headerBox && openBox && inspectBox && healthBox) {
+        expect(openBox.y).toBeGreaterThan(headerBox.y + headerBox.height);
+        expect(openBox.y + openBox.height).toBeLessThanOrEqual(vp.height);
+        expect(inspectBox.y + inspectBox.height).toBeLessThanOrEqual(vp.height);
+        expect(healthBox.y + healthBox.height).toBeLessThanOrEqual(vp.height);
+      }
+    }
+  });
+
+  test("typography >=12px mono / >=15px body, vertical gaps <=96px, and zero serious axe violations", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      reducedMotion: "reduce",
+    });
+    const page = await context.newPage();
+    await page.goto("/", { waitUntil: "networkidle" });
+    await page.evaluate(() => document.fonts?.ready);
+
+    // Check computed font sizes across visible DOM copy
+    const typoViolations = await page.evaluate(() => {
+      const problems: string[] = [];
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>("main p, main li"))) {
+        const rect = el.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) continue;
+        const px = parseFloat(getComputedStyle(el).fontSize);
+        if (px < 14.9) {
+          problems.push(`Body text <15px (${px}px): "${el.innerText.slice(0, 40)}"`);
+        }
+      }
+      for (const el of Array.from(
+        document.querySelectorAll<HTMLElement>(
+          "main .font-mono, header .font-mono, aside .font-mono"
+        )
+      )) {
+        const rect = el.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) continue;
+        const px = parseFloat(getComputedStyle(el).fontSize);
+        if (px < 11.9) {
+          problems.push(`Mono label <12px (${px}px): "${el.innerText.slice(0, 40)}"`);
+        }
+      }
+      return problems;
+    });
+    expect(typoViolations).toEqual([]);
+
+    // Check visible inter-section gaps between content boxes stay <= 96px
+    const maxGap = await page.evaluate(() => {
+      const contentBox = (sel: string, edge: "top" | "bottom") => {
+        const sec = document.querySelector<HTMLElement>(sel);
+        if (!sec) return null;
+        const padTop = parseFloat(getComputedStyle(sec).paddingTop) || 0;
+        const padBottom = parseFloat(getComputedStyle(sec).paddingBottom) || 0;
+        const r = sec.getBoundingClientRect();
+        return edge === "top" ? r.top + padTop : r.bottom - padBottom;
+      };
+      const pairs: Array<[string, string]> = [
+        ['section[aria-label="Sample week ledger"]', "#chapter-tangle"],
+        ["#chapter-tangle", "#chapter-roller"],
+        ["#chapter-seal", "#chapter-proof"],
+        ["#chapter-proof", "#workbench-gallery"],
+        ["#workbench-gallery", "#chapter-safety"],
+        ["#chapter-safety", "#chapter-begin"],
+      ];
+      let worst = 0;
+      for (const [aSel, bSel] of pairs) {
+        const aBottom = contentBox(aSel, "bottom");
+        const bTop = contentBox(bSel, "top");
+        if (aBottom !== null && bTop !== null) {
+          worst = Math.max(worst, bTop - aBottom);
+        }
+      }
+      return Math.round(worst);
+    });
+    expect(maxGap).toBeLessThanOrEqual(96);
+
+    // Run axe-core WCAG AA check across full page
+    await page.addScriptTag({ path: axeScriptPath });
+    const axeResult = await page.evaluate(async () => {
+      const win = window as unknown as {
+        axe: {
+          run: (
+            ctx?: Document,
+            opts?: { runOnly?: { type: string; values: string[] } }
+          ) => Promise<{
+            violations: Array<{
+              id: string;
+              impact?: string;
+              description: string;
+              nodes: Array<{ html: string }>;
+            }>;
+          }>;
+        };
+      };
+      return win.axe.run(document, {
+        runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
+      });
+    });
+
+    const serious = axeResult.violations.filter(
+      (v) => v.impact === "serious" || v.impact === "critical"
+    );
+    expect(serious, JSON.stringify(serious, null, 2)).toEqual([]);
+
+    await context.close();
   });
 
   test("4x CPU throttling keeps ThreadCanvas and scroll responsive", async ({ page, context }) => {

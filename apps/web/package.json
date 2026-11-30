@@ -9,7 +9,7 @@
     "lint": "eslint .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "node scripts/run-unit-tests.mjs",
     "test:e2e": "playwright test tests/journey.spec.ts tests/app-shell.spec.ts",
     "test:visual": "playwright test tests/visual.spec.ts",
     "lhci": "lhci autorun"

@@ -135,11 +135,78 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
     });
     lenisRef.current = lenis;
 
-    lenis.on("scroll", () => {
+    const syncActiveSection = () => {
+      const st = trackTriggerRef.current;
+      const isReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      const isDesktopPin = window.innerWidth >= 1024 && !isReduced && st !== null;
+      const y = window.scrollY;
+      const atBottom = y + window.innerHeight >= document.documentElement.scrollHeight - 24;
+
+      if (atBottom) {
+        setActiveChapter(STORY_CHAPTERS.length - 1);
+        return;
+      }
+
+      if (isDesktopPin && st) {
+        if (y >= st.start && y <= st.end + 2) {
+          const p = (y - st.start) / Math.max(1, st.end - st.start);
+          const panelIdx = Math.min(3, Math.floor(Math.max(0, Math.min(1, p)) * 3.99));
+          setActiveChapter(1 + panelIdx);
+          return;
+        }
+        if (y < st.start) {
+          setActiveChapter(0);
+          return;
+        }
+      }
+
+      const targets: Array<{ id: string; idx: number }> = [
+        { id: "chapter-hero", idx: 0 },
+        { id: "chapter-tangle", idx: 0 },
+        ...(isDesktopPin
+          ? []
+          : [
+              { id: "chapter-roller", idx: 1 },
+              { id: "chapter-pattern", idx: 2 },
+              { id: "chapter-patch", idx: 3 },
+              { id: "chapter-seal", idx: 4 },
+            ]),
+        { id: "chapter-proof", idx: 5 },
+        { id: "workbench-gallery", idx: 5 },
+        { id: "chapter-safety", idx: 6 },
+        { id: "chapter-begin", idx: 7 },
+      ];
+
+      const viewTop = 88;
+      const viewBottom = window.innerHeight;
+      let bestIdx = 0;
+      let bestVisible = -1;
+
+      for (const item of targets) {
+        const el = document.getElementById(item.id);
+        if (!el) continue;
+        const rect = el.getBoundingClientRect();
+        const visible = Math.max(
+          0,
+          Math.min(rect.bottom, viewBottom) - Math.max(rect.top, viewTop)
+        );
+        if (visible > bestVisible) {
+          bestVisible = visible;
+          bestIdx = item.idx;
+        }
+      }
+      setActiveChapter(bestIdx);
+    };
+
+    const handleScroll = () => {
       ScrollTrigger.update();
       const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
       setScrollRatio(Math.max(0, Math.min(1, window.scrollY / maxScroll)));
-    });
+      syncActiveSection();
+    };
+
+    lenis.on("scroll", handleScroll);
+    window.addEventListener("scroll", syncActiveSection, { passive: true });
 
     const tick = (time: number) => {
       lenis.raf(time * 1000);
@@ -341,8 +408,12 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
                 }
               }
 
-              const panelIdx = Math.min(3, Math.floor(p * 3.99));
-              setActiveChapter(1 + panelIdx);
+              if (self.isActive) {
+                const panelIdx = Math.min(3, Math.floor(p * 3.99));
+                setActiveChapter(1 + panelIdx);
+              } else {
+                syncActiveSection();
+              }
 
               if (!rollerLockedRef.current && p <= 0.34) {
                 setRollerProgress(Math.min(1, Math.max(0.1, p / 0.28)));
@@ -421,21 +492,8 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
         };
       });
 
-      // Vertical active chapter tracking
-      STORY_CHAPTERS.forEach((ch, idx) => {
-        const el = document.getElementById(ch.id);
-        if (!el) return;
-        ScrollTrigger.create({
-          trigger: el,
-          start: "top 55%",
-          end: "bottom 45%",
-          onEnter: () => setActiveChapter(idx),
-          onEnterBack: () => setActiveChapter(idx),
-        });
-      });
-
-      // Chapter 6 woven bar reveal
-      if (!reducedMotion) {
+      // Chapter 6 woven bar reveal (only when real eval bars exist)
+      if (!reducedMotion && document.querySelectorAll(".proof-bar").length > 0) {
         gsap.from(".proof-bar", {
           scaleX: 0,
           transformOrigin: "left center",
@@ -453,9 +511,11 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
 
     document.fonts?.ready.then(() => {
       ScrollTrigger.refresh();
+      syncActiveSection();
     });
 
     return () => {
+      window.removeEventListener("scroll", syncActiveSection);
       cleanupPointerParallax?.();
       ctx.revert();
       gsap.ticker.remove(tick);
@@ -467,10 +527,12 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
   const jumpToChapter = (index: number, id: string) => {
     const lenis = lenisRef.current;
     const st = trackTriggerRef.current;
-    const isDesktop = window.innerWidth >= 1024;
+    const isReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const isDesktop = window.innerWidth >= 1024 && !isReduced;
 
     if (isDesktop && st && index >= 1 && index <= 4) {
-      const panelOffset = (index - 1) / 3;
+      const panelTargets = [0.04, 0.34, 0.64, 0.98];
+      const panelOffset = panelTargets[index - 1] ?? 0.04;
       const targetY = st.start + panelOffset * (st.end - st.start);
       if (lenis) {
         lenis.scrollTo(targetY);
@@ -523,7 +585,10 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
 
       <main id="main-content" className="relative z-10">
         {/* Chapter 0: Hero */}
-        <section className="relative mx-auto max-w-6xl px-6 pb-10 pt-5 md:px-10 md:pb-14 md:pt-8">
+        <section
+          id="chapter-hero"
+          className="relative mx-auto max-w-6xl px-6 pb-10 pt-5 md:px-10 md:pb-14 md:pt-8"
+        >
           <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12 lg:gap-10">
             <div className="lg:col-span-6">
               <div className="mb-4 inline-flex flex-wrap items-center gap-2 rounded-full border border-ink bg-paper px-2 py-1 shadow-print">

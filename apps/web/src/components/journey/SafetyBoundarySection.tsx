@@ -5,8 +5,9 @@ import { SeamRipperSvg, SnagKnotMark, ThimbleSvg } from "@/components/RisoIllust
 export function SafetyBoundarySection() {
   return (
     <section
+      id="chapter-safety"
       aria-label="Safety boundary comparison"
-      className="relative z-10 mx-auto max-w-6xl px-6 py-12 md:px-10 md:py-16"
+      className="relative z-10 mx-auto max-w-6xl scroll-mt-24 px-6 py-12 md:px-10 md:py-16"
     >
       <div className="rounded-2xl border-2 border-ink bg-apricot-wash p-6 shadow-print md:p-10">
         <div

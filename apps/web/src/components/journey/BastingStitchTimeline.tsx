@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import type { Violation } from "@contracts/types";
+import { SnagKnotMark } from "@/components/RisoIllustrations";
 
 interface CrossCheckItem {
   id: string;
@@ -104,8 +105,9 @@ export function BastingStitchTimeline({ violations }: { violations: Violation[] 
                       <span className="font-mono text-[10px] uppercase tracking-wider text-ink/70">
                         Calendar check
                       </span>
-                      <span className="rounded border border-snag/40 bg-paper px-1.5 py-0.5 font-mono text-[10px] font-semibold text-snag">
-                        {item.statusLabel}
+                      <span className="inline-flex items-center gap-1 rounded border border-snag/40 bg-paper px-1.5 py-0.5 font-mono text-[10px] font-semibold text-snag">
+                        <SnagKnotMark className="h-3 w-3 shrink-0" />
+                        <span>{item.statusLabel}</span>
                       </span>
                     </div>
                     <div className="mt-0.5 text-xs font-medium text-ink">{item.calendarState}</div>

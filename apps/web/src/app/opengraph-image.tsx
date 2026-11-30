@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { PALETTE } from "@/lib/palette";
 
 export const size = {
   width: 1200,
@@ -16,10 +17,10 @@ export default function OpenGraphImage() {
         display: "flex",
         flexDirection: "column",
         justifyContent: "space-between",
-        backgroundColor: "#F5F4EE",
+        backgroundColor: PALETTE.cotton,
         padding: "56px 64px",
-        color: "#1F1815",
-        border: "10px solid #1F1815",
+        color: PALETTE.ink,
+        border: `10px solid ${PALETTE.ink}`,
       }}
     >
       <div
@@ -44,17 +45,17 @@ export default function OpenGraphImage() {
               width: 24,
               height: 24,
               borderRadius: 12,
-              backgroundColor: "#F7A96C",
-              border: "3px solid #1F1815",
+              backgroundColor: PALETTE.apricot,
+              border: `3px solid ${PALETTE.ink}`,
             }}
           />
           <span>Lifelint</span>
         </div>
         <div
           style={{
-            backgroundColor: "#FDFCF7",
-            border: "3px solid #1F1815",
-            borderLeft: "10px solid #F7A96C",
+            backgroundColor: PALETTE.paper,
+            border: `3px solid ${PALETTE.ink}`,
+            borderLeft: `10px solid ${PALETTE.apricot}`,
             padding: "10px 20px",
             fontSize: 18,
             letterSpacing: "0.08em",
@@ -76,7 +77,7 @@ export default function OpenGraphImage() {
         >
           Your promises are threads. Lifelint finds the ones about to snag.
         </div>
-        <div style={{ fontSize: 28, color: "#443732" }}>
+        <div style={{ fontSize: 28, color: PALETTE.ink, opacity: 0.85 }}>
           Checks mail and calendar commitments and prepares reviewable, reversible patches.
         </div>
       </div>
@@ -87,8 +88,8 @@ export default function OpenGraphImage() {
           alignItems: "center",
           justifyContent: "space-between",
           width: "100%",
-          backgroundColor: "#F7A96C",
-          border: "3px solid #1F1815",
+          backgroundColor: PALETTE.apricot,
+          border: `3px solid ${PALETTE.ink}`,
           borderRadius: 8,
           padding: "18px 26px",
           fontSize: 22,

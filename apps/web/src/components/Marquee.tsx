@@ -16,9 +16,7 @@ export function Marquee() {
       <div className="marquee-track motion-reduce:flex-wrap motion-reduce:w-full motion-reduce:justify-center motion-reduce:gap-4">
         {[...LABELS, ...LABELS].map((text, idx) => (
           <div key={`${idx}-${text}`} className="mx-3 shrink-0" aria-hidden={idx >= LABELS.length}>
-            <CareLabel tone={idx % 3 === 0 ? "apricot" : idx % 3 === 1 ? "turmeric" : "neutral"}>
-              {text}
-            </CareLabel>
+            <CareLabel tone={idx % 2 === 0 ? "apricot" : "neutral"}>{text}</CareLabel>
           </div>
         ))}
       </div>

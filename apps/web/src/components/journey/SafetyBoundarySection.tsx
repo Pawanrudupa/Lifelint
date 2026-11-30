@@ -1,6 +1,6 @@
 import React from "react";
 import { CareLabel } from "@/components/CareLabel";
-import { SeamRipperSvg, ThimbleSvg } from "@/components/RisoIllustrations";
+import { SeamRipperSvg, SnagKnotMark, ThimbleSvg } from "@/components/RisoIllustrations";
 
 export function SafetyBoundarySection() {
   return (
@@ -37,17 +37,17 @@ export function SafetyBoundarySection() {
             </h3>
             <ul className="mt-3 space-y-2.5 text-sm text-ink/85">
               <li className="flex items-start gap-2.5">
-                <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-snag" aria-hidden="true" />
+                <SnagKnotMark className="mt-1 h-3 w-3 shrink-0" />
                 <span>Raw mail text can smuggle hidden instructions or spoofed recipients.</span>
               </li>
               <li className="flex items-start gap-2.5">
-                <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-snag" aria-hidden="true" />
+                <SnagKnotMark className="mt-1 h-3 w-3 shrink-0" />
                 <span>
                   Calendar edits apply immediately with no shadow check for new conflicts.
                 </span>
               </li>
               <li className="flex items-start gap-2.5">
-                <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-snag" aria-hidden="true" />
+                <SnagKnotMark className="mt-1 h-3 w-3 shrink-0" />
                 <span>Outgoing emails leave before you notice an error.</span>
               </li>
             </ul>

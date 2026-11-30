@@ -2,6 +2,7 @@
 
 import React from "react";
 import clsx from "clsx";
+import { SnagKnotMark } from "@/components/RisoIllustrations";
 
 interface ToastProps {
   message: string | null;
@@ -23,13 +24,17 @@ export function Toast({ message, tone = "apricot", className }: ToastProps) {
     >
       {message ? (
         <>
-          <span
-            aria-hidden="true"
-            className={clsx(
-              "h-2.5 w-2.5 shrink-0 rounded-full border border-ink",
-              tone === "healed" ? "bg-healed" : tone === "snag" ? "bg-snag" : "bg-apricot"
-            )}
-          />
+          {tone === "snag" ? (
+            <SnagKnotMark className="h-3.5 w-3.5 shrink-0" />
+          ) : (
+            <span
+              aria-hidden="true"
+              className={clsx(
+                "h-2.5 w-2.5 shrink-0 rounded-full border border-ink",
+                tone === "healed" ? "bg-healed" : "bg-apricot"
+              )}
+            />
+          )}
           <span>{message}</span>
         </>
       ) : null}

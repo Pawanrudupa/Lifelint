@@ -46,7 +46,7 @@ export function SewingButtonNav({
             <ButtonSvg className="h-7 w-7" active={active} />
             <span
               className={`font-mono text-[10px] leading-none ${
-                active ? "font-semibold text-apricot-deep" : "text-ink/75 group-hover:text-ink"
+                active ? "font-semibold text-ink" : "text-ink/75 group-hover:text-ink"
               }`}
             >
               {ch.label}

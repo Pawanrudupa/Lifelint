@@ -1,9 +1,10 @@
 import React from "react";
 import clsx from "clsx";
+import { SnagKnotMark } from "@/components/RisoIllustrations";
 
 interface CareLabelProps {
   children: React.ReactNode;
-  tone?: "neutral" | "snag" | "healed" | "apricot" | "turmeric";
+  tone?: "neutral" | "snag" | "healed" | "apricot";
   className?: string;
 }
 
@@ -15,9 +16,7 @@ export function CareLabel({ children, tone = "neutral", className }: CareLabelPr
         ? "border-l-4 border-l-healed"
         : tone === "apricot"
           ? "border-l-4 border-l-apricot-deep"
-          : tone === "turmeric"
-            ? "border-l-4 border-l-turmeric"
-            : "";
+          : "";
 
   return (
     <div
@@ -27,7 +26,10 @@ export function CareLabel({ children, tone = "neutral", className }: CareLabelPr
         className
       )}
     >
-      <div className="border border-dashed border-thread/80 px-2.5 py-1.5">{children}</div>
+      <div className="flex items-center gap-1.5 border border-dashed border-thread/80 px-2.5 py-1.5">
+        {tone === "snag" ? <SnagKnotMark className="h-3.5 w-3.5 shrink-0" /> : null}
+        <span>{children}</span>
+      </div>
     </div>
   );
 }

@@ -98,7 +98,7 @@ export function AtelierFlatlayCard({
         />
         <span
           aria-hidden="true"
-          className="pointer-events-none absolute -top-2 right-4 z-10 h-4 w-10 rotate-6 border border-ink/50 bg-turmeric/75"
+          className="pointer-events-none absolute -top-2 right-4 z-10 h-4 w-10 rotate-6 border border-ink/70 bg-apricot/85"
         />
         <div className="relative aspect-[4/3] w-full overflow-hidden rounded-sm border border-ink/80 bg-cotton">
           <Image
@@ -138,7 +138,7 @@ export function AtelierFlatlayCard({
       />
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute -top-2 right-4 z-20 h-4 w-10 rotate-6 border border-ink/50 bg-turmeric/75"
+        className="pointer-events-none absolute -top-2 right-4 z-20 h-4 w-10 rotate-6 border border-ink/70 bg-apricot/85"
       />
 
       {/* 3D Rotatable Inner Card */}
@@ -160,7 +160,7 @@ export function AtelierFlatlayCard({
           aria-hidden={flipped}
           className={clsx(
             "backface-hidden photo-mount relative p-2.5 pb-3 transition-shadow duration-200",
-            hovered && "shadow-[7px_7px_0_rgba(31,24,21,0.22)]"
+            hovered && "shadow-[7px_7px_0_rgb(var(--ink-rgb)/0.22)]"
           )}
         >
           <div
@@ -233,7 +233,7 @@ export function AtelierFlatlayCard({
         >
           <div>
             <div className="flex items-center justify-between gap-2 border-b border-ink/25 pb-2">
-              <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.09em] text-apricot-deep">
+              <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.09em] text-ink">
                 {badge ?? "PATTERN NOTE"}
               </span>
               <button

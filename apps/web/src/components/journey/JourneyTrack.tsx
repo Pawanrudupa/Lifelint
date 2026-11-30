@@ -557,7 +557,7 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
 
               <div className="mt-5 flex flex-wrap items-center gap-3">
                 <SpoolMeter score={loom.score} />
-                <span className="rounded border border-ink bg-ink px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-apricot">
+                <span className="rounded border border-ink bg-apricot px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.08em] text-ink">
                   SHADOW-VERIFIED FIXES
                 </span>
               </div>

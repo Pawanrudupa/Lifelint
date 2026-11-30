@@ -41,7 +41,7 @@ M1 backend core, M2 lint and fix, M3 safety and saga, M4 landing journey (commit
 ## Phase B. Palette fix and the Loom app (M5) (15)
 - [x] B1 fix(ui): move to palette v2: crimson problem colour, remove turmeric and indigo leftovers, consolidate tokens, fix contrast per the contrast audit in `04_DESIGN_SYSTEM.md`
 - [x] B1b fix(journey): apply the landing review fixes L1 to L8 from `11_LANDING_REVIEW_FIXES.md` (label sample figures, remove dark and mint panels, align nav, roller counts, hero size, text sizes); split into B1b-1 and B1b-2 if needed
-- [ ] B2 feat(web): typed API client, error mapping, SSE helper and a store with toasts; fixture and live modes behave identically
+- [x] B2 feat(web): typed API client, error mapping, SSE helper and a store with toasts; fixture and live modes behave identically
 - [ ] B3 feat(app): app shell and navigation for /app, /app/audit, with spool score and Scan button (sandbox label shown in sandbox mode)
 - [ ] B4 feat(loom): WeekLoom semantic grid (per-day lists, focusable events, time rows) with event, work-block and reminder rendering
 - [ ] B5 feat(loom): snag pins and the snag rail (care labels, urgency order, focus and scroll to slot)

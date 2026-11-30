@@ -6,6 +6,8 @@
     "dev": "next dev --port 3000",
     "build": "next build",
     "start": "next start --port 3000",
+    "lint": "eslint .",
+    "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
     "test:e2e": "playwright test tests/journey.spec.ts",
     "test:visual": "playwright test tests/visual.spec.ts",
@@ -21,11 +23,16 @@
     "zustand": "^5.0.3"
   },
   "devDependencies": {
+    "@eslint/eslintrc": "3.3.7",
     "@lhci/cli": "^0.16.1",
     "@playwright/test": "^1.65.1",
     "@types/node": "^22.13.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "eslint": "9.39.5",
+    "eslint-config-next": "15.5.29",
+    "eslint-config-prettier": "10.1.9",
+    "prettier": "3.10.1",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.7.3"
   }

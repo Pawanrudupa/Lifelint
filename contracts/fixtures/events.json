@@ -1,0 +1,32 @@
+[
+  {
+    "type": "ingest",
+    "ts": "2026-12-01T09:00:00+05:30",
+    "message": "Reading 12 messages via MCP",
+    "count": 12
+  },
+  {
+    "type": "extract",
+    "ts": "2026-12-01T09:00:00+05:30",
+    "message": "Extracted 8 commitments; flagged 1 suspicious",
+    "count": 8
+  },
+  {
+    "type": "graph",
+    "ts": "2026-12-01T09:00:00+05:30",
+    "message": "Built commitment graph (version 1)",
+    "count": 1
+  },
+  {
+    "type": "lint",
+    "ts": "2026-12-01T09:00:00+05:30",
+    "message": "Checked rules — found 8 open snags",
+    "count": 8
+  },
+  {
+    "type": "done",
+    "ts": "2026-12-01T09:00:00+05:30",
+    "message": "Scan complete",
+    "count": 8
+  }
+]

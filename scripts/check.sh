@@ -60,6 +60,7 @@ fi
 run_step "Web: npm run lint" "$WEB_DIR" npm run lint
 run_step "Web: npm run format:check" "$WEB_DIR" npm run format:check
 run_step "Web: npm run typecheck" "$WEB_DIR" npm run typecheck
+run_step "Web: npm test" "$WEB_DIR" npm test
 
 if [[ "$QUICK" -eq 0 ]]; then
   run_step "Web: npm run build (NEXT_PUBLIC_USE_FIXTURES=1)" "$WEB_DIR" \

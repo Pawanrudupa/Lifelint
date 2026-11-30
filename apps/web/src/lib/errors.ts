@@ -7,6 +7,7 @@ export type ApiEndpointKind =
   | "violations"
   | "score"
   | "patches-plan"
+  | "patches-list"
   | "patches-create"
   | "patch-get"
   | "patch-settle"

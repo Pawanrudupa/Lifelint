@@ -14,6 +14,7 @@ import type {
 } from "@contracts/types";
 import {
   createApiClient,
+  isFixturesEnabled,
   toUserErrorMessage,
   type ApiClient,
   type Sampled,
@@ -38,6 +39,7 @@ export interface RunScanOptions {
 
 export interface LoomStoreState {
   isSampleMode: boolean;
+  hasScanned: boolean;
   loadingWorkspace: boolean;
   scanStatus: ScanStatus;
   scanProgressLabel: string | null;
@@ -86,6 +88,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
   let clientOverride = options.client;
   const subscribeSse = options.subscribeSse ?? subscribeScanEvents;
   let toastSeq = 0;
+  let scanDoneObserved = false;
   let activeScanUnsubscribe: (() => void) | null = null;
 
   const getClient = (): ApiClient => {
@@ -104,12 +107,19 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
         preloadedPatches ? Promise.resolve(preloadedPatches) : api.getPatches(),
         api.getAudit(filter),
       ]);
+      const scanned =
+        scanDoneObserved ||
+        audit.entries.some((entry) => entry.event === "scan.finished") ||
+        loom.violations.length > 0 ||
+        loom.commitments.length > 0 ||
+        patches.length > 0;
       set({
         isSampleMode: api.isSampleMode || loom.isSample,
+        hasScanned: scanned,
         loom,
-        violations: loom.violations,
-        score,
-        patches,
+        violations: scanned ? loom.violations : [],
+        score: scanned ? score : null,
+        patches: scanned ? patches : [],
         auditEntries: audit.entries,
         chainValid: audit.chainValid,
         auditIsSample: audit.isSample,
@@ -127,7 +137,8 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
     };
 
     return {
-      isSampleMode: options.client?.isSampleMode ?? false,
+      isSampleMode: options.client ? options.client.isSampleMode : isFixturesEnabled(),
+      hasScanned: false,
       loadingWorkspace: false,
       scanStatus: "idle",
       scanProgressLabel: null,
@@ -181,18 +192,25 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
 
       resetWorkspace: async () => {
         const api = getClient();
+        get().cancelScanStream();
+        scanDoneObserved = false;
         set({ loadingWorkspace: true, errorMessage: null });
         try {
           await api.resetSeed();
           await syncWorkspaceState(api);
           set({
+            hasScanned: false,
             loadingWorkspace: false,
+            scanStatus: "idle",
+            scanProgressLabel: null,
+            scanEvents: [],
+            score: null,
             selectedViolationId: null,
             selectedPatchId: null,
             settleByPatchId: {},
             safetyCheckResult: null,
           });
-          get().showToast("Workspace reset to the starting week.", "apricot");
+          get().showToast("Sandbox week cleared.", "apricot");
           return true;
         } catch (error) {
           failWith(error, { loadingWorkspace: false });
@@ -216,6 +234,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
         };
         try {
           await api.runScan();
+          scanDoneObserved = true;
           if (streamCancelled) {
             activeScanUnsubscribe = null;
             set({ scanStatus: "idle" });

@@ -25,8 +25,35 @@ describe("loomStore", () => {
     vi.unstubAllEnvs();
   });
 
-  it("does not report merge or revert success until the server responds", async () => {
+  it("starts unscanned before first scan, populates score on scan, and clears on reset", async () => {
     const client = new FixtureClient({ latencyMs: 0 });
+    const store = createLoomStore({ client });
+    await store.getState().loadWorkspace();
+
+    expect(store.getState().hasScanned).toBe(false);
+    expect(store.getState().score).toBeNull();
+    expect(store.getState().violations).toEqual([]);
+    expect(store.getState().patches).toEqual([]);
+
+    await store.getState().runScan({
+      sseOptions: { useFixtures: true, fixtureStepMs: 1 },
+    });
+    expect(store.getState().hasScanned).toBe(true);
+    expect(store.getState().score).toMatchObject({
+      score: 43,
+      open: { high: 3, medium: 2, low: 3 },
+    });
+    expect(store.getState().patches).toHaveLength(5);
+
+    await store.getState().resetWorkspace();
+    expect(store.getState().hasScanned).toBe(false);
+    expect(store.getState().score).toBeNull();
+    expect(store.getState().violations).toEqual([]);
+    expect(store.getState().patches).toEqual([]);
+  });
+
+  it("does not report merge or revert success until the server responds", async () => {
+    const client = new FixtureClient({ latencyMs: 0, initialScanned: true });
     const store = createLoomStore({ client });
     await store.getState().loadWorkspace();
 
@@ -82,7 +109,7 @@ describe("loomStore", () => {
   });
 
   it("leaves patch unmerged and raises a snag toast when merge fails", async () => {
-    const client = new FixtureClient({ latencyMs: 0 });
+    const client = new FixtureClient({ latencyMs: 0, initialScanned: true });
     const store = createLoomStore({ client });
     await store.getState().loadWorkspace();
 
@@ -122,14 +149,17 @@ describe("loomStore", () => {
     expect(store.getState().auditIsSample).toBe(true);
     expect(store.getState().auditEntries.every((e) => e.isSample)).toBe(true);
 
-    await store.getState().loadAudit("policy");
-    expect(store.getState().auditActorFilter).toBe("policy");
-    expect(store.getState().auditEntries.every((e) => e.actor === "policy")).toBe(true);
+    await store.getState().loadAudit("extractor");
+    expect(store.getState().auditActorFilter).toBe("extractor");
+    expect(store.getState().auditEntries.every((e) => e.actor === "extractor")).toBe(true);
 
     const safetyOk = await store.getState().runSafetyCheck();
     expect(safetyOk).toBe(true);
     expect(store.getState().safetyCheckResult?.decision).toBe("deny");
     expect(store.getState().toast?.tone).toBe("healed");
+
+    await store.getState().loadAudit("policy");
+    expect(store.getState().auditEntries.some((e) => e.event === "policy.deny")).toBe(true);
   });
 
   it("handles live HttpClient non-optimistic merge/revert, error preservation, and stream cancellation", async () => {

@@ -80,6 +80,7 @@ export interface HttpClientOptions {
 
 export interface FixtureClientOptions {
   latencyMs?: number;
+  initialScanned?: boolean;
 }
 
 export interface CreateApiClientOptions extends HttpClientOptions, FixtureClientOptions {
@@ -398,19 +399,35 @@ interface FixtureState {
   loom: LoomResponse;
   patches: ChangeSet[];
   graphVersion: number;
+  hasScanned: boolean;
   auditEntries: AuditEntry[];
   reverts: Map<string, RevertSnapshot>;
 }
 
-function createInitialFixtureState(): FixtureState {
-  const initialLoom = clone(loomFixture as LoomResponse);
-  initialLoom.violations = clone(violationsFixture as Violation[]);
-  const initialAudit = clone((auditFixture as AuditListResponse).entries);
+function createInitialFixtureState(initialScanned = false): FixtureState {
+  const fullLoom = clone(loomFixture as LoomResponse);
+  const fullAudit = clone((auditFixture as AuditListResponse).entries);
+  if (initialScanned) {
+    fullLoom.violations = clone(violationsFixture as Violation[]);
+    fullLoom.score = computeHealthScore(fullLoom.violations);
+    return {
+      loom: fullLoom,
+      patches: clone(patchesFixture as ChangeSet[]),
+      graphVersion: 1,
+      hasScanned: true,
+      auditEntries: fullAudit,
+      reverts: new Map<string, RevertSnapshot>(),
+    };
+  }
+  fullLoom.commitments = [];
+  fullLoom.violations = [];
+  fullLoom.score = 100;
   return {
-    loom: initialLoom,
-    patches: clone(patchesFixture as ChangeSet[]),
+    loom: fullLoom,
+    patches: [],
     graphVersion: 1,
-    auditEntries: initialAudit,
+    hasScanned: false,
+    auditEntries: fullAudit.filter((entry) => entry.seq === 1),
     reverts: new Map<string, RevertSnapshot>(),
   };
 }
@@ -422,7 +439,7 @@ export class FixtureClient implements ApiClient {
 
   constructor(options: FixtureClientOptions = {}) {
     this.latencyMs = options.latencyMs ?? 80;
-    this.state = createInitialFixtureState();
+    this.state = createInitialFixtureState(options.initialScanned ?? false);
   }
 
   private nextAuditSeq(): number {
@@ -451,18 +468,29 @@ export class FixtureClient implements ApiClient {
 
   async resetSeed(): Promise<Sampled<SeedResetResponse>> {
     await sleep(this.latencyMs);
-    this.state = createInitialFixtureState();
+    this.state = createInitialFixtureState(false);
     return markSample(clone(seedResetFixture as SeedResetResponse), true);
   }
 
   async runScan(): Promise<SampledScanResponse> {
     await sleep(this.latencyMs);
+    const fullLoom = clone(loomFixture as LoomResponse);
+    const violations = clone(violationsFixture as Violation[]);
+    const scanEntries = clone((auditFixture as AuditListResponse).entries).filter(
+      (entry) => entry.seq <= 12
+    );
+    this.state.hasScanned = true;
+    this.state.loom.commitments = fullLoom.commitments;
+    this.state.loom.violations = violations;
+    this.state.loom.score = computeHealthScore(violations);
+    this.state.patches = [];
+    this.state.auditEntries = scanEntries;
+
     const base = clone(scanFixture as ScanResponse);
-    const violations = clone(this.state.loom.violations);
     return {
       ...base,
       graphVersion: this.state.graphVersion,
-      violations: markSampleList(violations, true),
+      violations: markSampleList(clone(violations), true),
       score: computeHealthScore(violations),
       isSample: true,
     };
@@ -513,10 +541,32 @@ export class FixtureClient implements ApiClient {
 
   async planPatches(req?: PatchPlanRequest): Promise<Sampled<ChangeSet>[]> {
     await sleep(this.latencyMs);
+    if (!this.state.hasScanned) {
+      throw mapHttpError(
+        400,
+        "patches-plan",
+        JSON.stringify({
+          error: { code: "HTTP_400", message: "Run POST /api/scan before planning patches." },
+        })
+      );
+    }
     const targetIds = req?.violationIds?.length ? new Set(req.violationIds) : null;
-    this.state.patches = this.state.patches.map((patch) =>
-      patch.status === "proposed" ? { ...patch, graphVersion: this.state.graphVersion } : patch
-    );
+    if (this.state.patches.length === 0) {
+      this.state.patches = clone(patchesFixture as ChangeSet[]).map((patch) => ({
+        ...patch,
+        graphVersion: this.state.graphVersion,
+      }));
+      const planEntries = clone((auditFixture as AuditListResponse).entries).filter(
+        (entry) => entry.seq <= 22
+      );
+      if (this.state.auditEntries.length < planEntries.length) {
+        this.state.auditEntries = planEntries;
+      }
+    } else {
+      this.state.patches = this.state.patches.map((patch) =>
+        patch.status === "proposed" ? { ...patch, graphVersion: this.state.graphVersion } : patch
+      );
+    }
     const selected = targetIds
       ? this.state.patches.filter((patch) => patch.violationIds.some((id) => targetIds.has(id)))
       : this.state.patches;
@@ -530,6 +580,15 @@ export class FixtureClient implements ApiClient {
 
   async createPatch(req: PatchCreateRequest): Promise<Sampled<ChangeSet>> {
     await sleep(this.latencyMs);
+    if (!this.state.hasScanned) {
+      throw mapHttpError(
+        400,
+        "patches-create",
+        JSON.stringify({
+          error: { code: "HTTP_400", message: "Run POST /api/scan before creating a patch." },
+        })
+      );
+    }
     if (!req.violationIds || req.violationIds.length === 0) {
       throw mapHttpError(
         400,
@@ -779,7 +838,10 @@ export class FixtureClient implements ApiClient {
 export function createApiClient(options: CreateApiClientOptions = {}): ApiClient {
   const useFixtures = options.useFixtures ?? isFixturesEnabled();
   if (useFixtures) {
-    return new FixtureClient({ latencyMs: options.latencyMs });
+    return new FixtureClient({
+      latencyMs: options.latencyMs,
+      initialScanned: options.initialScanned,
+    });
   }
   return new HttpClient({
     baseUrl: options.baseUrl,
@@ -805,12 +867,12 @@ export function getFixturePatches(): ChangeSet[] {
 
 async function fetchWithFixtureFallback<T>(run: (client: ApiClient) => Promise<T>): Promise<T> {
   if (isFixturesEnabled()) {
-    return run(new FixtureClient({ latencyMs: 0 }));
+    return run(new FixtureClient({ latencyMs: 0, initialScanned: true }));
   }
   try {
     return await run(new HttpClient());
   } catch {
-    return run(new FixtureClient({ latencyMs: 0 }));
+    return run(new FixtureClient({ latencyMs: 0, initialScanned: true }));
   }
 }
 

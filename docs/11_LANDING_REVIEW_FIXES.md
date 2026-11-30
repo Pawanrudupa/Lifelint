@@ -47,7 +47,7 @@ Fix: use one vertical rhythm scale (for example 48, 72, 96) between sections.
 **L11. Missing basics.** Add a GitHub link and a docs link in the navigation or footer, and the status strip ("Works today: sandbox. In progress: live Google sync").
 **L12. Fixture data in the sample week.** The ticker and hero use "8 commitment snags, score 43"; confirm it matches the current fixtures and label it "Sample week".
 **L13. Decorative doodles.** The faint scissors, buttons and spools in the background must stay below 8 percent opacity, must not intercept pointer events, and must be hidden from screen readers.
-**L14. Tests that the agent browser cannot do.** Add Playwright checks for reduced motion (`emulateMedia`), CPU throttling at 4x (CDP), touch at 390 px, keyboard order, and axe, and run Lighthouse. These belong in D1 and should be run once now as a baseline.
+**L14. Tests that the agent browser cannot do.** Add Playwright checks for reduced motion (`emulateMedia`), CPU throttling at 4x (CDP), touch at 390 px, keyboard order, and axe, and run Lighthouse. These belong in D1 and should be run once now as a baseline. B1b must update the hardcoded assertions in `tests/journey.spec.ts` (for example the 14 ms line) in the same commit that removes the copy, so `web-ci` stays green.
 **L15. Stale event comment.** Remove the code comment referencing the old event header bar in `apps/web/src/components/journey/TopAtelierBar.tsx:31`.
 
 ## Acceptance for B1b

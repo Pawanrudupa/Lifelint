@@ -72,6 +72,14 @@ if (-not $Quick) {
     }
 }
 
+Invoke-Step -Label "Web: npm run lint" -WorkDir $WebDir -Action {
+    & npm run lint
+}
+
+Invoke-Step -Label "Web: npm run format:check" -WorkDir $WebDir -Action {
+    & npm run format:check
+}
+
 Invoke-Step -Label "Web: npm run typecheck" -WorkDir $WebDir -Action {
     & npm run typecheck
 }

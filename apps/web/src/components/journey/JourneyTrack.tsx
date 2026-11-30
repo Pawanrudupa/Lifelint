@@ -5,7 +5,7 @@ import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
 import type { ChangeSet, LoomResponse } from "@contracts/types";
-import type { EvalSummary } from "@/lib/api";
+import type { SampledEvalSummary } from "@/lib/types";
 import { AtelierBackdrop } from "@/components/AtelierBackdrop";
 import { Marquee } from "@/components/Marquee";
 import { PinkingDivider } from "@/components/RisoIllustrations";
@@ -69,7 +69,7 @@ function formatCanvasTime(iso: string | null): string {
 interface JourneyTrackProps {
   loom: LoomResponse;
   primaryPatch: ChangeSet;
-  evalSummary: EvalSummary;
+  evalSummary: SampledEvalSummary;
 }
 
 export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackProps) {

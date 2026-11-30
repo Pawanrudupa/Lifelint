@@ -1,0 +1,174 @@
+import type { ErrorResponse } from "@contracts/types";
+
+export type ApiEndpointKind =
+  | "seed-reset"
+  | "scan"
+  | "loom"
+  | "violations"
+  | "score"
+  | "patches-plan"
+  | "patches-create"
+  | "patch-get"
+  | "patch-settle"
+  | "merge"
+  | "revert"
+  | "audit"
+  | "safety-check"
+  | "evals";
+
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+const STACK_TRACE_PATTERNS = [
+  /traceback/i,
+  /\bfile\s+"[^"]+"/i,
+  /\bat\s+\S+\s*\(/i,
+  /\bexception\b/i,
+  /<\s*\/?\s*[a-z][^>]*>/i,
+];
+
+export function sanitizeServerMessage(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.replace(/\s+/g, " ").trim();
+  if (!trimmed || trimmed.length > 240) return null;
+  if (
+    (trimmed.startsWith("{") && trimmed.endsWith("}")) ||
+    (trimmed.startsWith("[") && trimmed.endsWith("]"))
+  ) {
+    return null;
+  }
+  if (STACK_TRACE_PATTERNS.some((pattern) => pattern.test(trimmed))) {
+    return null;
+  }
+  return trimmed;
+}
+
+export function parseServerErrorBody(rawBody: string | null): {
+  code: string | null;
+  message: string | null;
+} {
+  if (!rawBody) return { code: null, message: null };
+  try {
+    const parsed = JSON.parse(rawBody) as Partial<ErrorResponse> & { detail?: unknown };
+    if (parsed && typeof parsed === "object" && parsed.error && typeof parsed.error === "object") {
+      const code = typeof parsed.error.code === "string" ? parsed.error.code : null;
+      const msg = typeof parsed.error.message === "string" ? parsed.error.message : null;
+      return { code, message: sanitizeServerMessage(msg) };
+    }
+    if (parsed && typeof parsed === "object" && typeof parsed.detail === "string") {
+      return { code: null, message: sanitizeServerMessage(parsed.detail) };
+    }
+  } catch {
+    return { code: null, message: sanitizeServerMessage(rawBody) };
+  }
+  return { code: null, message: null };
+}
+
+export function mapHttpError(
+  status: number,
+  endpoint: ApiEndpointKind,
+  rawBody: string | null
+): ApiError {
+  if (status === 0) {
+    return new ApiError(0, "NETWORK_ERROR", "Couldn't reach the server. Nothing was changed.");
+  }
+
+  const { code: serverCode, message: serverMessage } = parseServerErrorBody(rawBody);
+
+  if (status === 409) {
+    if (endpoint === "merge") {
+      return new ApiError(409, "STALE_PATCH", "This plan is out of date. Review it again.");
+    }
+    if (endpoint === "revert") {
+      const settled = Boolean(serverMessage && /settle window/i.test(serverMessage));
+      return new ApiError(
+        409,
+        "REVERT_BLOCKED",
+        settled
+          ? "Sent mail can no longer be undone after the settle window."
+          : "This patch can no longer be undone."
+      );
+    }
+    return new ApiError(
+      409,
+      "CONFLICT",
+      "Your week changed before this step completed. Refresh and try again."
+    );
+  }
+
+  if (status === 403) {
+    if (endpoint === "merge" || endpoint === "safety-check") {
+      return new ApiError(
+        403,
+        "POLICY_DENIED",
+        serverMessage ?? "Blocked by safety rules. Nothing was changed."
+      );
+    }
+    return new ApiError(403, "FORBIDDEN", "This action isn't allowed by your safety rules.");
+  }
+
+  if (status === 400) {
+    if (endpoint === "merge") {
+      return new ApiError(
+        400,
+        "APPROVAL_REQUIRED",
+        serverMessage ?? "Explicit approval is required before stitching this patch."
+      );
+    }
+    if (endpoint === "safety-check") {
+      return new ApiError(
+        400,
+        "SAFETY_CHECK_FAILED",
+        serverMessage ?? "Couldn't run the safety check right now."
+      );
+    }
+    if (endpoint === "patches-plan" || endpoint === "patches-create") {
+      return new ApiError(400, "SCAN_REQUIRED", "Run an inspection first before planning patches.");
+    }
+    return new ApiError(
+      400,
+      "BAD_REQUEST",
+      "The request wasn't valid. Check your selection and try again."
+    );
+  }
+
+  if (status === 404) {
+    return new ApiError(
+      404,
+      "NOT_FOUND",
+      "We couldn't find that item. Refresh your week and try again."
+    );
+  }
+
+  if (status >= 500) {
+    return new ApiError(
+      status,
+      "SERVER_ERROR",
+      "Something went wrong on the server. Nothing was changed."
+    );
+  }
+
+  const safeCode =
+    serverCode && /^[A-Z0-9_]{2,40}$/i.test(serverCode) ? serverCode : "REQUEST_FAILED";
+  return new ApiError(
+    status,
+    safeCode,
+    "The request could not be completed right now. Nothing was changed."
+  );
+}
+
+export function toUserErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    return error.message;
+  }
+  return "Something went wrong. Nothing was changed.";
+}

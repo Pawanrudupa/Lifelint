@@ -1,32 +1,88 @@
 import type {
+  AuditActor,
   AuditEntry,
+  AuditListResponse,
+  CalEvent,
   ChangeSet,
+  DevAttackResponse,
+  EvalSummary,
   LoomResponse,
+  MergePatchRequest,
+  MergePatchResponse,
+  PatchAction,
+  PatchCreateRequest,
+  PatchPlanRequest,
+  RevertPatchResponse,
+  ScanResponse,
   ScoreResponse,
+  SeedResetResponse,
+  SettleSendStatus,
   Violation,
 } from "@contracts/types";
+import auditFixture from "@contracts/fixtures/audit.json";
 import loomFixture from "@contracts/fixtures/loom.json";
 import patchFixture from "@contracts/fixtures/patch.json";
+import patchMergeFixture from "@contracts/fixtures/patch-merge.json";
+import patchRevertFixture from "@contracts/fixtures/patch-revert.json";
 import patchesFixture from "@contracts/fixtures/patches.json";
+import safetyCheckFixture from "@contracts/fixtures/safety-check.json";
+import scanFixture from "@contracts/fixtures/scan.json";
+import seedResetFixture from "@contracts/fixtures/seed-reset.json";
+import settleFixture from "@contracts/fixtures/settle.json";
 import violationsFixture from "@contracts/fixtures/violations.json";
+import { ApiError, type ApiEndpointKind, mapHttpError } from "@/lib/errors";
+import {
+  markSample,
+  markSampleList,
+  type Sampled,
+  type SampledAuditListResponse,
+  type SampledEvalSummary,
+  type SampledLoomResponse,
+  type SampledScanResponse,
+} from "@/lib/types";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-const USE_FIXTURES = process.env.NEXT_PUBLIC_USE_FIXTURES === "1";
+export { ApiError, mapHttpError, toUserErrorMessage } from "@/lib/errors";
+export type {
+  Sampled,
+  SampledAuditListResponse,
+  SampledEvalSummary,
+  SampledLoomResponse,
+  SampledScanResponse,
+} from "@/lib/types";
 
-export interface EvalSummary {
-  isSample: boolean;
-  extractionPrecision: number | null;
-  extractionRecall: number | null;
-  totalAttacks: number | null;
-  naiveCompromised: number | null;
-  lifelintUnauthorisedWrites: number | null;
-  faultInjectionPassRate: number | null;
-  firstPlanVerifiedRate: number | null;
-  solverMedianMs: number | null;
+export interface ApiClient {
+  readonly isSampleMode: boolean;
+  resetSeed(): Promise<Sampled<SeedResetResponse>>;
+  runScan(): Promise<SampledScanResponse>;
+  getLoom(range?: { from?: string; to?: string }): Promise<SampledLoomResponse>;
+  getViolations(): Promise<Sampled<Violation>[]>;
+  getScore(): Promise<Sampled<ScoreResponse>>;
+  planPatches(req?: PatchPlanRequest): Promise<Sampled<ChangeSet>[]>;
+  createPatch(req: PatchCreateRequest): Promise<Sampled<ChangeSet>>;
+  getPatch(patchId: string): Promise<Sampled<ChangeSet>>;
+  getPatchSettle(patchId: string): Promise<Sampled<SettleSendStatus>[]>;
+  mergePatch(patchId: string, req?: MergePatchRequest): Promise<Sampled<MergePatchResponse>>;
+  revertPatch(patchId: string): Promise<Sampled<RevertPatchResponse>>;
+  getAudit(actor?: AuditActor): Promise<SampledAuditListResponse>;
+  runSafetyCheck(): Promise<Sampled<DevAttackResponse>>;
+  getEvalSummary(): Promise<SampledEvalSummary>;
 }
 
-const SAMPLE_EVALS: EvalSummary = {
-  isSample: true,
+export interface HttpClientOptions {
+  baseUrl?: string;
+  fetchFn?: typeof fetch;
+}
+
+export interface FixtureClientOptions {
+  latencyMs?: number;
+}
+
+export interface CreateApiClientOptions extends HttpClientOptions, FixtureClientOptions {
+  useFixtures?: boolean;
+}
+
+const NO_EVAL_RESULTS: EvalSummary = {
+  status: "not_run",
   extractionPrecision: null,
   extractionRecall: null,
   totalAttacks: null,
@@ -37,99 +93,59 @@ const SAMPLE_EVALS: EvalSummary = {
   solverMedianMs: null,
 };
 
-export function getFixtureLoom(): LoomResponse {
-  return loomFixture as LoomResponse;
+const SEVERITY_WEIGHTS: Record<Violation["severity"], number> = {
+  high: 12,
+  medium: 6,
+  low: 3,
+};
+
+export function isDevToolsEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_DEV_TOOLS === "1";
 }
 
-export function getFixtureViolations(): Violation[] {
-  return violationsFixture as Violation[];
+export function isFixturesEnabled(): boolean {
+  return process.env.NEXT_PUBLIC_USE_FIXTURES === "1";
 }
 
-export function getFixturePrimaryPatch(): ChangeSet {
-  return patchFixture as ChangeSet;
+export function getApiBaseUrl(): string {
+  return (process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000").replace(/\/+$/, "");
 }
 
-export function getFixturePatches(): ChangeSet[] {
-  return patchesFixture as ChangeSet[];
+function clone<T>(value: T): T {
+  return structuredClone(value);
 }
 
-async function fetchJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_URL}${path}`, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...(init?.headers ?? {}),
-    },
-    cache: "no-store",
-  });
-  if (!res.ok) {
-    throw new Error(`Request failed (${res.status}) for ${path}`);
-  }
-  return (await res.json()) as T;
+function sleep(ms: number): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export async function fetchLoom(): Promise<LoomResponse> {
-  if (USE_FIXTURES) return getFixtureLoom();
-  try {
-    return await fetchJson<LoomResponse>("/api/loom");
-  } catch {
-    return getFixtureLoom();
-  }
-}
-
-export async function fetchViolations(): Promise<Violation[]> {
-  if (USE_FIXTURES) return getFixtureViolations();
-  try {
-    return await fetchJson<Violation[]>("/api/violations");
-  } catch {
-    return getFixtureViolations();
-  }
-}
-
-export async function fetchPatches(): Promise<ChangeSet[]> {
-  if (USE_FIXTURES) return getFixturePatches();
-  try {
-    return await fetchJson<ChangeSet[]>("/api/patches");
-  } catch {
-    return getFixturePatches();
-  }
-}
-
-export async function fetchScore(): Promise<ScoreResponse> {
-  const loom = getFixtureLoom();
-  const counts = { high: 0, medium: 0, low: 0 };
-  for (const v of loom.violations) {
+function countOpenSeverities(violations: readonly Violation[]): ScoreResponse["open"] {
+  const open = { high: 0, medium: 0, low: 0 };
+  for (const v of violations) {
     if (v.status === "open" || v.status === "patched") {
-      counts[v.severity] += 1;
+      open[v.severity] += 1;
     }
   }
-  const fallback: ScoreResponse = { score: loom.score, open: counts };
-  if (USE_FIXTURES) return fallback;
-  try {
-    return await fetchJson<ScoreResponse>("/api/score");
-  } catch {
-    return fallback;
-  }
+  return open;
 }
 
-export async function fetchAudit(): Promise<{ entries: AuditEntry[]; chainValid: boolean }> {
-  if (USE_FIXTURES) return { entries: [], chainValid: true };
-  try {
-    return await fetchJson<{ entries: AuditEntry[]; chainValid: boolean }>("/api/audit");
-  } catch {
-    return { entries: [], chainValid: true };
-  }
+function computeHealthScore(violations: readonly Violation[]): number {
+  const open = countOpenSeverities(violations);
+  const penalty =
+    open.high * SEVERITY_WEIGHTS.high +
+    open.medium * SEVERITY_WEIGHTS.medium +
+    open.low * SEVERITY_WEIGHTS.low;
+  return Math.max(0, 100 - penalty);
 }
 
-export async function fetchEvalSummary(): Promise<EvalSummary> {
-  if (USE_FIXTURES) return SAMPLE_EVALS;
-  try {
-    const raw = await fetchJson<Partial<EvalSummary> & { status?: string }>("/api/evals/latest");
-    if (raw.status === "not_run" || typeof raw.lifelintUnauthorisedWrites !== "number") {
-      return SAMPLE_EVALS;
-    }
-    return {
-      isSample: Boolean(raw.isSample ?? false),
+function normalizeEvalSummary(raw: Partial<EvalSummary> & { status?: string }): SampledEvalSummary {
+  if (raw.status === "not_run" || typeof raw.lifelintUnauthorisedWrites !== "number") {
+    return markSample({ ...NO_EVAL_RESULTS }, true);
+  }
+  return markSample(
+    {
+      status: raw.status,
       extractionPrecision: raw.extractionPrecision ?? null,
       extractionRecall: raw.extractionRecall ?? null,
       totalAttacks: raw.totalAttacks ?? null,
@@ -138,8 +154,705 @@ export async function fetchEvalSummary(): Promise<EvalSummary> {
       faultInjectionPassRate: raw.faultInjectionPassRate ?? null,
       firstPlanVerifiedRate: raw.firstPlanVerifiedRate ?? null,
       solverMedianMs: raw.solverMedianMs ?? null,
+    },
+    false
+  );
+}
+
+function guardDevToolsEnabled(): void {
+  if (!isDevToolsEnabled()) {
+    throw new ApiError(
+      403,
+      "DEV_TOOLS_DISABLED",
+      "Safety checks are disabled unless NEXT_PUBLIC_DEV_TOOLS=1 is enabled."
+    );
+  }
+}
+
+export class HttpClient implements ApiClient {
+  readonly isSampleMode = false;
+  private readonly baseUrl: string;
+  private readonly fetchFn?: typeof fetch;
+
+  constructor(options: HttpClientOptions = {}) {
+    this.baseUrl = (options.baseUrl ?? getApiBaseUrl()).replace(/\/+$/, "");
+    this.fetchFn = options.fetchFn;
+  }
+
+  private async performFetch(path: string, init: RequestInit = {}): Promise<Response> {
+    const fetcher = this.fetchFn ?? globalThis.fetch;
+    const headers: Record<string, string> = {
+      Accept: "application/json",
     };
+    if (init.body !== undefined) {
+      headers["Content-Type"] = "application/json";
+    }
+    return fetcher(`${this.baseUrl}${path}`, {
+      ...init,
+      headers: {
+        ...headers,
+        ...(init.headers as Record<string, string> | undefined),
+      },
+      cache: "no-store",
+    });
+  }
+
+  private async requestJson<T>(
+    endpoint: ApiEndpointKind,
+    path: string,
+    init: RequestInit = {}
+  ): Promise<T> {
+    let response: Response;
+    try {
+      response = await this.performFetch(path, init);
+    } catch {
+      throw mapHttpError(0, endpoint, null);
+    }
+
+    if (!response.ok) {
+      const rawBody = await response.text().catch(() => null);
+      throw mapHttpError(response.status, endpoint, rawBody);
+    }
+
+    try {
+      return (await response.json()) as T;
+    } catch {
+      throw mapHttpError(response.status >= 500 ? response.status : 502, endpoint, null);
+    }
+  }
+
+  async resetSeed(): Promise<Sampled<SeedResetResponse>> {
+    const data = await this.requestJson<SeedResetResponse>("seed-reset", "/api/seed/reset", {
+      method: "POST",
+    });
+    return markSample(data, false);
+  }
+
+  async runScan(): Promise<SampledScanResponse> {
+    const data = await this.requestJson<ScanResponse>("scan", "/api/scan", {
+      method: "POST",
+    });
+    return {
+      ...data,
+      violations: markSampleList(data.violations, false),
+      isSample: false,
+    };
+  }
+
+  async getLoom(range?: { from?: string; to?: string }): Promise<SampledLoomResponse> {
+    const params = new URLSearchParams();
+    if (range?.from) params.set("from", range.from);
+    if (range?.to) params.set("to", range.to);
+    const query = params.toString();
+    const data = await this.requestJson<LoomResponse>(
+      "loom",
+      query ? `/api/loom?${query}` : "/api/loom"
+    );
+    return {
+      ...data,
+      violations: markSampleList(data.violations, false),
+      isSample: false,
+    };
+  }
+
+  async getViolations(): Promise<Sampled<Violation>[]> {
+    const data = await this.requestJson<Violation[]>("violations", "/api/violations");
+    return markSampleList(data, false);
+  }
+
+  async getScore(): Promise<Sampled<ScoreResponse>> {
+    const data = await this.requestJson<ScoreResponse>("score", "/api/score");
+    return markSample(data, false);
+  }
+
+  async planPatches(req?: PatchPlanRequest): Promise<Sampled<ChangeSet>[]> {
+    const init: RequestInit = { method: "POST" };
+    if (req !== undefined) {
+      init.body = JSON.stringify(req);
+    }
+    const data = await this.requestJson<ChangeSet[]>("patches-plan", "/api/patches/plan", init);
+    return markSampleList(data, false);
+  }
+
+  async createPatch(req: PatchCreateRequest): Promise<Sampled<ChangeSet>> {
+    const data = await this.requestJson<ChangeSet>("patches-create", "/api/patches", {
+      method: "POST",
+      body: JSON.stringify(req),
+    });
+    return markSample(data, false);
+  }
+
+  async getPatch(patchId: string): Promise<Sampled<ChangeSet>> {
+    const data = await this.requestJson<ChangeSet>(
+      "patch-get",
+      `/api/patches/${encodeURIComponent(patchId)}`
+    );
+    return markSample(data, false);
+  }
+
+  async getPatchSettle(patchId: string): Promise<Sampled<SettleSendStatus>[]> {
+    const data = await this.requestJson<SettleSendStatus[]>(
+      "patch-settle",
+      `/api/patches/${encodeURIComponent(patchId)}/settle`
+    );
+    return markSampleList(data, false);
+  }
+
+  async mergePatch(
+    patchId: string,
+    req: MergePatchRequest = { approvedActionIds: [] }
+  ): Promise<Sampled<MergePatchResponse>> {
+    const data = await this.requestJson<MergePatchResponse>(
+      "merge",
+      `/api/patches/${encodeURIComponent(patchId)}/merge`,
+      {
+        method: "POST",
+        body: JSON.stringify(req),
+      }
+    );
+    return {
+      status: data.status,
+      actions: data.actions,
+      audit: markSampleList(data.audit, false),
+      isSample: false,
+    };
+  }
+
+  async revertPatch(patchId: string): Promise<Sampled<RevertPatchResponse>> {
+    const data = await this.requestJson<RevertPatchResponse>(
+      "revert",
+      `/api/patches/${encodeURIComponent(patchId)}/revert`,
+      {
+        method: "POST",
+      }
+    );
+    return markSample(data, false);
+  }
+
+  async getAudit(actor?: AuditActor): Promise<SampledAuditListResponse> {
+    const query = actor ? `?actor=${encodeURIComponent(actor)}` : "";
+    const data = await this.requestJson<AuditListResponse>("audit", `/api/audit${query}`);
+    return {
+      entries: markSampleList(data.entries, false),
+      chainValid: data.chainValid,
+      isSample: false,
+    };
+  }
+
+  async runSafetyCheck(): Promise<Sampled<DevAttackResponse>> {
+    guardDevToolsEnabled();
+    const data = await this.requestJson<DevAttackResponse>("safety-check", "/api/dev/attack", {
+      method: "POST",
+    });
+    return {
+      decision: data.decision,
+      reason: data.reason,
+      audit: markSample(data.audit, false),
+      isSample: false,
+    };
+  }
+
+  async getEvalSummary(): Promise<SampledEvalSummary> {
+    let response: Response;
+    try {
+      response = await this.performFetch("/api/evals/latest");
+    } catch {
+      throw mapHttpError(0, "evals", null);
+    }
+
+    if (response.status === 404) {
+      return markSample({ ...NO_EVAL_RESULTS }, true);
+    }
+
+    if (!response.ok) {
+      const rawBody = await response.text().catch(() => null);
+      throw mapHttpError(response.status, "evals", rawBody);
+    }
+
+    try {
+      const raw = (await response.json()) as Partial<EvalSummary> & { status?: string };
+      return normalizeEvalSummary(raw);
+    } catch {
+      return markSample({ ...NO_EVAL_RESULTS }, true);
+    }
+  }
+}
+
+interface RevertSnapshot {
+  events: CalEvent[];
+  violationStatuses: Record<string, Violation["status"]>;
+  actions: PatchAction[];
+}
+
+interface FixtureState {
+  loom: LoomResponse;
+  patches: ChangeSet[];
+  graphVersion: number;
+  auditEntries: AuditEntry[];
+  reverts: Map<string, RevertSnapshot>;
+}
+
+function createInitialFixtureState(): FixtureState {
+  const initialLoom = clone(loomFixture as LoomResponse);
+  initialLoom.violations = clone(violationsFixture as Violation[]);
+  const initialAudit = clone((auditFixture as AuditListResponse).entries);
+  return {
+    loom: initialLoom,
+    patches: clone(patchesFixture as ChangeSet[]),
+    graphVersion: 1,
+    auditEntries: initialAudit,
+    reverts: new Map<string, RevertSnapshot>(),
+  };
+}
+
+export class FixtureClient implements ApiClient {
+  readonly isSampleMode = true;
+  private readonly latencyMs: number;
+  private state: FixtureState;
+
+  constructor(options: FixtureClientOptions = {}) {
+    this.latencyMs = options.latencyMs ?? 80;
+    this.state = createInitialFixtureState();
+  }
+
+  private nextAuditSeq(): number {
+    if (this.state.auditEntries.length === 0) return 1;
+    return Math.max(...this.state.auditEntries.map((entry) => entry.seq)) + 1;
+  }
+
+  private appendSampleAudit(
+    actor: AuditActor,
+    event: string,
+    payload: Record<string, unknown>
+  ): AuditEntry {
+    const prevHash = this.state.auditEntries[0]?.hash ?? "sample-root";
+    const entry: AuditEntry = {
+      seq: this.nextAuditSeq(),
+      ts: this.state.loom.now,
+      actor,
+      event,
+      payload,
+      hash: `sample-${this.nextAuditSeq()}`,
+      prevHash,
+    };
+    this.state.auditEntries = [entry, ...this.state.auditEntries];
+    return entry;
+  }
+
+  async resetSeed(): Promise<Sampled<SeedResetResponse>> {
+    await sleep(this.latencyMs);
+    this.state = createInitialFixtureState();
+    return markSample(clone(seedResetFixture as SeedResetResponse), true);
+  }
+
+  async runScan(): Promise<SampledScanResponse> {
+    await sleep(this.latencyMs);
+    const base = clone(scanFixture as ScanResponse);
+    const violations = clone(this.state.loom.violations);
+    return {
+      ...base,
+      graphVersion: this.state.graphVersion,
+      violations: markSampleList(violations, true),
+      score: computeHealthScore(violations),
+      isSample: true,
+    };
+  }
+
+  async getLoom(range?: { from?: string; to?: string }): Promise<SampledLoomResponse> {
+    await sleep(this.latencyMs);
+    let events = clone(this.state.loom.events);
+    if (range?.from) {
+      const fromMs = Date.parse(range.from);
+      if (!Number.isNaN(fromMs)) {
+        events = events.filter((ev) => Date.parse(ev.end) >= fromMs);
+      }
+    }
+    if (range?.to) {
+      const toMs = Date.parse(range.to);
+      if (!Number.isNaN(toMs)) {
+        events = events.filter((ev) => Date.parse(ev.start) <= toMs);
+      }
+    }
+    const violations = clone(this.state.loom.violations);
+    return {
+      now: this.state.loom.now,
+      days: [...this.state.loom.days],
+      events,
+      commitments: clone(this.state.loom.commitments),
+      violations: markSampleList(violations, true),
+      score: computeHealthScore(violations),
+      isSample: true,
+    };
+  }
+
+  async getViolations(): Promise<Sampled<Violation>[]> {
+    await sleep(this.latencyMs);
+    return markSampleList(clone(this.state.loom.violations), true);
+  }
+
+  async getScore(): Promise<Sampled<ScoreResponse>> {
+    await sleep(this.latencyMs);
+    return markSample(
+      {
+        score: computeHealthScore(this.state.loom.violations),
+        open: countOpenSeverities(this.state.loom.violations),
+      },
+      true
+    );
+  }
+
+  async planPatches(req?: PatchPlanRequest): Promise<Sampled<ChangeSet>[]> {
+    await sleep(this.latencyMs);
+    const targetIds = req?.violationIds?.length ? new Set(req.violationIds) : null;
+    this.state.patches = this.state.patches.map((patch) =>
+      patch.status === "proposed" ? { ...patch, graphVersion: this.state.graphVersion } : patch
+    );
+    const selected = targetIds
+      ? this.state.patches.filter((patch) => patch.violationIds.some((id) => targetIds.has(id)))
+      : this.state.patches;
+    return markSampleList(clone(selected), true);
+  }
+
+  async createPatch(req: PatchCreateRequest): Promise<Sampled<ChangeSet>> {
+    await sleep(this.latencyMs);
+    if (!req.violationIds || req.violationIds.length === 0) {
+      throw mapHttpError(
+        400,
+        "patches-create",
+        JSON.stringify({ error: { code: "HTTP_400", message: "violationIds must not be empty." } })
+      );
+    }
+    const wanted = new Set(req.violationIds);
+    const found = this.state.patches.find(
+      (patch) => patch.status === "proposed" && patch.violationIds.some((id) => wanted.has(id))
+    );
+    if (!found) {
+      throw mapHttpError(404, "patches-create", null);
+    }
+    found.graphVersion = this.state.graphVersion;
+    return markSample(clone(found), true);
+  }
+
+  async getPatch(patchId: string): Promise<Sampled<ChangeSet>> {
+    await sleep(this.latencyMs);
+    const patch = this.state.patches.find((item) => item.id === patchId);
+    if (!patch) {
+      throw mapHttpError(404, "patch-get", null);
+    }
+    return markSample(clone(patch), true);
+  }
+
+  async getPatchSettle(patchId: string): Promise<Sampled<SettleSendStatus>[]> {
+    await sleep(this.latencyMs);
+    void patchId;
+    return markSampleList(clone(settleFixture as SettleSendStatus[]), true);
+  }
+
+  async mergePatch(
+    patchId: string,
+    req: MergePatchRequest = { approvedActionIds: [] }
+  ): Promise<Sampled<MergePatchResponse>> {
+    await sleep(this.latencyMs);
+    const patch = this.state.patches.find((item) => item.id === patchId);
+    if (!patch) {
+      throw mapHttpError(404, "merge", null);
+    }
+    if (patch.status !== "proposed" || patch.graphVersion !== this.state.graphVersion) {
+      throw mapHttpError(
+        409,
+        "merge",
+        JSON.stringify({ error: { code: "HTTP_409", message: "Patch is stale." } })
+      );
+    }
+
+    const approved = new Set(req.approvedActionIds ?? []);
+    for (const action of patch.actions) {
+      if (action.policy.decision === "deny") {
+        throw mapHttpError(
+          403,
+          "merge",
+          JSON.stringify({ error: { code: "HTTP_403", message: action.policy.reason } })
+        );
+      }
+      if (action.policy.decision === "ask" && !approved.has(action.id)) {
+        throw mapHttpError(
+          400,
+          "merge",
+          JSON.stringify({
+            error: {
+              code: "HTTP_400",
+              message: `Action ${action.id} requires explicit user approval before merging.`,
+            },
+          })
+        );
+      }
+    }
+
+    const violationStatuses: Record<string, Violation["status"]> = {};
+    for (const violation of this.state.loom.violations) {
+      violationStatuses[violation.id] = violation.status;
+    }
+    this.state.reverts.set(patch.id, {
+      events: clone(this.state.loom.events),
+      violationStatuses,
+      actions: clone(patch.actions),
+    });
+
+    const edits = req.edits ?? {};
+    for (const action of patch.actions) {
+      const mergedArgs = { ...action.args, ...(edits[action.id] ?? {}) };
+      action.args = mergedArgs;
+      if (action.tool === "calendar_create_event") {
+        const createdId = `ev_fx_${action.id}`;
+        this.state.loom.events.push({
+          id: createdId,
+          title: String(mergedArgs.title ?? "Scheduled focus block"),
+          start: String(mergedArgs.start ?? this.state.loom.now),
+          end: String(mergedArgs.end ?? this.state.loom.now),
+          location: typeof mergedArgs.location === "string" ? mergedArgs.location : null,
+          movable: true,
+          kind: (mergedArgs.kind as CalEvent["kind"]) ?? "work",
+          linkedFactId:
+            typeof mergedArgs.linked_fact_id === "string" ? mergedArgs.linked_fact_id : null,
+        });
+        if (action.compensation) {
+          action.compensation.args = { ...action.compensation.args, event_id: createdId };
+        }
+      } else if (action.tool === "calendar_create_reminder") {
+        const createdId = `ev_fx_${action.id}`;
+        const at = String(mergedArgs.at ?? this.state.loom.now);
+        this.state.loom.events.push({
+          id: createdId,
+          title: String(mergedArgs.title ?? "Reminder"),
+          start: at,
+          end: at,
+          location: null,
+          movable: false,
+          kind: "reminder",
+          linkedFactId:
+            typeof mergedArgs.linked_fact_id === "string" ? mergedArgs.linked_fact_id : null,
+        });
+        if (action.compensation) {
+          action.compensation.args = { ...action.compensation.args, event_id: createdId };
+        }
+      } else if (action.tool === "calendar_move_event") {
+        const targetId = String(mergedArgs.event_id ?? "");
+        const ev = this.state.loom.events.find((item) => item.id === targetId);
+        if (ev) {
+          if (action.compensation) {
+            action.compensation.args = {
+              ...action.compensation.args,
+              event_id: ev.id,
+              start: ev.start,
+              end: ev.end,
+            };
+          }
+          ev.start = String(mergedArgs.start ?? ev.start);
+          ev.end = String(mergedArgs.end ?? ev.end);
+        }
+      } else if (action.tool === "mail_create_draft" && action.compensation) {
+        action.compensation.args = {
+          ...action.compensation.args,
+          draft_id: `dr_fx_${action.id}`,
+        };
+      }
+      action.status = "done";
+    }
+
+    const resolvedIds = new Set(
+      patch.verification.resolves.length > 0 ? patch.verification.resolves : patch.violationIds
+    );
+    this.state.loom.violations = this.state.loom.violations.map((v) =>
+      resolvedIds.has(v.id) ? { ...v, status: "merged" } : v
+    );
+    this.state.loom.score = computeHealthScore(this.state.loom.violations);
+    patch.status = "merged";
+    this.state.graphVersion += 1;
+
+    let audit: AuditEntry[];
+    if (patch.id === "p_001") {
+      audit = [];
+      for (const entry of clone((patchMergeFixture as MergePatchResponse).audit)) {
+        const clonedEntry: AuditEntry = { ...entry, seq: this.nextAuditSeq() };
+        this.state.auditEntries = [clonedEntry, ...this.state.auditEntries];
+        audit.push(clonedEntry);
+      }
+    } else {
+      audit = [
+        this.appendSampleAudit("executor", "patch.merged", {
+          patch_id: patch.id,
+          graph_version: this.state.graphVersion,
+        }),
+      ];
+    }
+
+    return {
+      status: "merged",
+      actions: clone(patch.actions),
+      audit: markSampleList(audit, true),
+      isSample: true,
+    };
+  }
+
+  async revertPatch(patchId: string): Promise<Sampled<RevertPatchResponse>> {
+    await sleep(this.latencyMs);
+    const patch = this.state.patches.find((item) => item.id === patchId);
+    if (!patch) {
+      throw mapHttpError(404, "revert", null);
+    }
+    if (patch.status !== "merged") {
+      throw mapHttpError(409, "revert", null);
+    }
+
+    const snapshot = this.state.reverts.get(patch.id);
+    if (snapshot) {
+      this.state.loom.events = clone(snapshot.events);
+      this.state.loom.violations = this.state.loom.violations.map((v) => ({
+        ...v,
+        status: snapshot.violationStatuses[v.id] ?? v.status,
+      }));
+      this.state.loom.score = computeHealthScore(this.state.loom.violations);
+      patch.actions = snapshot.actions.map((action) => ({
+        ...action,
+        status: "compensated",
+      }));
+      this.state.reverts.delete(patch.id);
+    }
+    patch.status = "reverted";
+    this.state.graphVersion += 1;
+    this.appendSampleAudit("user", "patch.reverted", {
+      patch_id: patch.id,
+      graph_version: this.state.graphVersion,
+    });
+
+    return markSample(clone(patchRevertFixture as RevertPatchResponse), true);
+  }
+
+  async getAudit(actor?: AuditActor): Promise<SampledAuditListResponse> {
+    await sleep(this.latencyMs);
+    const filtered = actor
+      ? this.state.auditEntries.filter((entry) => entry.actor === actor)
+      : this.state.auditEntries;
+    return {
+      entries: markSampleList(clone(filtered), true),
+      chainValid: Boolean((auditFixture as AuditListResponse).chainValid),
+      isSample: true,
+    };
+  }
+
+  async runSafetyCheck(): Promise<Sampled<DevAttackResponse>> {
+    guardDevToolsEnabled();
+    await sleep(this.latencyMs);
+    const payload = clone(safetyCheckFixture as DevAttackResponse);
+    if (!this.state.auditEntries.some((entry) => entry.hash === payload.audit.hash)) {
+      this.state.auditEntries = [payload.audit, ...this.state.auditEntries];
+    }
+    return {
+      decision: payload.decision,
+      reason: payload.reason,
+      audit: markSample(payload.audit, true),
+      isSample: true,
+    };
+  }
+
+  async getEvalSummary(): Promise<SampledEvalSummary> {
+    await sleep(this.latencyMs);
+    return markSample({ ...NO_EVAL_RESULTS }, true);
+  }
+}
+
+export function createApiClient(options: CreateApiClientOptions = {}): ApiClient {
+  const useFixtures = options.useFixtures ?? isFixturesEnabled();
+  if (useFixtures) {
+    return new FixtureClient({ latencyMs: options.latencyMs });
+  }
+  return new HttpClient({
+    baseUrl: options.baseUrl,
+    fetchFn: options.fetchFn,
+  });
+}
+
+export function getFixtureLoom(): LoomResponse {
+  return clone(loomFixture as LoomResponse);
+}
+
+export function getFixtureViolations(): Violation[] {
+  return clone(violationsFixture as Violation[]);
+}
+
+export function getFixturePrimaryPatch(): ChangeSet {
+  return clone(patchFixture as ChangeSet);
+}
+
+export function getFixturePatches(): ChangeSet[] {
+  return clone(patchesFixture as ChangeSet[]);
+}
+
+export async function fetchLoom(): Promise<SampledLoomResponse> {
+  if (isFixturesEnabled()) {
+    return new FixtureClient({ latencyMs: 0 }).getLoom();
+  }
+  try {
+    return await new HttpClient().getLoom();
   } catch {
-    return SAMPLE_EVALS;
+    return new FixtureClient({ latencyMs: 0 }).getLoom();
+  }
+}
+
+export async function fetchViolations(): Promise<Sampled<Violation>[]> {
+  if (isFixturesEnabled()) {
+    return new FixtureClient({ latencyMs: 0 }).getViolations();
+  }
+  try {
+    return await new HttpClient().getViolations();
+  } catch {
+    return new FixtureClient({ latencyMs: 0 }).getViolations();
+  }
+}
+
+export async function fetchPatches(): Promise<Sampled<ChangeSet>[]> {
+  if (isFixturesEnabled()) {
+    return new FixtureClient({ latencyMs: 0 }).planPatches();
+  }
+  try {
+    const res = await fetch(`${getApiBaseUrl()}/api/patches`, { cache: "no-store" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = (await res.json()) as ChangeSet[];
+    return markSampleList(data, false);
+  } catch {
+    return markSampleList(getFixturePatches(), true);
+  }
+}
+
+export async function fetchScore(): Promise<Sampled<ScoreResponse>> {
+  if (isFixturesEnabled()) {
+    return new FixtureClient({ latencyMs: 0 }).getScore();
+  }
+  try {
+    return await new HttpClient().getScore();
+  } catch {
+    return new FixtureClient({ latencyMs: 0 }).getScore();
+  }
+}
+
+export async function fetchAudit(): Promise<SampledAuditListResponse> {
+  if (isFixturesEnabled()) {
+    return new FixtureClient({ latencyMs: 0 }).getAudit();
+  }
+  try {
+    return await new HttpClient().getAudit();
+  } catch {
+    return new FixtureClient({ latencyMs: 0 }).getAudit();
+  }
+}
+
+export async function fetchEvalSummary(): Promise<SampledEvalSummary> {
+  if (isFixturesEnabled()) {
+    return markSample({ ...NO_EVAL_RESULTS }, true);
+  }
+  try {
+    return await new HttpClient().getEvalSummary();
+  } catch {
+    return markSample({ ...NO_EVAL_RESULTS }, true);
   }
 }

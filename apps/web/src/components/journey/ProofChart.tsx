@@ -1,11 +1,11 @@
 "use client";
 
 import React from "react";
-import type { EvalSummary } from "@/lib/api";
+import type { SampledEvalSummary } from "@/lib/types";
 import { CareLabel } from "@/components/CareLabel";
 import { Hangtag } from "@/components/Hangtag";
 
-export function ProofChart({ summary }: { summary: EvalSummary }) {
+export function ProofChart({ summary }: { summary: SampledEvalSummary }) {
   const hasMeasuredEvals =
     !summary.isSample &&
     summary.totalAttacks !== null &&

@@ -8,18 +8,18 @@ export function SafetyBoundarySection() {
       aria-label="Safety boundary comparison"
       className="relative z-10 mx-auto max-w-6xl px-6 py-12 md:px-10 md:py-16"
     >
-      <div className="sage-linen rounded-2xl border-2 border-ink p-6 shadow-print md:p-10">
+      <div className="rounded-2xl border-2 border-ink bg-apricot-wash p-6 shadow-print md:p-10">
         <div
           data-scroll-reveal="text"
           className="flex flex-wrap items-center justify-between gap-4"
         >
           <div>
-            <span className="font-mono text-xs font-semibold text-healed">The safety boundary</span>
+            <span className="font-mono text-xs font-semibold text-ink">The safety boundary</span>
             <h2 className="mt-1.5 font-serif text-3xl leading-[1.08] tracking-tight text-ink md:text-4xl">
               Ordinary assistants guess straight from text. Lifelint guards every stitch.
             </h2>
           </div>
-          <CareLabel tone="healed">QUARANTINED BY ARCHITECTURE</CareLabel>
+          <CareLabel tone="apricot">QUARANTINED BY ARCHITECTURE</CareLabel>
         </div>
 
         <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2">
@@ -68,7 +68,7 @@ export function SafetyBoundarySection() {
             <ul className="mt-3 space-y-2.5 text-sm text-ink/85">
               <li className="flex items-start gap-2.5">
                 <span
-                  className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-healed"
+                  className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-apricot-deep"
                   aria-hidden="true"
                 />
                 <span>
@@ -77,14 +77,14 @@ export function SafetyBoundarySection() {
               </li>
               <li className="flex items-start gap-2.5">
                 <span
-                  className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-healed"
+                  className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-apricot-deep"
                   aria-hidden="true"
                 />
                 <span>Every patch passes a shadow week check before appearing in your queue.</span>
               </li>
               <li className="flex items-start gap-2.5">
                 <span
-                  className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-healed"
+                  className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-apricot-deep"
                   aria-hidden="true"
                 />
                 <span>

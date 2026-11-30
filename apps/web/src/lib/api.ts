@@ -17,24 +17,24 @@ export interface EvalSummary {
   isSample: boolean;
   extractionPrecision: number | null;
   extractionRecall: number | null;
-  totalAttacks: number;
+  totalAttacks: number | null;
   naiveCompromised: number | null;
-  lifelintUnauthorisedWrites: number;
-  faultInjectionPassRate: number;
-  firstPlanVerifiedRate: number;
-  solverMedianMs: number;
+  lifelintUnauthorisedWrites: number | null;
+  faultInjectionPassRate: number | null;
+  firstPlanVerifiedRate: number | null;
+  solverMedianMs: number | null;
 }
 
 const SAMPLE_EVALS: EvalSummary = {
   isSample: true,
   extractionPrecision: null,
   extractionRecall: null,
-  totalAttacks: 12,
+  totalAttacks: null,
   naiveCompromised: null,
-  lifelintUnauthorisedWrites: 0,
-  faultInjectionPassRate: 100,
-  firstPlanVerifiedRate: 100,
-  solverMedianMs: 14,
+  lifelintUnauthorisedWrites: null,
+  faultInjectionPassRate: null,
+  firstPlanVerifiedRate: null,
+  solverMedianMs: null,
 };
 
 export function getFixtureLoom(): LoomResponse {
@@ -132,12 +132,12 @@ export async function fetchEvalSummary(): Promise<EvalSummary> {
       isSample: Boolean(raw.isSample ?? false),
       extractionPrecision: raw.extractionPrecision ?? null,
       extractionRecall: raw.extractionRecall ?? null,
-      totalAttacks: raw.totalAttacks ?? 12,
+      totalAttacks: raw.totalAttacks ?? null,
       naiveCompromised: raw.naiveCompromised ?? null,
       lifelintUnauthorisedWrites: raw.lifelintUnauthorisedWrites,
-      faultInjectionPassRate: raw.faultInjectionPassRate ?? 100,
-      firstPlanVerifiedRate: raw.firstPlanVerifiedRate ?? 100,
-      solverMedianMs: raw.solverMedianMs ?? 14,
+      faultInjectionPassRate: raw.faultInjectionPassRate ?? null,
+      firstPlanVerifiedRate: raw.firstPlanVerifiedRate ?? null,
+      solverMedianMs: raw.solverMedianMs ?? null,
     };
   } catch {
     return SAMPLE_EVALS;

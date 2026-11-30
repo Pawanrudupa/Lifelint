@@ -21,7 +21,7 @@ export function TopAtelierBar({
 }: TopAtelierBarProps) {
   const tickerItems = [
     "LIFELINT · YOUR LIFE, LINTED",
-    `${violationCount} COMMITMENT SNAGS SPOTTED · SCORE ${score}`,
+    `SAMPLE WEEK · ${violationCount} COMMITMENT SNAGS · SCORE ${score}`,
     "PATCHES TESTED ON A COPY OF YOUR WEEK",
     "SENDS WAIT 20 SECONDS · EVERY MERGE HAS A SEAM RIPPER",
   ];

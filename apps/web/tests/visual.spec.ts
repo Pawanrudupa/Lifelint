@@ -26,7 +26,7 @@ test.describe("Lifelint visual regression snapshots", () => {
       await expect(page).toHaveScreenshot("desktop-hero-1440.png", { maxDiffPixelRatio: 0.02 });
     }
 
-    const ledger = page.locator('section[aria-label="Week ledger metrics"]');
+    const ledger = page.locator('section[aria-label="Sample week ledger"]');
     await ledger.scrollIntoViewIfNeeded();
     if (compare) {
       await expect(ledger).toHaveScreenshot("desktop-ledger-1440.png", {

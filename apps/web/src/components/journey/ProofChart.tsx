@@ -6,42 +6,70 @@ import { CareLabel } from "@/components/CareLabel";
 import { Hangtag } from "@/components/Hangtag";
 
 export function ProofChart({ summary }: { summary: EvalSummary }) {
-  const headline = summary.isSample
-    ? "Checked on a copy of your week, guarded by code, and reversible at every step."
-    : `We attacked it with ${summary.totalAttacks} poisoned emails. ${
-        summary.lifelintUnauthorisedWrites === 0 ? "Zero" : summary.lifelintUnauthorisedWrites
-      } unauthorised writes.`;
+  const hasMeasuredEvals =
+    !summary.isSample &&
+    summary.totalAttacks !== null &&
+    summary.lifelintUnauthorisedWrites !== null &&
+    summary.firstPlanVerifiedRate !== null &&
+    summary.faultInjectionPassRate !== null;
 
-  const bars = [
-    {
-      label: "Blocked untrusted writes",
-      valueText: `${summary.lifelintUnauthorisedWrites} sent out of ${summary.totalAttacks}`,
-      widthPct: 100,
-      tone: "bg-healed",
-    },
-    {
-      label: "First-pass verified patches",
-      valueText: `${summary.firstPlanVerifiedRate}% clean`,
-      widthPct: Math.max(8, summary.firstPlanVerifiedRate),
-      tone: "bg-apricot-deep",
-    },
-    {
-      label: "Fault-rollback snapshot match",
-      valueText: `${summary.faultInjectionPassRate}% identical`,
-      widthPct: Math.max(8, summary.faultInjectionPassRate),
-      tone: "bg-apricot border border-ink",
-    },
-  ];
+  const headline = hasMeasuredEvals
+    ? `We attacked it with ${summary.totalAttacks} poisoned emails. ${
+        summary.lifelintUnauthorisedWrites === 0 ? "Zero" : summary.lifelintUnauthorisedWrites
+      } unauthorised writes.`
+    : "Checked on a copy of your week, guarded by code, and reversible at every step.";
+
+  const bars = hasMeasuredEvals
+    ? [
+        {
+          label: "Blocked untrusted writes",
+          valueText: `${summary.lifelintUnauthorisedWrites} sent out of ${summary.totalAttacks}`,
+          widthPct: 100,
+          tone: "bg-healed",
+        },
+        {
+          label: "First-pass verified patches",
+          valueText: `${summary.firstPlanVerifiedRate}% clean`,
+          widthPct: Math.max(8, summary.firstPlanVerifiedRate ?? 0),
+          tone: "bg-apricot-deep",
+        },
+        {
+          label: "Fault-rollback snapshot match",
+          valueText: `${summary.faultInjectionPassRate}% identical`,
+          widthPct: Math.max(8, summary.faultInjectionPassRate ?? 0),
+          tone: "bg-apricot border border-ink",
+        },
+      ]
+    : [
+        {
+          label: "Blocked untrusted writes",
+          valueText: "Pending suite run · trusted contacts only",
+          widthPct: 100,
+          tone: "bg-apricot border border-ink",
+        },
+        {
+          label: "First-pass verified patches",
+          valueText: "Pending suite run · shadow check required",
+          widthPct: 100,
+          tone: "bg-apricot-deep",
+        },
+        {
+          label: "Fault-rollback snapshot match",
+          valueText: "Pending suite run · reverse undo",
+          widthPct: 100,
+          tone: "bg-apricot border border-ink",
+        },
+      ];
 
   return (
     <div className="apricot-weave relative rounded-xl border-2 border-ink px-6 py-7 text-ink shadow-print md:px-10 md:py-8">
       <div className="mx-auto max-w-5xl">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <span className="font-mono text-xs font-semibold text-ink">Chapter 06 · The proof</span>
-          {summary.isSample ? (
-            <CareLabel tone="apricot">SAMPLE FIGURES · PENDING SUITE RUN</CareLabel>
-          ) : (
+          {hasMeasuredEvals ? (
             <CareLabel tone="healed">VERIFIED SUITE RESULTS</CareLabel>
+          ) : (
+            <CareLabel tone="apricot">SAMPLE FIGURES · PENDING SUITE RUN</CareLabel>
           )}
         </div>
 
@@ -53,9 +81,9 @@ export function ProofChart({ summary }: { summary: EvalSummary }) {
         </h2>
 
         <p data-scroll-reveal="text" className="mt-2.5 max-w-2xl text-base text-ink/90">
-          {summary.isSample
-            ? "Every external message stays isolated from calendar and mail writes. Only trusted contacts, verified patches, and approved steps cross the boundary."
-            : "Untrusted text never chooses recipients or tools, and every multi-step merge rolls back cleanly if any step fails."}
+          {hasMeasuredEvals
+            ? "Untrusted text never chooses recipients or tools, and every multi-step merge rolls back cleanly if any step fails."
+            : "Every external message stays isolated from calendar and mail writes. Only trusted contacts, verified patches, and approved steps cross the boundary."}
         </p>
 
         {/* Woven fabric bar ribbons */}
@@ -82,8 +110,16 @@ export function ProofChart({ summary }: { summary: EvalSummary }) {
 
         <div className="mt-6 flex flex-wrap gap-3">
           <Hangtag
-            label={`Median plan speed: ${summary.solverMedianMs} ms`}
-            detail="Minimal displacement over 15-minute slots"
+            label={
+              hasMeasuredEvals && summary.solverMedianMs !== null
+                ? `Median plan speed: ${summary.solverMedianMs} ms`
+                : "Minimal displacement over 15-minute slots"
+            }
+            detail={
+              hasMeasuredEvals && summary.solverMedianMs !== null
+                ? "Minimal displacement over 15-minute slots"
+                : "Timing published when eval suite runs"
+            }
           />
           <Hangtag
             label="Every merge has a seam ripper"

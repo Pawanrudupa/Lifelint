@@ -33,7 +33,7 @@ M1 backend core, M2 lint and fix, M3 safety and saga, M4 landing journey (commit
 - [x] A2 chore(repo): add .gitattributes, .editorconfig and MIT LICENSE
 - [x] A3 docs(readme): replace README for a solo product project (no event or team wording)
 - [x] A4 docs(context): remove event, team, demo and 24-hour wording from AGENTS.md and docs; adopt plan v2 and the workflows (A4a, A4b)
-- [ ] A5 ci(github): add CI (api, web, secrets), PR template, issue templates and dependabot
+- [x] A5 ci(github): add CI (api, web, secrets), PR template, issue templates and dependabot
 - [ ] A6 chore(scripts): add scripts/check (PowerShell and bash) and pre-commit config (ruff, whitespace, gitleaks, conventional commits)
 
 **Exit gate:** CI green on main; `scripts/check` passes locally; GitHub settings applied (see `08_GIT_WORKFLOW.md`).

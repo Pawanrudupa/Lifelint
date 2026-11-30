@@ -8,7 +8,7 @@
 - [ ] feat  - [ ] fix  - [ ] refactor  - [ ] perf  - [ ] test  - [ ] docs  - [ ] build/ci/chore
 
 ## Checks
-- [ ] `scripts/check` passes locally
+- [ ] `scripts/check` passes locally (available after A6)
 - [ ] Tests added or updated in the same commits
 - [ ] No safety rule weakened (single write path, trusted recipients, policy, audit, shadow verification)
 - [ ] Docs and CHANGELOG updated if user-visible

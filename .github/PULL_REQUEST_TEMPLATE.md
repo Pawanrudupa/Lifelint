@@ -2,7 +2,7 @@
 <!-- What changed and why, in 2 to 4 sentences. -->
 
 ## Tasks
-<!-- Task ids from docs/07_MASTER_PLAN.md, e.g. T4.14, T4.15 -->
+<!-- Task ids from docs/07_MASTER_PLAN.md, e.g. B2, B3 -->
 
 ## Type
 - [ ] feat  - [ ] fix  - [ ] refactor  - [ ] perf  - [ ] test  - [ ] docs  - [ ] build/ci/chore

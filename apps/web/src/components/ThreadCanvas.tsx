@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
+import { PALETTE } from "@/lib/palette";
 import { createPrng } from "@/lib/prng";
 
 const THREAD_COUNT = 14;
@@ -45,10 +46,10 @@ export function ThreadCanvas({
     if (!ctx) return;
 
     const styles = getComputedStyle(document.documentElement);
-    const inkColor = styles.getPropertyValue("--ink").trim() || "#1F1815";
-    const apricotColor = styles.getPropertyValue("--apricot-deep").trim() || "#B84B17";
-    const snagColor = styles.getPropertyValue("--snag").trim() || "#D93226";
-    const paperColor = styles.getPropertyValue("--paper").trim() || "#FDFCF7";
+    const inkColor = styles.getPropertyValue("--ink").trim() || PALETTE.ink;
+    const apricotColor = styles.getPropertyValue("--apricot-deep").trim() || PALETTE.apricotDeep;
+    const snagColor = styles.getPropertyValue("--snag").trim() || PALETTE.snag;
+    const paperColor = styles.getPropertyValue("--paper").trim() || PALETTE.paper;
 
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const prng = createPrng(20261201);

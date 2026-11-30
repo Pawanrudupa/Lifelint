@@ -332,7 +332,7 @@ export function PatchWorkbench({
   return (
     <div className="hover-card-lift relative flex min-h-[40vh] flex-col justify-between rounded-lg border-2 border-ink bg-paper p-5 shadow-print md:p-7">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <CareLabel tone={attached ? "healed" : "turmeric"}>
+        <CareLabel tone={attached ? "healed" : "apricot"}>
           {attached
             ? `TESTED ON A COPY OF YOUR WEEK: FIXES ${patch.verification.resolves.length}, CREATES ${patch.verification.introduces.length} NEW PROBLEMS. SCORE ${patch.verification.scoreBefore} TO ${patch.verification.scoreAfter}.`
             : `PATCH ${patch.id.toUpperCase()} READY · SCORE ${patch.verification.scoreBefore} TO ${patch.verification.scoreAfter}`}
@@ -379,10 +379,10 @@ export function PatchWorkbench({
               : `translate(${dragOffset.x}px, ${dragOffset.y}px) rotate(-1.2deg)`,
           }}
           className={`transition-transform duration-200 ${
-            attached ? "opacity-60" : "cursor-grab active:cursor-grabbing"
+            attached ? "" : "cursor-grab active:cursor-grabbing"
           }`}
         >
-          <Patch variant="turmeric">
+          <Patch variant={attached ? "wash" : "apricot"}>
             <div className="font-mono text-[11px] uppercase tracking-wider text-ink/80">
               {attached ? "Attached to seam" : "Drag right onto snag"}
             </div>
@@ -403,7 +403,7 @@ export function PatchWorkbench({
             <div className="flex flex-col items-start gap-2 py-4">
               <SnagPin label="Open snag target" />
               <p className="text-sm text-ink/80">
-                Drop the turmeric patch here or press Attach patch to preview the stitch plan.
+                Drop the patch here or press Attach patch to preview the stitch plan.
               </p>
             </div>
           ) : (
@@ -507,7 +507,7 @@ export function SealWorkbench({
           </div>
 
           <div className="flex items-center gap-3">
-            <CareLabel tone="turmeric">SETTLE WINDOW: 20 SECONDS</CareLabel>
+            <CareLabel tone="apricot">SETTLE WINDOW: 20 SECONDS</CareLabel>
             <SeamRipperSvg className="h-12 w-12" />
           </div>
         </div>
@@ -581,22 +581,22 @@ export function FinishedBowProp() {
       {/* Riso fill */}
       <path
         d="M130 60 C95 20, 40 35, 65 72 C85 95, 118 72, 130 60 Z M130 60 C165 20, 220 35, 195 72 C175 95, 142 72, 130 60 Z"
-        fill="var(--turmeric)"
-        opacity="0.48"
+        fill="var(--apricot-wash)"
+        opacity="0.72"
         transform="translate(3, 3)"
       />
       {/* Light-orange bow loops */}
       <path
         d="M128 58 C92 18, 36 32, 62 70 C82 94, 116 70, 128 58 Z"
         fill="var(--apricot)"
-        stroke="var(--apricot-deep)"
+        stroke="var(--ink)"
         strokeWidth="3"
         strokeLinejoin="round"
       />
       <path
         d="M128 58 C164 18, 220 32, 194 70 C174 94, 140 70, 128 58 Z"
         fill="var(--apricot)"
-        stroke="var(--apricot-deep)"
+        stroke="var(--ink)"
         strokeWidth="3"
         strokeLinejoin="round"
       />

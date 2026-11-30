@@ -29,7 +29,7 @@ export function ProofChart({ summary }: { summary: EvalSummary }) {
       label: "Fault-rollback snapshot match",
       valueText: `${summary.faultInjectionPassRate}% identical`,
       widthPct: Math.max(8, summary.faultInjectionPassRate),
-      tone: "bg-turmeric",
+      tone: "bg-apricot border border-ink",
     },
   ];
 
@@ -39,7 +39,7 @@ export function ProofChart({ summary }: { summary: EvalSummary }) {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <span className="font-mono text-xs font-semibold text-ink">Chapter 06 · The proof</span>
           {summary.isSample ? (
-            <CareLabel tone="turmeric">SAMPLE FIGURES · PENDING SUITE RUN</CareLabel>
+            <CareLabel tone="apricot">SAMPLE FIGURES · PENDING SUITE RUN</CareLabel>
           ) : (
             <CareLabel tone="healed">VERIFIED SUITE RESULTS</CareLabel>
           )}
@@ -72,7 +72,7 @@ export function ProofChart({ summary }: { summary: EvalSummary }) {
                   style={{
                     width: `${bar.widthPct}%`,
                     backgroundImage:
-                      "repeating-linear-gradient(45deg, transparent 0 6px, rgba(31,24,21,0.14) 6px 8px)",
+                      "repeating-linear-gradient(45deg, transparent 0 6px, rgb(var(--ink-rgb) / 0.14) 6px 8px)",
                   }}
                 />
               </div>

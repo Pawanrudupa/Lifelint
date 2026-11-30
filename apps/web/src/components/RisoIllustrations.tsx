@@ -128,6 +128,21 @@ export function SeamRipperSvg({ className = "w-20 h-20" }: { className?: string 
   );
 }
 
+/** Shared crimson knot mark paired with text labels whenever snag colour appears. */
+export function SnagKnotMark({ className = "w-3.5 h-3.5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 28 28" className={className} fill="none" aria-hidden="true">
+      <path
+        d="M14 14 L5 5 M14 14 L23 6 M14 14 L21 23"
+        stroke="var(--snag)"
+        strokeWidth="2.1"
+        strokeLinecap="round"
+      />
+      <circle cx="14" cy="14" r="4.5" fill="var(--snag)" stroke="var(--ink)" strokeWidth="1.8" />
+    </svg>
+  );
+}
+
 export function ThimbleSvg({ className = "w-12 h-12" }: { className?: string }) {
   return (
     <svg viewBox="0 0 56 56" fill="none" className={className} aria-hidden="true">

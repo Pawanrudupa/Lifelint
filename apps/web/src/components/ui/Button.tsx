@@ -2,7 +2,7 @@ import React from "react";
 import Link from "next/link";
 import clsx from "clsx";
 
-export type TactileTone = "primary" | "paper" | "turmeric";
+export type TactileTone = "primary" | "paper";
 
 interface SharedProps {
   tone?: TactileTone;
@@ -26,7 +26,6 @@ export type ButtonProps = ButtonElementProps | LinkElementProps;
 const TONE_CLASSES: Record<TactileTone, string> = {
   primary: "tactile-btn-primary",
   paper: "tactile-btn-paper",
-  turmeric: "tactile-btn-turmeric",
 };
 
 export function Button(props: ButtonProps) {

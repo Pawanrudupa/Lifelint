@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import { PALETTE } from "@/lib/palette";
 import "./globals.css";
 
 const youngSerif = localFont({
@@ -65,7 +66,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   colorScheme: "light",
-  themeColor: "#F5F4EE",
+  themeColor: PALETTE.cotton,
 };
 
 export default function RootLayout({

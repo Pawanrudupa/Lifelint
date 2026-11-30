@@ -15,17 +15,16 @@
   --apricot-wash-rgb: 252 232 213;
   --apricot-deep: #b84b17;
   --apricot-deep-rgb: 184 75 23;
-  --turmeric: #f0b323;
-  --turmeric-rgb: 240 179 35;
-  --snag: #c6281e;
-  --snag-rgb: 198 40 30;
+  --snag: #b3123f;
+  --snag-rgb: 179 18 63;
   --healed: #237857;
   --healed-rgb: 35 120 87;
+  /* Temporary until B1b (L3) removes .sage-linen from SafetyBoundarySection */
   --sage-wash: #eaf3ee;
   --sage-wash-rgb: 234 243 238;
-  --thread: #ccc5ba;
-  --thread-rgb: 204 197 186;
-  --print-shadow: 3px 3px 0 rgba(31, 24, 21, 0.14);
+  --thread: #c9c6bb;
+  --thread-rgb: 201 198 187;
+  --print-shadow: 3px 3px 0 rgb(var(--ink-rgb) / 0.14);
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-inout: cubic-bezier(0.65, 0, 0.35, 1);
   --d-fast: 160ms;
@@ -42,10 +41,10 @@ html {
 body {
   background-color: var(--cotton);
   background-image:
-    linear-gradient(to right, rgba(31, 24, 21, 0.036) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(31, 24, 21, 0.036) 1px, transparent 1px),
-    linear-gradient(to right, rgba(184, 75, 23, 0.045) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(184, 75, 23, 0.045) 1px, transparent 1px),
+    linear-gradient(to right, rgb(var(--ink-rgb) / 0.036) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(var(--ink-rgb) / 0.036) 1px, transparent 1px),
+    linear-gradient(to right, rgb(var(--apricot-deep-rgb) / 0.045) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(var(--apricot-deep-rgb) / 0.045) 1px, transparent 1px),
     url("/cotton-grain.png");
   background-size:
     40px 40px,
@@ -62,11 +61,11 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Visible dual-ring keyboard focus: 2px persimmon-orange + 2px turmeric outer ring */
+/* Visible dual-ring keyboard focus: 2px apricot-deep inner ring + 2px ink outer ring */
 :where(a, button, input, textarea, select, [tabindex]):focus-visible {
-  outline: 2px solid var(--apricot-deep);
+  outline: 2px solid var(--ink);
   outline-offset: 2px;
-  box-shadow: 0 0 0 4px var(--turmeric);
+  box-shadow: 0 0 0 2px var(--apricot-deep);
 }
 
 @layer components {
@@ -76,15 +75,15 @@ body {
     background-image:
       repeating-linear-gradient(
         0deg,
-        rgba(253, 252, 247, 0.24) 0px,
-        rgba(253, 252, 247, 0.24) 1px,
+        rgb(var(--paper-rgb) / 0.24) 0px,
+        rgb(var(--paper-rgb) / 0.24) 1px,
         transparent 1px,
         transparent 4px
       ),
       repeating-linear-gradient(
         90deg,
-        rgba(184, 75, 23, 0.1) 0px,
-        rgba(184, 75, 23, 0.1) 1px,
+        rgb(var(--apricot-deep-rgb) / 0.1) 0px,
+        rgb(var(--apricot-deep-rgb) / 0.1) 1px,
         transparent 1px,
         transparent 4px
       );
@@ -104,7 +103,7 @@ body {
     font-size: 0.95rem;
     line-height: 1.15;
     cursor: pointer;
-    box-shadow: 3px 3px 0 rgba(31, 24, 21, 0.2);
+    box-shadow: 3px 3px 0 rgb(var(--ink-rgb) / 0.2);
     transition:
       transform var(--d-fast) var(--ease-out),
       box-shadow var(--d-fast) var(--ease-out),
@@ -121,12 +120,12 @@ body {
 
   .tactile-btn:hover:not(:disabled) {
     transform: translate(-0.5px, -0.5px);
-    box-shadow: 4px 4px 0 rgba(31, 24, 21, 0.22);
+    box-shadow: 4px 4px 0 rgb(var(--ink-rgb) / 0.22);
   }
 
   .tactile-btn:active:not(:disabled) {
     transform: translate(2px, 2px);
-    box-shadow: 1px 1px 0 rgba(31, 24, 21, 0.22);
+    box-shadow: 1px 1px 0 rgb(var(--ink-rgb) / 0.22);
   }
 
   .tactile-btn:disabled {
@@ -140,16 +139,11 @@ body {
   }
 
   .tactile-btn-primary:hover:not(:disabled) {
-    background-color: #f49b56;
+    background-color: color-mix(in srgb, var(--apricot) 88%, var(--apricot-deep));
   }
 
   .tactile-btn-paper {
     background-color: var(--paper);
-    color: var(--ink);
-  }
-
-  .tactile-btn-turmeric {
-    background-color: var(--turmeric);
     color: var(--ink);
   }
 
@@ -202,7 +196,7 @@ body {
 
   /* Irregular rotated patch silhouette */
   .patch-card {
-    background-color: var(--turmeric);
+    background-color: var(--apricot-wash);
     border: 2px dashed var(--ink);
     border-radius: 15px 12px 16px 13px / 13px 16px 12px 15px;
     box-shadow: var(--print-shadow);
@@ -210,7 +204,7 @@ body {
   }
 
   .patch-card-apricot {
-    background-color: var(--apricot-wash);
+    background-color: var(--apricot);
   }
 
   /* Deckled polaroid-like photo mount */
@@ -218,7 +212,7 @@ body {
     background-color: var(--paper);
     border: 2px solid var(--ink);
     border-radius: 4px;
-    box-shadow: 4px 4px 0 rgba(31, 24, 21, 0.16);
+    box-shadow: 4px 4px 0 rgb(var(--ink-rgb) / 0.16);
   }
 }
 
@@ -273,8 +267,8 @@ body {
 .ledger-grid {
   background-color: var(--ink);
   background-image:
-    linear-gradient(to right, rgba(247, 169, 108, 0.08) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(247, 169, 108, 0.08) 1px, transparent 1px);
+    linear-gradient(to right, rgb(var(--apricot-rgb) / 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(var(--apricot-rgb) / 0.08) 1px, transparent 1px);
   background-size: 36px 36px;
 }
 
@@ -282,8 +276,8 @@ body {
   background-color: var(--sage-wash);
   background-image: repeating-linear-gradient(
     90deg,
-    rgba(47, 143, 107, 0.055) 0px,
-    rgba(47, 143, 107, 0.055) 1px,
+    rgb(var(--healed-rgb) / 0.055) 0px,
+    rgb(var(--healed-rgb) / 0.055) 1px,
     transparent 1px,
     transparent 5px
   );
@@ -315,7 +309,7 @@ body {
 
 .hover-card-lift:hover {
   transform: translate(-2px, -3px);
-  box-shadow: 6px 6px 0 rgba(31, 24, 21, 0.22);
+  box-shadow: 6px 6px 0 rgb(var(--ink-rgb) / 0.22);
 }
 
 @media (prefers-reduced-motion: reduce) {

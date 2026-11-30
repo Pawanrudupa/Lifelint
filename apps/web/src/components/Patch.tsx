@@ -3,11 +3,11 @@ import clsx from "clsx";
 
 interface PatchProps {
   children: React.ReactNode;
-  variant?: "turmeric" | "apricot";
+  variant?: "wash" | "apricot";
   className?: string;
 }
 
-export function Patch({ children, variant = "turmeric", className }: PatchProps) {
+export function Patch({ children, variant = "wash", className }: PatchProps) {
   return (
     <div
       className={clsx(

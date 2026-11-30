@@ -46,7 +46,6 @@ async def load_world_snapshot(
         scan_id = str(scan_row["id"])
     graph_version = get_graph_version(lifelint_db)
     with connect(lifelint_db) as lconn:
-
         people_rows = lconn.execute(
             "SELECT id, name, email, trusted, trust_source FROM people ORDER BY id ASC"
         ).fetchall()

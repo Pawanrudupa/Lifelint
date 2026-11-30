@@ -22,9 +22,7 @@ def _build_scan_events(settings: Settings) -> list[ScanEvent]:
         msg_count = int(wconn.execute("SELECT COUNT(*) AS c FROM messages").fetchone()["c"])
     with connect(settings.lifelint_db) as lconn:
         gv = get_graph_version(settings.lifelint_db)
-        scan_row = lconn.execute(
-            "SELECT id FROM scans ORDER BY rowid DESC LIMIT 1"
-        ).fetchone()
+        scan_row = lconn.execute("SELECT id FROM scans ORDER BY rowid DESC LIMIT 1").fetchone()
         if scan_row is not None:
             scan_id = str(scan_row["id"])
             fact_count = int(
@@ -58,9 +56,7 @@ def _build_scan_events(settings: Settings) -> list[ScanEvent]:
         ScanEvent(
             type="extract",
             ts=ts,
-            message=(
-                f"Extracted {fact_count} commitments; flagged {suspicious_count} suspicious"
-            ),
+            message=(f"Extracted {fact_count} commitments; flagged {suspicious_count} suspicious"),
             count=fact_count,
         ),
         ScanEvent(

@@ -59,9 +59,7 @@ def test_only_executor_calls_mcp_writes_or_mints_write_token() -> None:
             if isinstance(node, ast.Import):
                 for alias in node.names:
                     if alias.name == "app.executor.guard" and not in_executor:
-                        violations.append(
-                            f"{rel}:{node.lineno} non-executor imported {alias.name}"
-                        )
+                        violations.append(f"{rel}:{node.lineno} non-executor imported {alias.name}")
 
             if isinstance(node, ast.Call):
                 func = node.func

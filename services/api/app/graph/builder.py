@@ -88,8 +88,7 @@ def compute_edges(
                 )
 
     parsed_events = [
-        (ev, datetime.fromisoformat(ev.start), datetime.fromisoformat(ev.end))
-        for ev in events
+        (ev, datetime.fromisoformat(ev.start), datetime.fromisoformat(ev.end)) for ev in events
     ]
     for i, (ev_a, start_a, end_a) in enumerate(parsed_events):
         for ev_b, start_b, end_b in parsed_events[i + 1 :]:

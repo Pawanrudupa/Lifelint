@@ -44,9 +44,7 @@ class PromiseHasSlotInvariant(Invariant):
                     covered_min += _duration_minutes(ev.start, ev.end)
 
             if covered_min < required_min:
-                person = (
-                    world.people.get(fact.counterparty_id) if fact.counterparty_id else None
-                )
+                person = world.people.get(fact.counterparty_id) if fact.counterparty_id else None
                 who = person.name if person else "your contact"
                 due_label = due_dt.strftime("%a %d %b %H:%M")
                 violations.append(

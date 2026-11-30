@@ -62,7 +62,10 @@ def is_untrusted_free_text_origin(tag: Tagged[Any]) -> bool:
     if not tag.sources:
         return True
     return any(
-        src in FREE_TEXT_SOURCES or src.endswith(".body") or src.endswith(".text")
-        or src.endswith(".source_quote") or src.endswith(".subject")
+        src in FREE_TEXT_SOURCES
+        or src.endswith(".body")
+        or src.endswith(".text")
+        or src.endswith(".source_quote")
+        or src.endswith(".subject")
         for src in tag.sources
     )

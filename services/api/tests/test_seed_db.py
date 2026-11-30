@@ -64,9 +64,7 @@ def test_snapshot_hash_excludes_idempotency_cancelled_sends_and_audit(
 
     # Non-user-visible mutations must not alter workspace_state_hash
     with connect(workspace_db) as conn:
-        conn.execute(
-            "INSERT INTO idempotency (key, result) VALUES ('k1', '{\"ok\":true}')"
-        )
+        conn.execute("INSERT INTO idempotency (key, result) VALUES ('k1', '{\"ok\":true}')")
         conn.execute(
             "INSERT INTO sends (id, draft_id, due_at, state) "
             "VALUES ('s_cancelled', 'd_none', ?, 'cancelled')",

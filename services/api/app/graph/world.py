@@ -138,11 +138,7 @@ class WorldSnapshot:
 def content_words(text: str) -> set[str]:
     """Extract normalized non-stopword content tokens from a title or fact description."""
     normalized = re.sub(r"'s\b", "", text.lower())
-    return {
-        tok
-        for tok in _WORD_RE.findall(normalized)
-        if tok not in _STOPWORDS
-    }
+    return {tok for tok in _WORD_RE.findall(normalized) if tok not in _STOPWORDS}
 
 
 def fact_matches_event(fact: FactRecord, event: EventRecord) -> bool:

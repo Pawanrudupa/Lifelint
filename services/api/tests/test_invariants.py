@@ -98,9 +98,7 @@ async def test_e10_never_satisfies_promises_and_linked_fact_id_works(
     assert len(promise_viols) == 2
 
     # Explicit linked_fact_id satisfies the linked promise even with an unrelated title.
-    logo_fact = next(
-        f for f in world.facts if f.kind == "promise" and "logo" in f.text.lower()
-    )
+    logo_fact = next(f for f in world.facts if f.kind == "promise" and "logo" in f.text.lower())
     world.events.append(
         EventRecord(
             id="ev_linked",
@@ -140,9 +138,7 @@ async def test_e10_never_satisfies_promises_and_linked_fact_id_works(
 
 
 def test_individual_rules_and_edge_cases() -> None:
-    people = {
-        "p_1": PersonRecord("p_1", "Neha", "neha@mail.example", True, "user_confirmed")
-    }
+    people = {"p_1": PersonRecord("p_1", "Neha", "neha@mail.example", True, "user_confirmed")}
     base_world = WorldSnapshot(
         now=NOW,
         graph_version=1,

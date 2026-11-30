@@ -71,9 +71,7 @@ class McpToolError(RuntimeError):
 
 def _decode_tool_result(result: CallToolResult) -> Any:
     if result.is_error:
-        texts = [
-            item.text for item in result.content if isinstance(item, TextContent)
-        ]
+        texts = [item.text for item in result.content if isinstance(item, TextContent)]
         raise McpToolError("; ".join(texts) or "MCP tool execution failed")
 
     structured = getattr(result, "structured_content", None)
@@ -162,9 +160,7 @@ class McpGateway:
 
     async def list_messages(self, since_iso: str = "", limit: int = 50) -> list[dict[str, Any]]:
         """Read messages via mail_list_messages."""
-        data = await self._invoke(
-            "mail_list_messages", {"since_iso": since_iso, "limit": limit}
-        )
+        data = await self._invoke("mail_list_messages", {"since_iso": since_iso, "limit": limit})
         return list(data or [])
 
     async def get_message(self, message_id: str) -> dict[str, Any]:

@@ -28,11 +28,7 @@ class NoOverlapInvariant(Invariant):
     id = "NO_OVERLAP"
 
     def check(self, world: WorldSnapshot) -> list[Violation]:
-        timed = [
-            ev
-            for ev in world.events
-            if ev.kind != "reminder" and not _is_all_day(ev)
-        ]
+        timed = [ev for ev in world.events if ev.kind != "reminder" and not _is_all_day(ev)]
         timed.sort(key=lambda e: (e.start, e.end, e.id))
         violations: list[Violation] = []
 
@@ -122,8 +118,7 @@ class TravelBufferInvariant(Invariant):
                             invariant=self.id,
                             severity=travel_severity(),
                             title=(
-                                f"Not enough travel time from {ev_a.location} "
-                                f"to {ev_b.location}"
+                                f"Not enough travel time from {ev_a.location} to {ev_b.location}"
                             ),
                             explanation=(
                                 f"{ev_a.title} ends at {end_a.strftime('%H:%M')} "

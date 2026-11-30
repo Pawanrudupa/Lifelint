@@ -48,9 +48,7 @@ def append(
     payload_json = _canonical_json(payload)
 
     with connect(db_path) as conn:
-        last = conn.execute(
-            "SELECT hash FROM audit_log ORDER BY seq DESC LIMIT 1"
-        ).fetchone()
+        last = conn.execute("SELECT hash FROM audit_log ORDER BY seq DESC LIMIT 1").fetchone()
         prev_hash = str(last["hash"]) if last is not None else GENESIS_HASH
         entry_hash = compute_entry_hash(prev_hash, ts, actor, event, payload)
         cursor = conn.execute(
@@ -79,8 +77,7 @@ def verify(db_path: Path) -> tuple[bool, int | None]:
     init_lifelint_db(db_path)
     with connect(db_path) as conn:
         rows = conn.execute(
-            "SELECT seq, ts, actor, event, payload, prev_hash, hash "
-            "FROM audit_log ORDER BY seq ASC"
+            "SELECT seq, ts, actor, event, payload, prev_hash, hash FROM audit_log ORDER BY seq ASC"
         ).fetchall()
 
     expected_prev = GENESIS_HASH

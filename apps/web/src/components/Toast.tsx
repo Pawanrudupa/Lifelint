@@ -27,11 +27,7 @@ export function Toast({ message, tone = "apricot", className }: ToastProps) {
             aria-hidden="true"
             className={clsx(
               "h-2.5 w-2.5 shrink-0 rounded-full border border-ink",
-              tone === "healed"
-                ? "bg-healed"
-                : tone === "snag"
-                  ? "bg-snag"
-                  : "bg-apricot"
+              tone === "healed" ? "bg-healed" : tone === "snag" ? "bg-snag" : "bg-apricot"
             )}
           />
           <span>{message}</span>

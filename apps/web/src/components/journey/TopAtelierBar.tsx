@@ -68,10 +68,7 @@ export function TopAtelierBar({
           </Link>
 
           {/* Centered enlarged 7 sewing-button story navigation on lg+ */}
-          <nav
-            aria-label="Story chapters"
-            className="hidden items-center gap-1 lg:flex xl:gap-1.5"
-          >
+          <nav aria-label="Story chapters" className="hidden items-center gap-1 lg:flex xl:gap-1.5">
             {STORY_CHAPTERS.map((ch, idx) => {
               const active = idx === activeIndex;
               return (
@@ -96,7 +93,10 @@ export function TopAtelierBar({
 
           {/* Compact actions on right */}
           <div className="flex shrink-0 items-center gap-3">
-            <StitchedLink href="#chapter-proof" className="hidden text-xs sm:inline-block lg:hidden">
+            <StitchedLink
+              href="#chapter-proof"
+              className="hidden text-xs sm:inline-block lg:hidden"
+            >
               See the proof
             </StitchedLink>
             <Link

@@ -18,10 +18,7 @@ export function KineticHeadline({
   const Tag = as;
 
   return (
-    <Tag
-      className={clsx(className)}
-      data-kinetic-scope={scope}
-    >
+    <Tag className={clsx(className)} data-kinetic-scope={scope}>
       {words.map((word, idx) => (
         <React.Fragment key={`${idx}-${word}`}>
           <span className="inline-block overflow-hidden align-bottom pb-[0.06em]">

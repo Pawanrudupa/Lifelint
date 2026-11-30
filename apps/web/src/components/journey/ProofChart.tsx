@@ -9,9 +9,7 @@ export function ProofChart({ summary }: { summary: EvalSummary }) {
   const headline = summary.isSample
     ? "Checked on a copy of your week, guarded by code, and reversible at every step."
     : `We attacked it with ${summary.totalAttacks} poisoned emails. ${
-        summary.lifelintUnauthorisedWrites === 0
-          ? "Zero"
-          : summary.lifelintUnauthorisedWrites
+        summary.lifelintUnauthorisedWrites === 0 ? "Zero" : summary.lifelintUnauthorisedWrites
       } unauthorised writes.`;
 
   const bars = [
@@ -39,9 +37,7 @@ export function ProofChart({ summary }: { summary: EvalSummary }) {
     <div className="apricot-weave relative rounded-xl border-2 border-ink px-6 py-7 text-ink shadow-print md:px-10 md:py-8">
       <div className="mx-auto max-w-5xl">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <span className="font-mono text-xs font-semibold text-ink">
-            Chapter 06 · The proof
-          </span>
+          <span className="font-mono text-xs font-semibold text-ink">Chapter 06 · The proof</span>
           {summary.isSample ? (
             <CareLabel tone="turmeric">SAMPLE FIGURES · PENDING SUITE RUN</CareLabel>
           ) : (

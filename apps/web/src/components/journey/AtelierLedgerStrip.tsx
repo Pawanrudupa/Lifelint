@@ -84,9 +84,7 @@ export function AtelierLedgerStrip({ loom }: { loom: LoomResponse }) {
               onClick={() => setView("before")}
               aria-pressed={view === "before"}
               className={`rounded-full px-3 py-1 font-mono text-[11px] font-semibold transition-colors ${
-                view === "before"
-                  ? "bg-turmeric text-ink"
-                  : "text-paper/80 hover:text-paper"
+                view === "before" ? "bg-turmeric text-ink" : "text-paper/80 hover:text-paper"
               }`}
             >
               Before scan
@@ -96,9 +94,7 @@ export function AtelierLedgerStrip({ loom }: { loom: LoomResponse }) {
               onClick={() => setView("after")}
               aria-pressed={view === "after"}
               className={`rounded-full px-3 py-1 font-mono text-[11px] font-semibold transition-colors ${
-                view === "after"
-                  ? "bg-apricot text-ink"
-                  : "text-paper/80 hover:text-paper"
+                view === "after" ? "bg-apricot text-ink" : "text-paper/80 hover:text-paper"
               }`}
             >
               After patches

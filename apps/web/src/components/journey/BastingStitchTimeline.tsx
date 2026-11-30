@@ -18,8 +18,7 @@ function buildCrossChecks(violations: Violation[]): CrossCheckItem[] {
   return [
     {
       id: "promise",
-      mailSnippet:
-        promise?.evidence[0]?.quote ?? "Rohan email: send the logo pack by Friday 17:00",
+      mailSnippet: promise?.evidence[0]?.quote ?? "Rohan email: send the logo pack by Friday 17:00",
       calendarState: "Calendar: 0h blocked before Fri 17:00",
       statusLabel: "3h work block missing",
     },
@@ -31,8 +30,7 @@ function buildCrossChecks(violations: Violation[]): CrossCheckItem[] {
     },
     {
       id: "disagreement",
-      mailSnippet:
-        dateMismatch?.evidence[0]?.quote ?? "Prof. Mehta: review moved to Thu 11:00 AM",
+      mailSnippet: dateMismatch?.evidence[0]?.quote ?? "Prof. Mehta: review moved to Thu 11:00 AM",
       calendarState: "Calendar event still sits on Fri 11:00 AM",
       statusLabel: "Calendar out of sync",
     },

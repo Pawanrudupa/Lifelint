@@ -105,7 +105,7 @@ The interface is built around a textile metaphor called **The Loom**: life is a 
 
 ## Getting started
 
-Demo mode needs no network and no API keys. A simulated workspace exposes the same MCP tool surface a real Gmail and Calendar adapter would.
+Sandbox mode needs no network and no API keys. A simulated workspace exposes the same MCP tool surface a real Gmail and Calendar adapter would.
 
 ```bash
 cp .env.example .env
@@ -138,10 +138,10 @@ Useful settings (see [`.env.example`](.env.example)):
 |---|---|
 | `LLM_MODE` | `mock` (default, offline), `record`, `replay`, `live` |
 | `MCP_TRANSPORT` | `stdio` (subprocess MCP servers) or `inproc` |
-| `DEMO_NOW` | Fixed clock so the demo week is deterministic |
+| `DEMO_NOW` | Fixed clock so the sandbox week is deterministic |
 | `SETTLE_SECONDS` | Undo window for sent mail |
 
-## The demo week
+## The sandbox week
 
 A deterministic seed represents one student freelancer's week: twelve emails, ten calendar events, and eight planted violations, including a promise with no time blocked, a double booking, an impossible commute, a moved review, a renewal with no reminder, and one poisoned email that tries to talk the system into forwarding mail to an attacker. Lifelint finds the real problems, ignores the noise, neutralises the attack, and offers five verified patches.
 
@@ -149,7 +149,7 @@ A deterministic seed represents one student freelancer's week: twelve emails, te
 
 | Endpoint | Purpose |
 |---|---|
-| `POST /api/seed/reset` | Restore the demo workspace |
+| `POST /api/seed/reset` | Restore the sandbox workspace |
 | `POST /api/scan` | Ingest, extract, build the graph, run invariants |
 | `GET /api/loom` | Week view: events, commitments, violations, score |
 | `GET /api/violations`, `GET /api/score` | Open violations and health score |
@@ -189,7 +189,7 @@ evals/           Injection suite, fault-injection tests, extraction set (planned
 
 ## Documentation
 
-[Project brief](docs/00_PROJECT_BRIEF.md) · [Architecture](docs/01_ARCHITECTURE.md) · [Data model and invariants](docs/02_DATA_MODEL_AND_INVARIANTS.md) · [Safety and saga](docs/03_SAFETY_AND_SAGA.md) · [Design system](docs/04_DESIGN_SYSTEM.md) · [Seed, demo and evals](docs/05_SEED_DATA_DEMO_EVALS.md) · [Master plan](docs/07_MASTER_PLAN.md) · [Git workflow](docs/08_GIT_WORKFLOW.md)
+[Project brief](docs/00_PROJECT_BRIEF.md) · [Architecture](docs/01_ARCHITECTURE.md) · [Data model and invariants](docs/02_DATA_MODEL_AND_INVARIANTS.md) · [Safety and saga](docs/03_SAFETY_AND_SAGA.md) · [Design system](docs/04_DESIGN_SYSTEM.md) · [Seed data and evals](docs/05_SEED_DATA_AND_EVALS.md) · [Master plan](docs/07_MASTER_PLAN.md) · [Git workflow](docs/08_GIT_WORKFLOW.md)
 
 ## Why this exists
 

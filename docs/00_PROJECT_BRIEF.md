@@ -4,12 +4,6 @@
 **Lifelint**. Tagline: "Your life, linted."
 "Lint" is the developer word for a checker that flags problems; it is also literal fuzz on fabric. The product metaphor follows: life is a fabric, commitments are threads, violations are snags, fixes are patches.
 
-## Hackathon context
-- Event: wHACKiest 2026 (CodeRIT, Ramaiah Institute of Technology). Offline build sprint of 24 hours on 1-2 December 2026, team of 2-4.
-- Track: **Make MCP Matter.** "Build an MCP-powered solution a regular person would actually use every day: intelligent agents that work with the apps, services and tools people already rely on. Go beyond basic integrations, with useful, reliable and controlled interactions that make everyday tasks simpler."
-- Judging emphasis: understanding of the problem, thinking behind the solution, clarity of presentation. Industry evaluators prefer a working MVP.
-- Sponsor angle (optional, only if ahead of schedule): ElevenLabs (spoken morning briefing of the top snags) or AWS in the architecture.
-
 ## The problem
 Commitments live in scattered apps that never cross-check each other:
 - An email says "I'll send the report by Friday". The calendar has no time for it.
@@ -29,29 +23,22 @@ Borrow the software loop **lint -> pull request -> review -> merge -> revert** a
 6. Verify the fix on a shadow copy of the world (re-lint), then present it as a **patch**: a diff of exact actions with risk tiers.
 7. The user approves, edits or rejects. Merge runs as a saga with compensations; revert unwinds it.
 
-## Persona (for the demo)
+## Sample persona (sandbox workspace)
 Meera, 20, final-year design student who freelances and runs a college club. Eight loose threads this week. She is not technical. She wants the problem solved, not another dashboard.
 
-## Why it fits the track
-- Everyday: everyone has commitments scattered across apps.
-- Works with tools people already use: Gmail and Calendar through MCP servers with real tool surfaces.
-- Reliable: every patch is verified by re-linting a shadow world; saga rollback is tested with fault injection.
-- Controlled: policy gate, risk tiers, settle window, daily action budget, hash-chained audit, instant undo.
-- Beyond basic integration: temporal graph, constraint solving, prompt-injection defence by design (CaMeL-style separation of untrusted data from privileged planning).
-
-## Differentiators to say out loud
+## Core differentiators
 1. Fixes are reviewable patches, not chat replies.
 2. Prompt-injection resistance is built into the architecture, with measured results (see doc 05).
 3. Every merge is reversible, and rollback is tested.
 4. Minimal-change planning: it moves as little of your life as possible.
 
 ## Scope
-In: Gmail + Calendar via MCP (demo workspace with identical tool surface), 8 invariants, solver-based fixes, policy gate, saga merge/revert, audit chain, landing journey, the Loom app, patch review, audit view, eval proof slide.
-Out (do not build): real OAuth onboarding, multi-user accounts, mobile app, notifications, payments, any other connector. Real Google OAuth is a stretch only after M6.
+In (sandbox core): Gmail + Calendar via MCP (sandbox workspace with identical tool surface), 8 invariants, solver-based fixes, policy gate, saga merge/revert, audit chain, landing journey, the Loom app, patch review, audit view, evals.
+Planned in later phases (`docs/07_MASTER_PLAN.md`): real Google OAuth & live Calendar/Gmail sync (Phase F), extraction & rule upgrades (Phase G), bounded autonomy & background scheduler (Phase H), local passcode & at-rest encryption (Phase I).
 
 ## Success criteria
-- From a clean clone, the demo runs offline in mock mode, deterministic, in under 3 minutes.
+- From a clean clone, the app and sandbox workspace run offline in `LLM_MODE=mock` and produce deterministic results.
 - Scan finds exactly the 8 seeded violations and ignores the noise.
 - The poisoned email is neutralised and the attempted exfiltration is denied and logged.
 - Merge then revert returns the workspace to a byte-identical snapshot.
-- Landing page and app look like a premium, designed product, not a dashboard template.
+- Landing page and the Loom app follow `docs/04_DESIGN_SYSTEM.md` (palette v2, WCAG AA contrast, keyboard order, reduced motion) and enforce every safety rule.

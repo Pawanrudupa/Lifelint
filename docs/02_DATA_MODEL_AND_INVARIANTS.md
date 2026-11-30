@@ -60,12 +60,12 @@ Each is a class with `id`, `check(world) -> list[Violation]`. `world` is an immu
 | TRAVEL_BUFFER | Events in different locations have buffer >= travel minutes | lookup table below; gap < travel -> violation |
 | DATE_DISAGREEMENT | Date in an email about an event equals the calendar | fact kind=date_change with new_start != matching event start |
 | RENEWAL_REMINDER | Renewals/payments due within 14 days have a reminder >=7 days before (or >=2 days if closer) | no event kind=reminder referencing the renewal in the window |
-| UNANSWERED_REQUEST | Requests to me older than 3 days have an outgoing reply | no `out` message in same thread after the request |
-| FOCUS_FLOOR (stretch, custom-rule demo) | <= 4 hours of meetings per day | sum of meeting durations per day |
+| UNANSWERED_REQUEST | Requests to me older than 3 days have an outgoing reply | no `out` message in same thread after the request (or pending draft to the counterparty) |
+| FOCUS_FLOOR (optional) | <= 4 hours of meetings per day | sum of meeting durations per day |
 
 Travel table (minutes): Indiranagar Studio <-> Koramangala Cafe = 40; Indiranagar Studio <-> Campus = 60; Koramangala Cafe <-> Campus = 45; same place = 0.
 
-Severity (`severity.py`): promise/deadline/renewal due <=96h is high, <=144h is medium, else low. NO_OVERLAP is high if <=48h and includes a fixed event, else medium. TRAVEL_BUFFER and DATE_DISAGREEMENT are medium. UNANSWERED_REQUEST is low.
+Severity (`severity.py`): promise/deadline/renewal due <=96h is high, <=144h is medium, else low. NO_OVERLAP is high if <=48h and includes a fixed event, else medium. TRAVEL_BUFFER, DATE_DISAGREEMENT, and FOCUS_FLOOR are medium. UNANSWERED_REQUEST is low.
 
 Health score: `100 - (12*high + 6*medium + 3*low)`, floor 0 (computed dynamically in code; 43 on the seed week).
 
@@ -80,7 +80,7 @@ Per-violation strategy:
 
 CP-SAT model: 15-minute weekday slots across working hours (09:00-20:00 IST, no weekends). Fixed events are fixed intervals (pre-existing overlaps between fixed events are tolerated while new/moved intervals forbid overlaps). Travel buffers are rounded up to 15 minutes (Online/unknown = 0) and enforced as hard constraints on same-day pairs; overlapping pairs skip travel checks. Movable events get a shift variable with cost `10*abs(new_start - old_start)`. Hard constraints: block ends >= 60 min before due (>= 3h for deadlines), stays inside weekday working hours. Objective: minimise `10*displacement_slots + 2*lateness_slots + 1*afternoon_slots_for_deep_work`, where lateness is distance from `(due - 24h)`. If infeasible, return a "no slot" result which becomes a draft proposing an extension; never silently fail.
 
-Grouping: combine related violations into patches of <=5 actions. Demo expectation: 5 patches covering the 8 violations (see doc 05).
+Grouping: combine related violations into patches of <=5 actions. Sandbox week expectation: 5 patches covering the 8 violations (see doc 05).
 
 Shadow verification (`shadow.py`): deep-copy world, apply the action list in memory, re-run all invariants, compute `resolves`, `introduces`, `scoreBefore`, `scoreAfter`. A patch with `introduces != []` is re-planned once, then discarded with an audited reason.
 

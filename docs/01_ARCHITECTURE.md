@@ -2,7 +2,7 @@
 
 ## Flow
 ```
-Demo workspace (workspace.db: mail + calendar)
+Sandbox workspace (workspace.db: mail + calendar)
    ^ owned by two FastMCP servers: mail_server.py, calendar_server.py
    | (stdio MCP; MCP_TRANSPORT=inproc is a same-interface fallback)
 McpGateway (the ONLY MCP client; reads open, writes only via executor)
@@ -57,7 +57,7 @@ lifelint/
 - Web: next (App Router), react, typescript, tailwindcss, gsap (+ ScrollTrigger), lenis, zustand, clsx. No 3D library.
 - Fonts via next/font: Young Serif (display), Schibsted Grotesk (body), Spline Sans Mono (labels/data).
 
-## MCP servers (demo workspace, real MCP tool surface)
+## MCP servers (sandbox workspace, real MCP tool surface)
 mail_server tools:
 - `mail_list_messages(since_iso, limit)` read
 - `mail_get_message(id)` read
@@ -76,14 +76,14 @@ All write tools take an `idempotency_key`. Tool descriptions are static strings 
 `LLM_MODE` selects behaviour:
 - `mock`: deterministic fixtures (`extraction_fixtures.json`, templated drafts). Default. Works offline.
 - `record`: call the API and cache each response by SHA-256 of (model, prompt, schema).
-- `replay`: serve from cache only. Use this at the venue.
+- `replay`: serve from cache only (for deterministic offline runs and CI).
 - `live`: call the API.
 Roles: **extractor** (model `LLM_MODEL_EXTRACTOR`, no tools, JSON-schema output, temperature 0) and **drafter** (model `LLM_MODEL_DRAFTER`, receives structured facts only, never raw message bodies). The "planner" is deterministic code (solver and rules).
 
 ## API (all JSON; shapes in contracts/types.ts)
-- `POST /api/seed/reset` -> `{ok, now}`. Restores demo workspace and clears lifelint.db.
+- `POST /api/seed/reset` -> `{ok, now}`. Restores sandbox workspace and clears lifelint.db.
 - `POST /api/scan` -> `{scanId, graphVersion, violations: Violation[], score}`
-- `GET /api/events` (SSE) -> `ScanEvent` stream during a scan (ingest, extract, graph, lint, done). Used by the landing "Inspection" demo and the app's scan animation.
+- `GET /api/events` (SSE) -> `ScanEvent` stream during a scan (ingest, extract, graph, lint, done). Used by the app's live scan animation and landing inspection preview.
 - `GET /api/loom?from=&to=` -> `LoomResponse`
 - `GET /api/violations` -> `Violation[]`
 - `POST /api/patches` body `{violationIds}` -> `ChangeSet` (verified, status proposed)

@@ -1,6 +1,6 @@
 # Lifelint: agent rules (always on)
 
-Lifelint lints your digital life. It reads Gmail and Calendar through MCP, builds a graph of commitments, events and people, checks it against invariants, and opens reviewable "patches" (change sets) that the user merges, and can revert. A small system that is correct, safe and refined beats a large one that is flaky.
+Lifelint lints your digital life. It is a real personal product built solo with no deadline and no demo path. It reads mail and calendar through MCP, builds a graph of commitments, events and people, checks invariants, and opens reviewable "patches" (change sets) that the user merges and can revert. Sandbox mode (seeded workspace) supports tests, development and trying the app without connecting an account (always labelled "Sandbox" in the UI); live mode connects real Google Calendar and Gmail (read-only by default). A small system that is correct, safe and refined beats a large one that is flaky.
 
 ## Read before coding (in this order)
 @docs/00_PROJECT_BRIEF.md
@@ -8,6 +8,7 @@ Lifelint lints your digital life. It reads Gmail and Calendar through MCP, build
 @docs/02_DATA_MODEL_AND_INVARIANTS.md
 @docs/03_SAFETY_AND_SAGA.md
 @docs/04_DESIGN_SYSTEM.md
+@docs/05_SEED_DATA_AND_EVALS.md
 @docs/07_MASTER_PLAN.md
 @docs/08_GIT_WORKFLOW.md
 @docs/09_REAL_INTEGRATIONS.md
@@ -26,27 +27,30 @@ Contracts shared by frontend and backend live in `contracts/` (types.ts and fixt
 ## Repo map
 - `apps/web`: Next.js (App Router, TypeScript strict, Tailwind, GSAP, Lenis, Zustand). Landing journey at `/`, app at `/app`.
 - `services/api`: FastAPI + SQLite + OR-Tools + MCP (FastMCP servers and client). Python 3.12 (fallback 3.11) via `uv`, type hints and pydantic v2 everywhere.
-- `evals`: injection suite, extraction set, fault-injection tests, runner.
 - `contracts`: shared TypeScript types and JSON fixtures.
+- `evals`: injection suite, extraction set, fault-injection tests, runner (planned in Phase J).
 
 ## Commands
 - Setup API env: `cd services/api && uv venv --python 3.12 .venv && uv pip install -p .venv -r requirements.txt`
-- API: `cd services/api && .venv/Scripts/python -m uvicorn app.main:app --reload --port 8000` (Unix: `.venv/bin/python -m uvicorn ...`)
-- Tests: `cd services/api && .venv/Scripts/python -m pytest -q`
-- Lint: `cd services/api && .venv/Scripts/python -m ruff check .`
-- Web: `cd apps/web && npm install && npm run dev` (port 3000)
-- Evals: `services/api/.venv/Scripts/python evals/run_evals.py`
+- API server: `cd services/api && .venv\Scripts\python -m uvicorn app.main:app --reload --port 8000` (Unix: `.venv/bin/python -m uvicorn ...`)
+- API tests: `cd services/api && .venv\Scripts\python -m pytest -q`
+- API lint: `cd services/api && .venv\Scripts\python -m ruff check .`
+- Web setup and dev: `cd apps/web && npm ci && npm run dev` (port 3000)
+- Web checks: `cd apps/web && npm run typecheck && npm run build`
+- Web E2E: `cd apps/web && npm run test:e2e`
+- Evals (planned, Phase J): `services/api\.venv\Scripts\python evals\run_evals.py`
 
 ## Working agreement
-- Use Planning mode for complex tasks. Produce an Implementation Plan artifact when scope or architecture changes and wait for approval.
-- After UI work, open the app in the browser, take screenshots, compare against `docs/04_DESIGN_SYSTEM.md`, and fix drift. Attach screenshots to the Walkthrough artifact.
-- Do not rewrite unrelated files.
+- Follow plan v2 in `@docs/07_MASTER_PLAN.md` task by task using `/next-task`, and run `/phase-review` at the end of each phase.
+- If a task cannot be finished cleanly in one commit, propose a split (for example `A4a`, `A4b`) and wait for approval before editing.
+- After UI work, run the app, take screenshots at 1440px, 1024px and 390px, verify reduced motion and keyboard order, compare against `docs/04_DESIGN_SYSTEM.md`, and fix drift.
+- Do not rewrite unrelated files or make drive-by edits.
 - Ask before adding any dependency not listed in `docs/01_ARCHITECTURE.md`.
 - Do not create extra documentation files. Update the existing docs if a decision changes.
 - Determinism first: seeded data, fixed sandbox clock, no randomness in the sandbox path.
 
 ## Design in one paragraph
-Light, warm, tactile and editorial. Metaphor: life is a fabric; commitments are threads; violations are snags; fixes are patches; merge is stitching; undo is a seam ripper. No dark mode, no neon, no glass-on-black, no purple gradients, no chat-bubble UI, no emoji in the product UI. Full rules in `docs/04_DESIGN_SYSTEM.md`.
+Light, warm, tactile and editorial. Metaphor: life is a fabric; commitments are threads; violations are snags; fixes are patches; merge is stitching; undo is a seam ripper. Orange (apricot) is the brand colour, used mainly as fills; problems are crimson (`#B3123F`) paired with the knot shape and a text label (never colour alone); green (`#237857`) is for resolved states only. No dark mode, no blue or indigo anywhere, no neon, no glass-on-black, no purple gradients, no chat-bubble UI, no emoji in the product UI. Curated photographs of textiles, thread, sewing tools and hands at work (no faces) are allowed with credits in `CREDITS.md`, warm-graded to the palette. Full rules in `docs/04_DESIGN_SYSTEM.md`.
 
 ## Definition of done (every task)
 Tests pass, no TypeScript or ruff errors, app runs from a clean clone with `LLM_MODE=mock`, UI checked at 1440px, 1024px and 390px, reduced-motion respected, and the task's acceptance criteria in `docs/07_MASTER_PLAN.md` and `docs/10_QUALITY_SECURITY_OPS.md` are met.
@@ -58,19 +62,19 @@ Lifelint is a real product built by one person with no deadline. There is no dem
 The plan is @docs/07_MASTER_PLAN.md (about 90 tasks). Use `/next-task` for each task and `/phase-review` at the end of each phase. Related: @docs/04_DESIGN_SYSTEM.md, @docs/08_GIT_WORKFLOW.md, @docs/09_REAL_INTEGRATIONS.md, @docs/10_QUALITY_SECURITY_OPS.md.
 
 ## Git discipline
-One task, one prompt, one commit, using the exact message from the plan plus a short body and `Refs: <id>`.
-Every commit builds and passes `scripts/check`; tests are in the same commit as the code.
-Never combine tasks, rewrite pushed history, force-push main, or commit secrets or personal data.
-Branch per phase chunk; PRs merged with rebase-and-merge.
-Tick the task's checkbox in the plan in the same commit.
+- One task, one prompt, one commit, using the exact message from the plan plus a short body and `Refs: <id>`.
+- Every commit builds and passes `scripts/check`; tests are in the same commit as the code.
+- Never combine tasks, rewrite pushed history, force-push main, or commit secrets or personal data.
+- Branch per phase chunk; PRs merged with rebase-and-merge.
+- Tick the task's checkbox in the plan in the same commit.
 
 ## Design rules (palette v2)
 Light only. Orange (apricot) is the brand colour, used mainly as fills. Problems are crimson and are always paired with the knot shape and a text label; never rely on colour alone. No blue or indigo anywhere. Real photographs are allowed only from the curated set with credits, graded to the palette. See the design system doc.
 
 ## Real-product rules
-No demo-only code paths in production modules. Seed data and fixtures live in the sandbox adapter and tests only. UI copy never says "demo".
-UTC internally; the injected Clock, never the wall clock.
-Everything that touches Google goes through the adapters and MCP servers; every write goes through PolicyGate, SagaExecutor and the gateway. Read-only is the default.
-Never log tokens, email bodies or addresses. Redact before any LLM call. Resolve dates in code.
-Check official documentation for any uncertain API behaviour and say what you verified.
-Report honestly: say what was not run or not verified.
+- No demo-only code paths in production modules. Seed data and fixtures live in the sandbox adapter and tests only. UI copy never says "demo".
+- UTC internally; the injected Clock, never the wall clock.
+- Everything that touches Google goes through the adapters and MCP servers; every write goes through PolicyGate, SagaExecutor and the gateway. Read-only is the default.
+- Never log tokens, email bodies or addresses. Redact before any LLM call. Resolve dates in code.
+- Check official documentation for any uncertain API behaviour and say what you verified.
+- Report honestly: say what was not run or not verified.

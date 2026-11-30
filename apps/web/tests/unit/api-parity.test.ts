@@ -42,10 +42,18 @@ function errorResponse(status: number, message: string): Response {
 
 function createStatefulMockFetch(): typeof fetch {
   let loom = structuredClone(loomFixture as LoomResponse);
-  loom.violations = structuredClone(violationsFixture as Violation[]);
-  let patches = structuredClone(patchesFixture as ChangeSet[]);
+  loom.commitments = [];
+  loom.violations = [];
+  loom.score = 100;
+  let patches: ChangeSet[] = [];
+  let hasScanned = false;
   let graphVersion = 1;
-  let audit = structuredClone(auditFixture as AuditListResponse);
+  let audit: AuditListResponse = {
+    entries: structuredClone((auditFixture as AuditListResponse).entries).filter(
+      (e) => e.seq === 1
+    ),
+    chainValid: auditFixture.chainValid,
+  };
   let preMergeEvents = structuredClone(loom.events);
   let preMergeStatuses: Record<string, Violation["status"]> = {};
 
@@ -67,14 +75,32 @@ function createStatefulMockFetch(): typeof fetch {
 
     if (method === "POST" && pathname === "/api/seed/reset") {
       loom = structuredClone(loomFixture as LoomResponse);
-      loom.violations = structuredClone(violationsFixture as Violation[]);
-      patches = structuredClone(patchesFixture as ChangeSet[]);
+      loom.commitments = [];
+      loom.violations = [];
+      loom.score = 100;
+      patches = [];
+      hasScanned = false;
       graphVersion = 1;
-      audit = structuredClone(auditFixture as AuditListResponse);
+      audit = {
+        entries: structuredClone((auditFixture as AuditListResponse).entries).filter(
+          (e) => e.seq === 1
+        ),
+        chainValid: auditFixture.chainValid,
+      };
       return jsonResponse(200, seedResetFixture);
     }
 
     if (method === "POST" && pathname === "/api/scan") {
+      hasScanned = true;
+      loom.commitments = structuredClone((loomFixture as LoomResponse).commitments);
+      loom.violations = structuredClone(violationsFixture as Violation[]);
+      patches = [];
+      audit = {
+        entries: structuredClone((auditFixture as AuditListResponse).entries).filter(
+          (e) => e.seq <= 12
+        ),
+        chainValid: auditFixture.chainValid,
+      };
       const scan = structuredClone(scanFixture as ScanResponse);
       scan.graphVersion = graphVersion;
       scan.violations = structuredClone(loom.violations);
@@ -95,7 +121,23 @@ function createStatefulMockFetch(): typeof fetch {
     }
 
     if (method === "POST" && pathname === "/api/patches/plan") {
-      patches = patches.map((p) => (p.status === "proposed" ? { ...p, graphVersion } : p));
+      if (!hasScanned) {
+        return errorResponse(400, "Run POST /api/scan before planning patches.");
+      }
+      if (patches.length === 0) {
+        patches = structuredClone(patchesFixture as ChangeSet[]).map((p) => ({
+          ...p,
+          graphVersion,
+        }));
+        audit = {
+          entries: structuredClone((auditFixture as AuditListResponse).entries).filter(
+            (e) => e.seq <= 22
+          ),
+          chainValid: auditFixture.chainValid,
+        };
+      } else {
+        patches = patches.map((p) => (p.status === "proposed" ? { ...p, graphVersion } : p));
+      }
       return jsonResponse(200, patches);
     }
 
@@ -200,6 +242,8 @@ function runParitySuite(modeLabel: string, expectedIsSample: boolean, makeClient
       const reset = await client.resetSeed();
       expect(reset.ok).toBe(true);
       expect(reset.isSample).toBe(expectedIsSample);
+      expect(await client.getViolations()).toEqual([]);
+      expect(await client.getPatches()).toEqual([]);
 
       const scan = await client.runScan();
       expect(scan.score).toBe(43);
@@ -265,6 +309,8 @@ function runParitySuite(modeLabel: string, expectedIsSample: boolean, makeClient
 
     it("filters audit by actor, marks sample flag accurately, treats /api/evals/latest 404 as not_run, and gates runSafetyCheck", async () => {
       const client = makeClient();
+      await client.resetSeed();
+      await client.runScan();
       const filteredAudit = await client.getAudit("extractor");
       expect(filteredAudit.isSample).toBe(expectedIsSample);
       expect(filteredAudit.entries.length).toBeGreaterThan(0);

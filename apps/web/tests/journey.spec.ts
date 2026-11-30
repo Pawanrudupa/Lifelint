@@ -262,7 +262,8 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
 
     // /app route
     await page.goto("/app", { waitUntil: "networkidle" });
-    await expect(page.getByText("THE LOOM · WORKBENCH PREVIEW")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Week Loom" })).toBeVisible();
+    await expect(page.getByText("Nothing is snagging. Scan to check your week.")).toBeVisible();
 
     // Branded 404
     const res404 = await page.goto("/this-seam-does-not-exist", { waitUntil: "networkidle" });

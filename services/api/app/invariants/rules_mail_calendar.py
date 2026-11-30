@@ -85,9 +85,7 @@ class RenewalReminderInvariant(Invariant):
                 continue
 
             lead = (
-                timedelta(days=7)
-                if (due_dt - now_dt) >= timedelta(days=7)
-                else timedelta(days=2)
+                timedelta(days=7) if (due_dt - now_dt) >= timedelta(days=7) else timedelta(days=2)
             )
             latest_reminder = due_dt - lead if lead < (due_dt - now_dt) else due_dt
 
@@ -167,9 +165,7 @@ class UnansweredRequestInvariant(Invariant):
                 and any(d.to_person_id == fact.counterparty_id for d in world.drafts)
             )
             if not replied and not has_draft:
-                person = (
-                    world.people.get(fact.counterparty_id) if fact.counterparty_id else None
-                )
+                person = world.people.get(fact.counterparty_id) if fact.counterparty_id else None
                 who = person.name if person else src_msg.from_addr
                 age_days = int((now_dt - sent_dt).total_seconds() // 86400)
                 violations.append(

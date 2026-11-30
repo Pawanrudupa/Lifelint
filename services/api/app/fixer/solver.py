@@ -179,12 +179,8 @@ def solve_schedule(
     penalty_terms: list[cp_model.LinearExpr] = []
     displacement_vars: list[cp_model.IntVar] = []
 
-    movable_specs: list[
-        tuple[EventRecord, cp_model.IntVar, int]
-    ] = []
-    new_specs: list[
-        tuple[NewBlockRequest, cp_model.IntVar, int]
-    ] = []
+    movable_specs: list[tuple[EventRecord, cp_model.IntVar, int]] = []
+    new_specs: list[tuple[NewBlockRequest, cp_model.IntVar, int]] = []
 
     active_events = [ev for ev in events if ev.kind != "reminder"]
 

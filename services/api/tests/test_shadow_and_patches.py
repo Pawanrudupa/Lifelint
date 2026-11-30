@@ -46,11 +46,7 @@ async def test_cumulative_patches_reach_score_100_and_introduce_nothing(
         now_iso=NOW,
     )
     assert world is not None
-    all_actions = [
-        PatchAction.model_validate(act)
-        for p in patches
-        for act in p["actions"]
-    ]
+    all_actions = [PatchAction.model_validate(act) for p in patches for act in p["actions"]]
     combined_world = apply_actions_to_shadow(world, all_actions, patch_prefix="all")
     remaining, final_score = run_invariants(combined_world, include_focus_floor=False)
     assert remaining == []

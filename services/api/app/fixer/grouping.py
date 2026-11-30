@@ -601,9 +601,7 @@ def plan_patches(
 
     for kind, title, summary, group_violations in groups:
         # Reserve DATE_DISAGREEMENT slots only before date_changes runs.
-        active_reserved = (
-            reserved_for_date_moves if kind in ("promises", "collisions") else []
-        )
+        active_reserved = reserved_for_date_moves if kind in ("promises", "collisions") else []
         actions = _plan_group(
             kind=kind,
             group_violations=group_violations,

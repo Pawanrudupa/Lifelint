@@ -58,9 +58,6 @@ def run_invariants(
             tuple(v.entity_ids),
         )
     )
-    numbered = [
-        v.model_copy(update={"id": f"v_{idx:03d}"})
-        for idx, v in enumerate(raw, start=1)
-    ]
+    numbered = [v.model_copy(update={"id": f"v_{idx:03d}"}) for idx, v in enumerate(raw, start=1)]
     score = compute_score(numbered, open_only=True)
     return numbered, score

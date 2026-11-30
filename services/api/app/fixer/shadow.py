@@ -97,23 +97,15 @@ def verify_actions(
     id_by_signature: dict[tuple[str, tuple[str, ...]], str] | None = None,
 ) -> tuple[VerificationResult, WorldSnapshot]:
     """Verify candidate actions by applying them to a shadow copy and re-running invariants."""
-    before_violations, score_before = run_invariants(
-        world, include_focus_floor=include_focus_floor
-    )
+    before_violations, score_before = run_invariants(world, include_focus_floor=include_focus_floor)
     shadow = apply_actions_to_shadow(world, actions, patch_prefix=patch_prefix)
-    after_violations, score_after = run_invariants(
-        shadow, include_focus_floor=include_focus_floor
-    )
+    after_violations, score_after = run_invariants(shadow, include_focus_floor=include_focus_floor)
 
     sig_to_id = id_by_signature or {violation_signature(v): v.id for v in before_violations}
     before_sigs = {violation_signature(v) for v in before_violations}
     after_sigs = {violation_signature(v) for v in after_violations}
 
-    resolves = [
-        sig_to_id.get(sig, sig[0])
-        for sig in before_sigs
-        if sig not in after_sigs
-    ]
+    resolves = [sig_to_id.get(sig, sig[0]) for sig in before_sigs if sig not in after_sigs]
     resolves.sort()
     introduces = [
         f"{v.invariant}:{','.join(v.entity_ids)}"

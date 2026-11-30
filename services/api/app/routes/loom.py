@@ -85,9 +85,7 @@ async def get_loom(
         to_dt = datetime.fromisoformat(to_iso)
         events = [e for e in events if datetime.fromisoformat(e.start) <= to_dt]
 
-    violations = list_persisted_violations(
-        settings.lifelint_db, scan_id=world.scan_id
-    )
+    violations = list_persisted_violations(settings.lifelint_db, scan_id=world.scan_id)
     score = compute_score(violations, open_only=True)
 
     return LoomResponse(

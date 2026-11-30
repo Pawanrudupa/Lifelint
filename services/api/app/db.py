@@ -178,10 +178,7 @@ def init_workspace_db(db_path: Path) -> None:
     """Create workspace.db tables if they do not exist and apply light column migrations."""
     with connect(db_path) as conn:
         conn.executescript(WORKSPACE_SCHEMA)
-        cols = {
-            str(row["name"])
-            for row in conn.execute("PRAGMA table_info(events)").fetchall()
-        }
+        cols = {str(row["name"]) for row in conn.execute("PRAGMA table_info(events)").fetchall()}
         if "linked_fact_id" not in cols:
             conn.execute("ALTER TABLE events ADD COLUMN linked_fact_id TEXT")
 
@@ -190,18 +187,14 @@ def init_lifelint_db(db_path: Path) -> None:
     """Create lifelint.db tables if they do not exist."""
     with connect(db_path) as conn:
         conn.executescript(LIFELINT_SCHEMA)
-        conn.execute(
-            "INSERT OR IGNORE INTO graph_state (id, graph_version) VALUES (1, 0)"
-        )
+        conn.execute("INSERT OR IGNORE INTO graph_state (id, graph_version) VALUES (1, 0)")
 
 
 def get_graph_version(lifelint_db: Path) -> int:
     """Return the current persisted graph_version."""
     init_lifelint_db(lifelint_db)
     with connect(lifelint_db) as conn:
-        row = conn.execute(
-            "SELECT graph_version FROM graph_state WHERE id = 1"
-        ).fetchone()
+        row = conn.execute("SELECT graph_version FROM graph_state WHERE id = 1").fetchone()
         return int(row["graph_version"]) if row is not None else 0
 
 
@@ -209,12 +202,8 @@ def bump_graph_version(lifelint_db: Path) -> int:
     """Atomically increment and return the persisted graph_version."""
     init_lifelint_db(lifelint_db)
     with connect(lifelint_db) as conn:
-        conn.execute(
-            "UPDATE graph_state SET graph_version = graph_version + 1 WHERE id = 1"
-        )
-        row = conn.execute(
-            "SELECT graph_version FROM graph_state WHERE id = 1"
-        ).fetchone()
+        conn.execute("UPDATE graph_state SET graph_version = graph_version + 1 WHERE id = 1")
+        row = conn.execute("SELECT graph_version FROM graph_state WHERE id = 1").fetchone()
         return int(row["graph_version"]) if row is not None else 1
 
 

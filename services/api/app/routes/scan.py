@@ -62,8 +62,7 @@ async def run_scan(settings: SettingsDep) -> ScanResponse:
 
     with connect(settings.lifelint_db) as conn:
         conn.execute(
-            "INSERT INTO scans (id, started_at, finished_at, graph_version) "
-            "VALUES (?, ?, ?, ?)",
+            "INSERT INTO scans (id, started_at, finished_at, graph_version) VALUES (?, ?, ?, ?)",
             (scan_id, settings.demo_now, settings.demo_now, next_gv),
         )
 

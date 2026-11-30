@@ -223,9 +223,7 @@ async def test_settle_window_cancel_and_post_settle_irreversibility(
                 json.dumps(
                     {"to_person_id": "p_neha", "subject": "Re: Deck", "body": "Looks solid!"}
                 ),
-                json.dumps(
-                    {"tool": "mail_delete_draft", "args": {"draft_id": "$result.draft_id"}}
-                ),
+                json.dumps({"tool": "mail_delete_draft", "args": {"draft_id": "$result.draft_id"}}),
                 json.dumps({"decision": "allow", "reason": "ok"}),
             ),
         )
@@ -251,9 +249,7 @@ async def test_settle_window_cancel_and_post_settle_irreversibility(
                 json.dumps([]),
                 "Schedule send",
                 "Schedules send with 20s settle",
-                json.dumps(
-                    {"resolves": [], "introduces": [], "scoreBefore": 46, "scoreAfter": 46}
-                ),
+                json.dumps({"resolves": [], "introduces": [], "scoreBefore": 46, "scoreAfter": 46}),
                 NOW,
             ),
         )
@@ -311,9 +307,7 @@ async def test_settle_window_cancel_and_post_settle_irreversibility(
                 json.dumps(
                     {"to_person_id": "p_neha", "subject": "Re: Deck", "body": "Final notes."}
                 ),
-                json.dumps(
-                    {"tool": "mail_delete_draft", "args": {"draft_id": "$result.draft_id"}}
-                ),
+                json.dumps({"tool": "mail_delete_draft", "args": {"draft_id": "$result.draft_id"}}),
                 json.dumps({"decision": "allow", "reason": "ok"}),
             ),
         )

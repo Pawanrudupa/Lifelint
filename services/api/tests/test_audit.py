@@ -43,7 +43,7 @@ def test_audit_chain_detects_tampering(isolated_env: tuple[Path, Path]) -> None:
 
     with connect(lifelint_db) as conn:
         conn.execute(
-            "UPDATE audit_log SET payload = '{\"rule\":\"P99\"}' WHERE seq = ?",
+            'UPDATE audit_log SET payload = \'{"rule":"P99"}\' WHERE seq = ?',
             (e2.seq,),
         )
 

@@ -276,9 +276,7 @@ class SagaExecutor:
                     )
                     comp_stack.append((act, resolved_comp))
 
-                done_act = act.model_copy(
-                    update={"status": "done", "compensation": resolved_comp}
-                )
+                done_act = act.model_copy(update={"status": "done", "compensation": resolved_comp})
                 updated_actions[pos] = done_act
 
                 with connect(self._lifelint_db) as conn:

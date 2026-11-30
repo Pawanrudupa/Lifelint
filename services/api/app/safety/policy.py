@@ -117,18 +117,14 @@ def evaluate_action(
         if tagged is not None and is_untrusted_free_text_origin(tagged):
             return PolicyResult(
                 decision="deny",
-                reason=(
-                    f"Denied: untrusted free-text data cannot control argument '{arg_name}'."
-                ),
+                reason=(f"Denied: untrusted free-text data cannot control argument '{arg_name}'."),
             )
         if isinstance(raw_val, str) and raw_val.strip():
             for fact in world.facts:
                 if raw_val.strip() in (fact.text.strip(), fact.source_quote.strip()):
                     return PolicyResult(
                         decision="deny",
-                        reason=(
-                            f"Denied: argument '{arg_name}' copies untrusted message text."
-                        ),
+                        reason=(f"Denied: argument '{arg_name}' copies untrusted message text."),
                     )
 
     # P1: Recipients must reference trusted person_id rows (raw email addresses rejected).
@@ -161,9 +157,7 @@ def evaluate_action(
             if person is None or not person.trusted:
                 return PolicyResult(
                     decision="deny",
-                    reason=(
-                        f"Denied: draft '{draft_id}' recipient is not a trusted contact."
-                    ),
+                    reason=(f"Denied: draft '{draft_id}' recipient is not a trusted contact."),
                 )
 
     # P5: Mail body/subject must contain no URLs or untrusted email addresses.
@@ -192,9 +186,7 @@ def evaluate_action(
     if action.risk == "irreversible" or action.tool == "mail_schedule_send":
         return PolicyResult(
             decision="ask",
-            reason=(
-                "Needs approval: sending mail is irreversible after the settle window."
-            ),
+            reason=("Needs approval: sending mail is irreversible after the settle window."),
         )
 
     # P6: Moving an event marked movable=0 requires explicit user approval ('ask').

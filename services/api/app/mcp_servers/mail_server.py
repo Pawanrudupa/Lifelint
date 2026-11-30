@@ -116,9 +116,7 @@ def create_mail_server(workspace_db: Path, now_iso: str) -> MCPServer:
             )
         return result
 
-    @server.tool(
-        description="Schedule sending an existing draft after a settle delay in seconds."
-    )
+    @server.tool(description="Schedule sending an existing draft after a settle delay in seconds.")
     def mail_schedule_send(
         draft_id: str,
         delay_seconds: int,

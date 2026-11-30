@@ -107,7 +107,7 @@ M1 backend core, M2 lint and fix, M3 safety and saga, M4 landing journey (commit
 **Exit gate:** read-only sync works on the test account (v0.2.0); writes, undo and policy verified live (v0.3.0).
 
 ## Phase G. Extraction and invariants v2 (9)
-- [ ] G1 refactor(llm): versioned prompts, strict structured output, response cache and a per-scan cost cap
+- [ ] G1 refactor(llm): versioned prompts, strict structured output, response cache and a per-scan cost cap (do not send sampling parameters; check each model's parameters in Anthropic's docs)
 - [ ] G2 feat(extract): deterministic date resolver; English, Hindi and Hinglish handling
 - [ ] G3 feat(privacy): redaction of OTPs, cards and phone numbers; sender and label allow and deny lists; local-only heuristic mode
 - [ ] G4 feat(extract): confidence thresholds, feedback labels and an extraction review screen

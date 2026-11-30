@@ -9,7 +9,7 @@ from anthropic import Anthropic
 
 
 class ClaudeLLMClient:
-    """Thin wrapper over Anthropic Messages API with temperature=0 JSON output."""
+    """Thin wrapper over Anthropic Messages API returning JSON output."""
 
     def __init__(self, api_key: str) -> None:
         if not api_key:
@@ -27,7 +27,6 @@ class ClaudeLLMClient:
         response = self._client.messages.create(
             model=model,
             max_tokens=1024,
-            temperature=0,
             system=system_prompt,
             messages=[
                 {

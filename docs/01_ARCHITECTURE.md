@@ -78,7 +78,7 @@ All write tools take an `idempotency_key`. Tool descriptions are static strings 
 - `record`: call the API and cache each response by SHA-256 of (model, prompt, schema).
 - `replay`: serve from cache only (for deterministic offline runs and CI).
 - `live`: call the API.
-Roles: **extractor** (model `LLM_MODEL_EXTRACTOR`, no tools, JSON-schema output, temperature 0) and **drafter** (model `LLM_MODEL_DRAFTER`, receives structured facts only, never raw message bodies). The "planner" is deterministic code (solver and rules).
+Roles: **extractor** (model `LLM_MODEL_EXTRACTOR`, no tools, JSON-schema output) and **drafter** (model `LLM_MODEL_DRAFTER`, receives structured facts only, never raw message bodies). Reproducibility comes from schema validation, the response cache (`record` and `replay`), and deterministic code (the solver and invariant rules).
 
 ## API (all JSON; shapes in contracts/types.ts)
 - `POST /api/seed/reset` -> `{ok, now}`. Restores sandbox workspace and clears lifelint.db.

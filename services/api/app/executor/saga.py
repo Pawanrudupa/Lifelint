@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from app.db import bump_graph_version, connect, get_graph_version
 from app.executor.guard import issue_write_token
@@ -48,9 +48,11 @@ def _resolve_placeholders(value: Any, result: dict[str, Any]) -> Any:
         field = value[len("$result.") :]
         return result.get(field, value)
     if isinstance(value, dict):
-        return {k: _resolve_placeholders(v, result) for k, v in value.items()}
+        mapping = cast(dict[Any, Any], value)
+        return {k: _resolve_placeholders(v, result) for k, v in mapping.items()}
     if isinstance(value, list):
-        return [_resolve_placeholders(v, result) for v in value]
+        items = cast(list[Any], value)
+        return [_resolve_placeholders(v, result) for v in items]
     return value
 
 

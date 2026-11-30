@@ -1,5 +1,8 @@
 """OR-Tools CP-SAT minimal-change calendar solver on weekday 15-minute slots."""
 
+# OR-Tools CpModel ships no Python type stubs.
+# pyright: reportAttributeAccessIssue=false
+
 from __future__ import annotations
 
 import math

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -46,7 +47,8 @@ def derive_tagged[T](value: T, *inputs: Tagged[Any]) -> Tagged[T]:
     """Attach combined trust and merged provenance sources to a derived value."""
     if not inputs:
         return Tagged(value=value, trust="TRUSTED_SYSTEM", sources=())
-    trust = lowest_trust(*(item.trust for item in inputs))
+    levels: Iterator[TrustLevel] = (item.trust for item in inputs)
+    trust = lowest_trust(*levels)
     merged_sources: list[str] = []
     for item in inputs:
         for src in item.sources:

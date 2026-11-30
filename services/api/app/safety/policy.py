@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from app.db import connect, get_graph_version
 from app.graph.world import WorldSnapshot
@@ -109,8 +109,8 @@ def evaluate_action(
     for arg_name, raw_val in action.args.items():
         if arg_name in QUOTED_FREE_TEXT_ARGS:
             continue
-        tagged = (
-            raw_val
+        tagged: Tagged[Any] | None = (
+            cast(Tagged[Any], raw_val)
             if isinstance(raw_val, Tagged)
             else (arg_provenance.get(arg_name) if arg_provenance else None)
         )

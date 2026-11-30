@@ -21,6 +21,7 @@ from app.models import (
     CalEvent,
     ChangeSet,
     Commitment,
+    CompensationRef,
     Evidence,
     PatchAction,
     VerificationResult,
@@ -290,6 +291,7 @@ def load_patch(lifelint_db: Path, patch_id: str) -> ChangeSet | None:
         comp_raw: dict[str, Any] | None = (
             json.loads(str(ar["compensation"])) if ar["compensation"] else None
         )
+        comp_ref = CompensationRef.model_validate(comp_raw) if comp_raw is not None else None
         actions.append(
             PatchAction(
                 id=str(ar["id"]),
@@ -298,7 +300,7 @@ def load_patch(lifelint_db: Path, patch_id: str) -> ChangeSet | None:
                 args=json.loads(str(ar["args"])),
                 risk=ar["risk"],
                 rationale=str(ar["rationale"]),
-                compensation=comp_raw,
+                compensation=comp_ref,
                 policy=json.loads(str(ar["policy"])),
                 status=ar["status"],
             )

@@ -6,6 +6,7 @@ import json
 from typing import Any
 
 from anthropic import Anthropic
+from anthropic.types import MessageParam
 
 
 class ClaudeLLMClient:
@@ -24,19 +25,20 @@ class ClaudeLLMClient:
         user_prompt: str,
         schema: dict[str, Any],
     ) -> dict[str, Any]:
+        messages: list[MessageParam] = [
+            {
+                "role": "user",
+                "content": (
+                    f"{user_prompt}\n\n"
+                    f"Return ONLY valid JSON matching this schema:\n{json.dumps(schema)}"
+                ),
+            }
+        ]
         response = self._client.messages.create(
             model=model,
             max_tokens=1024,
             system=system_prompt,
-            messages=[
-                {
-                    "role": "user",
-                    "content": (
-                        f"{user_prompt}\n\n"
-                        f"Return ONLY valid JSON matching this schema:\n{json.dumps(schema)}"
-                    ),
-                }
-            ],
+            messages=messages,
         )
         text_blocks = [
             getattr(block, "text", "")

@@ -9,10 +9,7 @@ export function AtelierCraftStrip() {
       aria-label="Lifelint tactile workbench gallery"
       className="relative z-10 mx-auto max-w-6xl px-6 py-12 md:px-10 md:py-16"
     >
-      <div
-        data-scroll-reveal="text"
-        className="flex flex-wrap items-center justify-between gap-4"
-      >
+      <div data-scroll-reveal="text" className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <span className="font-mono text-xs font-semibold text-apricot-deep">
             On the workbench

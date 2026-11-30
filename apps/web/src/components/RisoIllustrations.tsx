@@ -168,14 +168,7 @@ export function ButtonSvg({
   return (
     <svg viewBox="0 0 44 44" fill="none" className={className} aria-hidden="true">
       <circle cx="23.5" cy="23.5" r="16" fill={active ? "var(--apricot)" : "var(--apricot-wash)"} />
-      <circle
-        cx="21.5"
-        cy="21.5"
-        r="16"
-        fill="var(--paper)"
-        stroke="var(--ink)"
-        strokeWidth="2"
-      />
+      <circle cx="21.5" cy="21.5" r="16" fill="var(--paper)" stroke="var(--ink)" strokeWidth="2" />
       <circle
         cx="21.5"
         cy="21.5"
@@ -224,7 +217,13 @@ export function PinkingDivider({ seed = 17 }: { seed?: number }) {
       >
         <path d={`${topD} L 1200 24 L 0 24 Z`} fill="var(--paper)" opacity="0.65" />
         <path d={topD} stroke="var(--ink)" strokeWidth="1.8" strokeLinejoin="miter" />
-        <path d={stitchD} stroke="var(--apricot-deep)" strokeWidth="1.2" strokeDasharray="6 5" opacity="0.55" />
+        <path
+          d={stitchD}
+          stroke="var(--apricot-deep)"
+          strokeWidth="1.2"
+          strokeDasharray="6 5"
+          opacity="0.55"
+        />
       </svg>
     </div>
   );

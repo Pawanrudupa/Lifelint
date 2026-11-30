@@ -91,7 +91,12 @@ function renderMotif(kind: MotifKind, warm: boolean) {
       <g>
         <circle cx="14" cy="34" r="5" stroke={stroke} strokeWidth="1.6" />
         <circle cx="34" cy="34" r="5" stroke={stroke} strokeWidth="1.6" />
-        <path d="M17 30 L34 10 M31 30 L14 10" stroke={stroke} strokeWidth="1.6" strokeLinecap="round" />
+        <path
+          d="M17 30 L34 10 M31 30 L14 10"
+          stroke={stroke}
+          strokeWidth="1.6"
+          strokeLinecap="round"
+        />
       </g>
     );
   }
@@ -105,10 +110,7 @@ function renderMotif(kind: MotifKind, warm: boolean) {
 
 export function AtelierBackdrop() {
   return (
-    <div
-      aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
-    >
+    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
       {SHAPES.map((shape) => (
         <svg
           key={shape.id}

@@ -137,10 +137,7 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
 
     lenis.on("scroll", () => {
       ScrollTrigger.update();
-      const maxScroll = Math.max(
-        1,
-        document.documentElement.scrollHeight - window.innerHeight
-      );
+      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
       setScrollRatio(Math.max(0, Math.min(1, window.scrollY / maxScroll)));
     });
 
@@ -513,9 +510,7 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
           />
         </div>
         <div className="h-2.5 w-6 rounded-sm border-2 border-ink bg-paper" />
-        <span className="font-mono text-[10px] text-ink/75">
-          {Math.round(scrollRatio * 100)}%
-        </span>
+        <span className="font-mono text-[10px] text-ink/75">{Math.round(scrollRatio * 100)}%</span>
       </aside>
 
       {/* Top Ticker Ribbon + Enlarged Floating Pill Navigation Panel */}
@@ -547,8 +542,8 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
                 className="font-serif text-[clamp(2.2rem,4.05vw,3.85rem)] leading-[1.03] tracking-[-0.02em] text-ink"
               />
               <p className="mt-4 max-w-[58ch] text-base leading-[1.6] text-ink/85 md:text-lg">
-                It reads your mail and calendar, checks that your commitments add up, and fixes
-                what doesn&apos;t as patches you can review and undo.
+                It reads your mail and calendar, checks that your commitments add up, and fixes what
+                doesn&apos;t as patches you can review and undo.
               </p>
 
               <div className="mt-6 flex flex-wrap items-center gap-3.5">
@@ -611,7 +606,14 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
               strokeWidth="3.2"
               strokeLinecap="round"
             />
-            <circle cx="580" cy="115" r="7" fill="var(--snag)" stroke="var(--ink)" strokeWidth="2" />
+            <circle
+              cx="580"
+              cy="115"
+              r="7"
+              fill="var(--snag)"
+              stroke="var(--ink)"
+              strokeWidth="2"
+            />
           </svg>
 
           <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
@@ -732,8 +734,8 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
                     Each fix is a patch. We test it on a copy of your week before you see it.
                   </h2>
                   <p className="mt-4 max-w-[52ch] text-base text-ink/85 md:text-lg">
-                    Lifelint moves as little of your calendar as possible and verifies zero new snags
-                    appear.
+                    Lifelint moves as little of your calendar as possible and verifies zero new
+                    snags appear.
                   </p>
                 </div>
                 <div className="lg:col-span-7">
@@ -782,10 +784,7 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
         <PinkingDivider seed={41} />
 
         {/* Chapter 6: The proof (Woven light-orange apricot cloth section) */}
-        <ChapterShell
-          id="chapter-proof"
-          className="mx-auto max-w-6xl px-6 py-12 md:px-10 md:py-16"
-        >
+        <ChapterShell id="chapter-proof" className="mx-auto max-w-6xl px-6 py-12 md:px-10 md:py-16">
           <ProofChart summary={evalSummary} />
         </ChapterShell>
 

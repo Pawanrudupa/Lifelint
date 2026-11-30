@@ -37,8 +37,7 @@ function formatShortDue(iso: string | null): string {
 export function TangleWorkbench({ violations }: { violations: Violation[] }) {
   const promiseExample =
     violations.find((v) => v.invariant === "PROMISE_HAS_SLOT") ?? violations[0];
-  const overlapExample =
-    violations.find((v) => v.invariant === "NO_OVERLAP") ?? violations[1];
+  const overlapExample = violations.find((v) => v.invariant === "NO_OVERLAP") ?? violations[1];
 
   const knotLineA = handDrawnLine(40, 125, 390, 140, 11, 8, 2.2);
   const knotLineB = handDrawnLine(55, 175, 380, 95, 29, 8, 2.4);
@@ -192,9 +191,7 @@ export function InspectionWorkbench({
               <div
                 key={rule}
                 className={`rounded border-2 px-3 py-2.5 transition-colors duration-200 ${
-                  lit
-                    ? "border-snag bg-paper shadow-print"
-                    : "border-thread bg-paper/60 opacity-75"
+                  lit ? "border-snag bg-paper shadow-print" : "border-thread bg-paper/60 opacity-75"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">

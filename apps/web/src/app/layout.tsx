@@ -55,8 +55,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "Lifelint — Your life, linted.",
-    description:
-      "Your promises are threads. Lifelint finds the ones about to snag.",
+    description: "Your promises are threads. Lifelint finds the ones about to snag.",
   },
   robots: {
     index: true,

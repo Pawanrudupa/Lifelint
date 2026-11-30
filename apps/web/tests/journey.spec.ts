@@ -33,14 +33,16 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     await expect(page.locator("canvas")).toBeVisible();
 
     // Ensure Hero studio craft photograph loads cleanly
-    const heroImgBroken = await hero.locator("img").evaluateAll((imgs) =>
-      imgs
-        .filter(
-          (img) =>
-            !(img as HTMLImageElement).complete || (img as HTMLImageElement).naturalWidth === 0
-        )
-        .map((img) => img.getAttribute("src"))
-    );
+    const heroImgBroken = await hero
+      .locator("img")
+      .evaluateAll((imgs) =>
+        imgs
+          .filter(
+            (img) =>
+              !(img as HTMLImageElement).complete || (img as HTMLImageElement).naturalWidth === 0
+          )
+          .map((img) => img.getAttribute("src"))
+      );
     expect(heroImgBroken).toEqual([]);
 
     // Confirm top nav bar never overlaps Hero primary CTA
@@ -99,13 +101,14 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     await craftStrip.scrollIntoViewIfNeeded();
     await expect
       .poll(async () =>
-        craftStrip.locator("img").evaluateAll((imgs) =>
-          imgs.every(
-            (img) =>
-              (img as HTMLImageElement).complete &&
-              (img as HTMLImageElement).naturalWidth > 0
+        craftStrip
+          .locator("img")
+          .evaluateAll((imgs) =>
+            imgs.every(
+              (img) =>
+                (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0
+            )
           )
-        )
       )
       .toBe(true);
 
@@ -194,10 +197,7 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     await context.close();
   });
 
-  test("keyboard Tab order, SEO routes, /app, and branded 404 page", async ({
-    page,
-    request,
-  }) => {
+  test("keyboard Tab order, SEO routes, /app, and branded 404 page", async ({ page, request }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/", { waitUntil: "networkidle" });
     await page.waitForTimeout(1100);
@@ -227,10 +227,7 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     expect((await request.get("/opengraph-image")).status()).toBe(200);
   });
 
-  test("4x CPU throttling keeps ThreadCanvas and scroll responsive", async ({
-    page,
-    context,
-  }) => {
+  test("4x CPU throttling keeps ThreadCanvas and scroll responsive", async ({ page, context }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/", { waitUntil: "networkidle" });
     await page.waitForTimeout(1100);

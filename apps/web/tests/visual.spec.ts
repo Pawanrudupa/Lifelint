@@ -61,13 +61,14 @@ test.describe("Lifelint visual regression snapshots", () => {
     await craftStrip.scrollIntoViewIfNeeded();
     await expect
       .poll(async () =>
-        craftStrip.locator("img").evaluateAll((imgs) =>
-          imgs.every(
-            (img) =>
-              (img as HTMLImageElement).complete &&
-              (img as HTMLImageElement).naturalWidth > 0
+        craftStrip
+          .locator("img")
+          .evaluateAll((imgs) =>
+            imgs.every(
+              (img) =>
+                (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0
+            )
           )
-        )
       )
       .toBe(true);
     if (compare) {

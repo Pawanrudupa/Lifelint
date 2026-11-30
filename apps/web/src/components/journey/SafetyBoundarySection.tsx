@@ -9,11 +9,12 @@ export function SafetyBoundarySection() {
       className="relative z-10 mx-auto max-w-6xl px-6 py-12 md:px-10 md:py-16"
     >
       <div className="sage-linen rounded-2xl border-2 border-ink p-6 shadow-print md:p-10">
-        <div data-scroll-reveal="text" className="flex flex-wrap items-center justify-between gap-4">
+        <div
+          data-scroll-reveal="text"
+          className="flex flex-wrap items-center justify-between gap-4"
+        >
           <div>
-            <span className="font-mono text-xs font-semibold text-healed">
-              The safety boundary
-            </span>
+            <span className="font-mono text-xs font-semibold text-healed">The safety boundary</span>
             <h2 className="mt-1.5 font-serif text-3xl leading-[1.08] tracking-tight text-ink md:text-4xl">
               Ordinary assistants guess straight from text. Lifelint guards every stitch.
             </h2>
@@ -41,7 +42,9 @@ export function SafetyBoundarySection() {
               </li>
               <li className="flex items-start gap-2.5">
                 <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-snag" aria-hidden="true" />
-                <span>Calendar edits apply immediately with no shadow check for new conflicts.</span>
+                <span>
+                  Calendar edits apply immediately with no shadow check for new conflicts.
+                </span>
               </li>
               <li className="flex items-start gap-2.5">
                 <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-snag" aria-hidden="true" />
@@ -64,19 +67,26 @@ export function SafetyBoundarySection() {
             </h3>
             <ul className="mt-3 space-y-2.5 text-sm text-ink/85">
               <li className="flex items-start gap-2.5">
-                <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-healed" aria-hidden="true" />
+                <span
+                  className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-healed"
+                  aria-hidden="true"
+                />
                 <span>
                   The reader holds zero write tools and drops every fact from flagged messages.
                 </span>
               </li>
               <li className="flex items-start gap-2.5">
-                <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-healed" aria-hidden="true" />
-                <span>
-                  Every patch passes a shadow week check before appearing in your queue.
-                </span>
+                <span
+                  className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-healed"
+                  aria-hidden="true"
+                />
+                <span>Every patch passes a shadow week check before appearing in your queue.</span>
               </li>
               <li className="flex items-start gap-2.5">
-                <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-healed" aria-hidden="true" />
+                <span
+                  className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-healed"
+                  aria-hidden="true"
+                />
                 <span>
                   Trusted contacts gate every write, mail waits 20s, and every merge reverses.
                 </span>

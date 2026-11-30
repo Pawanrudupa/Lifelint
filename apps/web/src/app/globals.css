@@ -3,27 +3,27 @@
 @tailwind utilities;
 
 :root {
-  --cotton: #F5F4EE;
+  --cotton: #f5f4ee;
   --cotton-rgb: 245 244 238;
-  --paper: #FDFCF7;
+  --paper: #fdfcf7;
   --paper-rgb: 253 252 247;
-  --ink: #1F1815;
+  --ink: #1f1815;
   --ink-rgb: 31 24 21;
-  --apricot: #F7A96C;
+  --apricot: #f7a96c;
   --apricot-rgb: 247 169 108;
-  --apricot-wash: #FCE8D5;
+  --apricot-wash: #fce8d5;
   --apricot-wash-rgb: 252 232 213;
-  --apricot-deep: #B84B17;
+  --apricot-deep: #b84b17;
   --apricot-deep-rgb: 184 75 23;
-  --turmeric: #F0B323;
+  --turmeric: #f0b323;
   --turmeric-rgb: 240 179 35;
-  --snag: #C6281E;
+  --snag: #c6281e;
   --snag-rgb: 198 40 30;
   --healed: #237857;
   --healed-rgb: 35 120 87;
-  --sage-wash: #EAF3EE;
+  --sage-wash: #eaf3ee;
   --sage-wash-rgb: 234 243 238;
-  --thread: #CCC5BA;
+  --thread: #ccc5ba;
   --thread-rgb: 204 197 186;
   --print-shadow: 3px 3px 0 rgba(31, 24, 21, 0.14);
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -47,7 +47,12 @@ body {
     linear-gradient(to right, rgba(184, 75, 23, 0.045) 1px, transparent 1px),
     linear-gradient(to bottom, rgba(184, 75, 23, 0.045) 1px, transparent 1px),
     url("/cotton-grain.png");
-  background-size: 40px 40px, 40px 40px, 200px 200px, 200px 200px, auto;
+  background-size:
+    40px 40px,
+    40px 40px,
+    200px 200px,
+    200px 200px,
+    auto;
   background-repeat: repeat;
   color: var(--ink);
   font-family: var(--font-sans), system-ui, sans-serif;
@@ -78,8 +83,8 @@ body {
       ),
       repeating-linear-gradient(
         90deg,
-        rgba(184, 75, 23, 0.10) 0px,
-        rgba(184, 75, 23, 0.10) 1px,
+        rgba(184, 75, 23, 0.1) 0px,
+        rgba(184, 75, 23, 0.1) 1px,
         transparent 1px,
         transparent 4px
       );
@@ -275,14 +280,13 @@ body {
 
 .sage-linen {
   background-color: var(--sage-wash);
-  background-image:
-    repeating-linear-gradient(
-      90deg,
-      rgba(47, 143, 107, 0.055) 0px,
-      rgba(47, 143, 107, 0.055) 1px,
-      transparent 1px,
-      transparent 5px
-    );
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(47, 143, 107, 0.055) 0px,
+    rgba(47, 143, 107, 0.055) 1px,
+    transparent 1px,
+    transparent 5px
+  );
 }
 
 /* 3D card flip & hover lift utilities */

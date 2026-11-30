@@ -38,11 +38,14 @@ export function LintRoller({ className = "w-28 h-28", progress = 0 }: LintRoller
       />
       {/* Picked-up lint & snag specks */}
       <circle cx="31" cy="27" r="2.2" fill="var(--snag)" />
-      <path d="M44 38 L52 34" stroke="var(--apricot-deep)" strokeWidth="1.8" strokeLinecap="round" />
+      <path
+        d="M44 38 L52 34"
+        stroke="var(--apricot-deep)"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+      />
       <circle cx="75" cy="29" r="2" fill="var(--apricot-deep)" opacity={speckVisible ? 1 : 0.4} />
-      {speckVisible ? (
-        <circle cx="61" cy="23" r="1.8" fill="var(--snag)" />
-      ) : null}
+      {speckVisible ? <circle cx="61" cy="23" r="1.8" fill="var(--snag)" /> : null}
       {/* Wire yoke */}
       <path
         d="M93 33 H103 C106 33 108 35 108 38 V55 C108 59 104 61 99 61 H55 V73"

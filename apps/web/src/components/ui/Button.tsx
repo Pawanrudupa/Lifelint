@@ -31,12 +31,7 @@ const TONE_CLASSES: Record<TactileTone, string> = {
 
 export function Button(props: ButtonProps) {
   const { tone = "primary", size = "md", className, children } = props;
-  const classes = clsx(
-    "tactile-btn",
-    TONE_CLASSES[tone],
-    size === "sm" && "text-sm",
-    className
-  );
+  const classes = clsx("tactile-btn", TONE_CLASSES[tone], size === "sm" && "text-sm", className);
 
   if (typeof props.href === "string") {
     return (

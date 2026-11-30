@@ -9,11 +9,7 @@ interface ChapterShellProps {
 
 export function ChapterShell({ id, children, className }: ChapterShellProps) {
   return (
-    <section
-      id={id}
-      data-chapter-shell={id}
-      className={clsx("relative", className)}
-    >
+    <section id={id} data-chapter-shell={id} className={clsx("relative", className)}>
       {children}
     </section>
   );

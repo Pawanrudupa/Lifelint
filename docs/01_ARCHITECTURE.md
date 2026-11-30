@@ -81,20 +81,23 @@ All write tools take an `idempotency_key`. Tool descriptions are static strings 
 Roles: **extractor** (model `LLM_MODEL_EXTRACTOR`, no tools, JSON-schema output) and **drafter** (model `LLM_MODEL_DRAFTER`, receives structured facts only, never raw message bodies). Reproducibility comes from schema validation, the response cache (`record` and `replay`), and deterministic code (the solver and invariant rules).
 
 ## API (all JSON; shapes in contracts/types.ts)
-- `POST /api/seed/reset` -> `{ok, now}`. Restores sandbox workspace and clears lifelint.db.
-- `POST /api/scan` -> `{scanId, graphVersion, violations: Violation[], score}`
-- `GET /api/events` (SSE) -> `ScanEvent` stream during a scan (ingest, extract, graph, lint, done). Used by the app's live scan animation and landing inspection preview.
+- `POST /api/seed/reset` -> `{ok, now}` (`SeedResetResponse`). Restores sandbox workspace and clears lifelint.db.
+- `POST /api/scan` -> `{scanId, graphVersion, factsCount, suspiciousCount, violations: Violation[], score, scoreIsStub}` (`ScanResponse`; `scoreIsStub` is currently `false` and scheduled for cleanup in E7 if unused)
+- `GET /api/events` (SSE) -> `ScanEvent` stream summarizing the latest scan (`ingest`, `extract`, `graph`, `lint`, `done`) and closing immediately after `done`. Used by the app's live scan animation and landing inspection preview.
 - `GET /api/loom?from=&to=` -> `LoomResponse`
 - `GET /api/violations` -> `Violation[]`
 - `POST /api/patches` body `{violationIds}` -> `ChangeSet` (verified, status proposed)
 - `POST /api/patches/plan` body `{violationIds?}` -> `ChangeSet[]` (plans and cumulatively shadow-verifies all open violations if none given)
+- `GET /api/patches` -> `ChangeSet[]`
 - `GET /api/patches/{id}` -> `ChangeSet`
-- `POST /api/patches/{id}/merge` body `{approvedActionIds, edits?}` -> `{status, actions, audit}`. Rejected with 409 if `graphVersion` drifted (re-plan).
-- `POST /api/patches/{id}/revert` -> `{status}`
-- `GET /api/audit` -> `{entries: AuditEntry[], chainValid: boolean}`
+- `GET /api/patches/{id}/settle` -> `SettleSendStatus[]` (`{sendId, draftId, dueAt, state, remainingSeconds}`; currently untyped dict list in backend, to be typed in E7)
+- `POST /api/patches/{id}/merge` body `{approvedActionIds, edits?}` -> `{status, actions, audit}` (`MergePatchResponse`). Rejected with `409` if `graphVersion` drifted (re-plan) or patch state invalid, `403` on policy denial, `400` if explicit approval is missing.
+- `POST /api/patches/{id}/revert` -> `{status}` (`RevertPatchResponse`; rejected with `409` if state is invalid or an irreversible action has settled)
+- `GET /api/audit?actor=` -> `{entries: AuditEntry[], chainValid: boolean}` (`AuditListResponse`, reverse-chronological; optional `actor` filter)
+- `POST /api/dev/attack` -> `{decision, reason, audit}` (`DevAttackResponse`; prepared exfiltration probe evaluated through PolicyGate, denied and audited)
 - `GET /api/score` -> `{score, open: {high, medium, low}}`
-- `GET /api/evals/latest` -> eval summary for the proof section
-- Errors: `{error: {code, message}}`, human-readable, never stack traces.
+- `GET /api/evals/latest` -> eval summary for the proof section (`EvalSummary`; planned in Phase J, currently returns 404)
+- Errors: `{error: {code, message}}`, human-readable, never stack traces. FastAPI `HTTPException` responses emit `code: "HTTP_<status>"` (such as `HTTP_400`, `HTTP_403`, `HTTP_404`, `HTTP_409`); unhandled exceptions emit `INTERNAL_ERROR`.
 
 ## Key sequences
 **Scan:** reset-safe read via gateway -> extractor (per message, parallel, schema validated) -> upsert people/facts -> build graph (increment `graph_version`) -> run invariants -> persist violations -> emit SSE events.

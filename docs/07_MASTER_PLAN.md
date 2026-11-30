@@ -86,7 +86,7 @@ M1 backend core, M2 lint and fix, M3 safety and saga, M4 landing journey (commit
 - [ ] E4 feat(executor): write-ahead merge journal and startup recovery for patches left merging
 - [ ] E5 feat(settle): persistent settle queue; never send late silently (re-approval past tolerance)
 - [ ] E6 test(core): property-based saga and solver tests, policy table tests, audit tamper tests, coverage gate of 90 percent on safety and executor
-- [ ] E7 feat(contracts): generate TypeScript types from OpenAPI with a CI drift check
+- [ ] E7 feat(contracts): generate TypeScript types from OpenAPI with a CI drift check (type GET /api/patches/{id}/settle with a Pydantic response_model; remove scoreIsStub from ScanResponse if always false)
 
 **Exit gate:** merge is crash-safe (tested); UTC everywhere; migrations apply to empty and existing databases; contracts generated.
 

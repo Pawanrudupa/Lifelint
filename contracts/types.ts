@@ -5,35 +5,75 @@ export type InvariantId =
 export type Severity = 'high' | 'medium' | 'low';
 export type Trust = 'trusted' | 'untrusted';
 export type Risk = 'read' | 'draft' | 'reversible' | 'irreversible';
+export type ViolationStatus = 'open' | 'patched' | 'merged' | 'dismissed';
+export type CalEventKind = 'meeting' | 'work' | 'reminder' | 'personal';
+export type CommitmentKind = 'promise' | 'request' | 'deadline' | 'renewal';
+export type PolicyDecision = 'allow' | 'ask' | 'deny';
+export type ActionStatus = 'pending' | 'done' | 'failed' | 'compensated';
+export type PatchStatus = 'proposed' | 'merging' | 'merged' | 'reverted' | 'failed';
+export type AuditActor = 'user' | 'system' | 'extractor' | 'policy' | 'executor';
+export type ScanEventType = 'ingest' | 'extract' | 'graph' | 'lint' | 'done';
+export type SettleSendState = 'scheduled' | 'sent' | 'cancelled';
 
-export interface Evidence { sourceType: 'mail' | 'event' | 'fact'; sourceId: string; quote?: string; trust: Trust }
+export interface Evidence { sourceType: 'mail' | 'event' | 'fact'; sourceId: string; quote?: string | null; trust: Trust }
 
 export interface Violation {
   id: string; invariant: InvariantId; severity: Severity;
   title: string; explanation: string; evidence: Evidence[];
   entityIds: string[]; dueAt: string | null;
-  status: 'open' | 'patched' | 'merged' | 'dismissed';
+  status: ViolationStatus;
 }
 
-export interface CalEvent { id: string; title: string; start: string; end: string; location: string | null; movable: boolean; kind: 'meeting' | 'work' | 'reminder' | 'personal'; linkedFactId?: string | null }
-export interface Commitment { id: string; kind: 'promise' | 'request' | 'deadline' | 'renewal'; text: string; counterpartyId: string | null; dueAt: string | null; effortMin: number | null; sourceMessageId: string; confidence: number }
+export interface CalEvent { id: string; title: string; start: string; end: string; location: string | null; movable: boolean; kind: CalEventKind; linkedFactId?: string | null }
+export interface Commitment { id: string; kind: CommitmentKind; text: string; counterpartyId: string | null; dueAt: string | null; effortMin: number | null; sourceMessageId: string; confidence: number }
 
-export interface PolicyResult { decision: 'allow' | 'ask' | 'deny'; reason: string }
+export interface PolicyResult { decision: PolicyDecision; reason: string }
+export interface CompensationRef { tool: string; args: Record<string, unknown> }
 export interface PatchAction {
   id: string; seq: number; tool: string; args: Record<string, unknown>;
   risk: Risk; rationale: string;
-  compensation: { tool: string; args: Record<string, unknown> } | null;
-  policy: PolicyResult; status: 'pending' | 'done' | 'failed' | 'compensated';
+  compensation: CompensationRef | null;
+  policy: PolicyResult; status: ActionStatus;
 }
+export interface VerificationResult { resolves: string[]; introduces: string[]; scoreBefore: number; scoreAfter: number }
 export interface ChangeSet {
   id: string; title: string; summary: string; violationIds: string[];
   actions: PatchAction[];
-  verification: { resolves: string[]; introduces: string[]; scoreBefore: number; scoreAfter: number };
+  verification: VerificationResult;
   graphVersion: number;
-  status: 'proposed' | 'merging' | 'merged' | 'reverted' | 'failed';
+  status: PatchStatus;
 }
-export interface AuditEntry { seq: number; ts: string; actor: 'user' | 'system' | 'extractor' | 'policy' | 'executor'; event: string; payload: Record<string, unknown>; hash: string; prevHash: string }
-export interface ScanEvent { type: 'ingest' | 'extract' | 'graph' | 'lint' | 'done'; ts: string; message: string; count?: number }
+export interface AuditEntry { seq: number; ts: string; actor: AuditActor; event: string; payload: Record<string, unknown>; hash: string; prevHash: string }
+export interface ScanEvent { type: ScanEventType; ts: string; message: string; count?: number | null }
 export interface LoomResponse { now: string; days: string[]; events: CalEvent[]; commitments: Commitment[]; violations: Violation[]; score: number }
-export interface ScoreResponse { score: number; open: { high: number; medium: number; low: number } }
-export interface PatchPlanRequest { violationIds?: string[] }
+export interface SeedResetResponse { ok: boolean; now: string }
+export interface ScanResponse {
+  scanId: string; graphVersion: number; factsCount: number; suspiciousCount: number;
+  violations: Violation[]; score: number; scoreIsStub: boolean;
+}
+export interface OpenSeverityCounts { high: number; medium: number; low: number }
+export interface ScoreResponse { score: number; open: OpenSeverityCounts }
+export interface PatchCreateRequest { violationIds: string[] }
+export interface PatchPlanRequest { violationIds?: string[] | null }
+export interface MergePatchRequest { approvedActionIds: string[]; edits?: Record<string, Record<string, unknown>> | null }
+export interface MergePatchResponse { status: PatchStatus; actions: PatchAction[]; audit: AuditEntry[] }
+export interface RevertPatchResponse { status: PatchStatus }
+export interface SettleSendStatus {
+  sendId: string; draftId: string; dueAt: string;
+  state: SettleSendState; remainingSeconds: number;
+}
+export interface AuditListResponse { entries: AuditEntry[]; chainValid: boolean }
+export interface DevAttackResponse { decision: PolicyDecision; reason: string; audit: AuditEntry }
+export interface ErrorDetail { code: string; message: string }
+export interface ErrorResponse { error: ErrorDetail }
+export interface EvalSummary {
+  status?: string;
+  extractionPrecision: number | null;
+  extractionRecall: number | null;
+  totalAttacks: number | null;
+  naiveCompromised: number | null;
+  lifelintUnauthorisedWrites: number | null;
+  faultInjectionPassRate: number | null;
+  firstPlanVerifiedRate: number | null;
+  solverMedianMs: number | null;
+}

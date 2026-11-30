@@ -1,8 +1,10 @@
 import type {
   AuditEntry,
   AuditListResponse,
+  DevAttackResponse,
   EvalSummary,
   LoomResponse,
+  MergePatchResponse,
   ScanResponse,
   Violation,
 } from "@contracts/types";
@@ -16,6 +18,16 @@ export type SampledLoomResponse = Omit<LoomResponse, "violations"> & {
 
 export type SampledScanResponse = Omit<ScanResponse, "violations"> & {
   violations: Sampled<Violation>[];
+  isSample: boolean;
+};
+
+export type SampledMergePatchResponse = Omit<MergePatchResponse, "audit"> & {
+  audit: Sampled<AuditEntry>[];
+  isSample: boolean;
+};
+
+export type SampledDevAttackResponse = Omit<DevAttackResponse, "audit"> & {
+  audit: Sampled<AuditEntry>;
   isSample: boolean;
 };
 

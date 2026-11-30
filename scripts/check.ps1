@@ -84,6 +84,10 @@ Invoke-Step -Label "Web: npm run typecheck" -WorkDir $WebDir -Action {
     & npm run typecheck
 }
 
+Invoke-Step -Label "Web: npm test" -WorkDir $WebDir -Action {
+    & npm test
+}
+
 if (-not $Quick) {
     Invoke-Step -Label "Web: npm run build (NEXT_PUBLIC_USE_FIXTURES=1)" -WorkDir $WebDir -Action {
         $prevFixtures = $env:NEXT_PUBLIC_USE_FIXTURES

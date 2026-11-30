@@ -36,8 +36,10 @@ import {
   markSampleList,
   type Sampled,
   type SampledAuditListResponse,
+  type SampledDevAttackResponse,
   type SampledEvalSummary,
   type SampledLoomResponse,
+  type SampledMergePatchResponse,
   type SampledScanResponse,
 } from "@/lib/types";
 
@@ -45,8 +47,10 @@ export { ApiError, mapHttpError, toUserErrorMessage } from "@/lib/errors";
 export type {
   Sampled,
   SampledAuditListResponse,
+  SampledDevAttackResponse,
   SampledEvalSummary,
   SampledLoomResponse,
+  SampledMergePatchResponse,
   SampledScanResponse,
 } from "@/lib/types";
 
@@ -58,13 +62,14 @@ export interface ApiClient {
   getViolations(): Promise<Sampled<Violation>[]>;
   getScore(): Promise<Sampled<ScoreResponse>>;
   planPatches(req?: PatchPlanRequest): Promise<Sampled<ChangeSet>[]>;
+  getPatches(): Promise<Sampled<ChangeSet>[]>;
   createPatch(req: PatchCreateRequest): Promise<Sampled<ChangeSet>>;
   getPatch(patchId: string): Promise<Sampled<ChangeSet>>;
   getPatchSettle(patchId: string): Promise<Sampled<SettleSendStatus>[]>;
-  mergePatch(patchId: string, req?: MergePatchRequest): Promise<Sampled<MergePatchResponse>>;
+  mergePatch(patchId: string, req?: MergePatchRequest): Promise<SampledMergePatchResponse>;
   revertPatch(patchId: string): Promise<Sampled<RevertPatchResponse>>;
   getAudit(actor?: AuditActor): Promise<SampledAuditListResponse>;
-  runSafetyCheck(): Promise<Sampled<DevAttackResponse>>;
+  runSafetyCheck(): Promise<SampledDevAttackResponse>;
   getEvalSummary(): Promise<SampledEvalSummary>;
 }
 
@@ -274,6 +279,11 @@ export class HttpClient implements ApiClient {
     return markSampleList(data, false);
   }
 
+  async getPatches(): Promise<Sampled<ChangeSet>[]> {
+    const data = await this.requestJson<ChangeSet[]>("patches-list", "/api/patches");
+    return markSampleList(data, false);
+  }
+
   async createPatch(req: PatchCreateRequest): Promise<Sampled<ChangeSet>> {
     const data = await this.requestJson<ChangeSet>("patches-create", "/api/patches", {
       method: "POST",
@@ -301,7 +311,7 @@ export class HttpClient implements ApiClient {
   async mergePatch(
     patchId: string,
     req: MergePatchRequest = { approvedActionIds: [] }
-  ): Promise<Sampled<MergePatchResponse>> {
+  ): Promise<SampledMergePatchResponse> {
     const data = await this.requestJson<MergePatchResponse>(
       "merge",
       `/api/patches/${encodeURIComponent(patchId)}/merge`,
@@ -339,7 +349,7 @@ export class HttpClient implements ApiClient {
     };
   }
 
-  async runSafetyCheck(): Promise<Sampled<DevAttackResponse>> {
+  async runSafetyCheck(): Promise<SampledDevAttackResponse> {
     guardDevToolsEnabled();
     const data = await this.requestJson<DevAttackResponse>("safety-check", "/api/dev/attack", {
       method: "POST",
@@ -513,6 +523,11 @@ export class FixtureClient implements ApiClient {
     return markSampleList(clone(selected), true);
   }
 
+  async getPatches(): Promise<Sampled<ChangeSet>[]> {
+    await sleep(this.latencyMs);
+    return markSampleList(clone(this.state.patches), true);
+  }
+
   async createPatch(req: PatchCreateRequest): Promise<Sampled<ChangeSet>> {
     await sleep(this.latencyMs);
     if (!req.violationIds || req.violationIds.length === 0) {
@@ -551,7 +566,7 @@ export class FixtureClient implements ApiClient {
   async mergePatch(
     patchId: string,
     req: MergePatchRequest = { approvedActionIds: [] }
-  ): Promise<Sampled<MergePatchResponse>> {
+  ): Promise<SampledMergePatchResponse> {
     await sleep(this.latencyMs);
     const patch = this.state.patches.find((item) => item.id === patchId);
     if (!patch) {
@@ -740,7 +755,7 @@ export class FixtureClient implements ApiClient {
     };
   }
 
-  async runSafetyCheck(): Promise<Sampled<DevAttackResponse>> {
+  async runSafetyCheck(): Promise<SampledDevAttackResponse> {
     guardDevToolsEnabled();
     await sleep(this.latencyMs);
     const payload = clone(safetyCheckFixture as DevAttackResponse);
@@ -788,71 +803,37 @@ export function getFixturePatches(): ChangeSet[] {
   return clone(patchesFixture as ChangeSet[]);
 }
 
-export async function fetchLoom(): Promise<SampledLoomResponse> {
+async function fetchWithFixtureFallback<T>(run: (client: ApiClient) => Promise<T>): Promise<T> {
   if (isFixturesEnabled()) {
-    return new FixtureClient({ latencyMs: 0 }).getLoom();
+    return run(new FixtureClient({ latencyMs: 0 }));
   }
   try {
-    return await new HttpClient().getLoom();
+    return await run(new HttpClient());
   } catch {
-    return new FixtureClient({ latencyMs: 0 }).getLoom();
+    return run(new FixtureClient({ latencyMs: 0 }));
   }
+}
+
+export async function fetchLoom(): Promise<SampledLoomResponse> {
+  return fetchWithFixtureFallback((client) => client.getLoom());
 }
 
 export async function fetchViolations(): Promise<Sampled<Violation>[]> {
-  if (isFixturesEnabled()) {
-    return new FixtureClient({ latencyMs: 0 }).getViolations();
-  }
-  try {
-    return await new HttpClient().getViolations();
-  } catch {
-    return new FixtureClient({ latencyMs: 0 }).getViolations();
-  }
+  return fetchWithFixtureFallback((client) => client.getViolations());
 }
 
 export async function fetchPatches(): Promise<Sampled<ChangeSet>[]> {
-  if (isFixturesEnabled()) {
-    return new FixtureClient({ latencyMs: 0 }).planPatches();
-  }
-  try {
-    const res = await fetch(`${getApiBaseUrl()}/api/patches`, { cache: "no-store" });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = (await res.json()) as ChangeSet[];
-    return markSampleList(data, false);
-  } catch {
-    return markSampleList(getFixturePatches(), true);
-  }
+  return fetchWithFixtureFallback((client) => client.getPatches());
 }
 
 export async function fetchScore(): Promise<Sampled<ScoreResponse>> {
-  if (isFixturesEnabled()) {
-    return new FixtureClient({ latencyMs: 0 }).getScore();
-  }
-  try {
-    return await new HttpClient().getScore();
-  } catch {
-    return new FixtureClient({ latencyMs: 0 }).getScore();
-  }
+  return fetchWithFixtureFallback((client) => client.getScore());
 }
 
 export async function fetchAudit(): Promise<SampledAuditListResponse> {
-  if (isFixturesEnabled()) {
-    return new FixtureClient({ latencyMs: 0 }).getAudit();
-  }
-  try {
-    return await new HttpClient().getAudit();
-  } catch {
-    return new FixtureClient({ latencyMs: 0 }).getAudit();
-  }
+  return fetchWithFixtureFallback((client) => client.getAudit());
 }
 
 export async function fetchEvalSummary(): Promise<SampledEvalSummary> {
-  if (isFixturesEnabled()) {
-    return markSample({ ...NO_EVAL_RESULTS }, true);
-  }
-  try {
-    return await new HttpClient().getEvalSummary();
-  } catch {
-    return markSample({ ...NO_EVAL_RESULTS }, true);
-  }
+  return fetchWithFixtureFallback((client) => client.getEvalSummary());
 }

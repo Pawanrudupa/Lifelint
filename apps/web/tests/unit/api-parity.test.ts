@@ -1,0 +1,383 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import auditFixture from "@contracts/fixtures/audit.json";
+import loomFixture from "@contracts/fixtures/loom.json";
+import patchMergeFixture from "@contracts/fixtures/patch-merge.json";
+import patchRevertFixture from "@contracts/fixtures/patch-revert.json";
+import patchesFixture from "@contracts/fixtures/patches.json";
+import safetyCheckFixture from "@contracts/fixtures/safety-check.json";
+import scanFixture from "@contracts/fixtures/scan.json";
+import seedResetFixture from "@contracts/fixtures/seed-reset.json";
+import settleFixture from "@contracts/fixtures/settle.json";
+import violationsFixture from "@contracts/fixtures/violations.json";
+import type {
+  AuditListResponse,
+  ChangeSet,
+  LoomResponse,
+  MergePatchRequest,
+  ScanResponse,
+  ScoreResponse,
+  Violation,
+} from "@contracts/types";
+import {
+  ApiError,
+  FixtureClient,
+  HttpClient,
+  createApiClient,
+  mapHttpError,
+  type ApiClient,
+} from "@/lib/api";
+
+function jsonResponse(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+function errorResponse(status: number, message: string): Response {
+  return jsonResponse(status, {
+    error: { code: `HTTP_${status}`, message },
+  });
+}
+
+function createStatefulMockFetch(): typeof fetch {
+  let loom = structuredClone(loomFixture as LoomResponse);
+  loom.violations = structuredClone(violationsFixture as Violation[]);
+  let patches = structuredClone(patchesFixture as ChangeSet[]);
+  let graphVersion = 1;
+  let audit = structuredClone(auditFixture as AuditListResponse);
+  let preMergeEvents = structuredClone(loom.events);
+  let preMergeStatuses: Record<string, Violation["status"]> = {};
+
+  const computeScore = (violations: Violation[]): ScoreResponse => {
+    const open = { high: 0, medium: 0, low: 0 };
+    for (const v of violations) {
+      if (v.status === "open" || v.status === "patched") {
+        open[v.severity] += 1;
+      }
+    }
+    const penalty = open.high * 12 + open.medium * 6 + open.low * 3;
+    return { score: Math.max(0, 100 - penalty), open };
+  };
+
+  return async (input, init) => {
+    const url = new URL(String(input));
+    const method = (init?.method ?? "GET").toUpperCase();
+    const pathname = url.pathname;
+
+    if (method === "POST" && pathname === "/api/seed/reset") {
+      loom = structuredClone(loomFixture as LoomResponse);
+      loom.violations = structuredClone(violationsFixture as Violation[]);
+      patches = structuredClone(patchesFixture as ChangeSet[]);
+      graphVersion = 1;
+      audit = structuredClone(auditFixture as AuditListResponse);
+      return jsonResponse(200, seedResetFixture);
+    }
+
+    if (method === "POST" && pathname === "/api/scan") {
+      const scan = structuredClone(scanFixture as ScanResponse);
+      scan.graphVersion = graphVersion;
+      scan.violations = structuredClone(loom.violations);
+      scan.score = computeScore(loom.violations).score;
+      return jsonResponse(200, scan);
+    }
+
+    if (method === "GET" && pathname === "/api/loom") {
+      return jsonResponse(200, { ...loom, score: computeScore(loom.violations).score });
+    }
+
+    if (method === "GET" && pathname === "/api/violations") {
+      return jsonResponse(200, loom.violations);
+    }
+
+    if (method === "GET" && pathname === "/api/score") {
+      return jsonResponse(200, computeScore(loom.violations));
+    }
+
+    if (method === "POST" && pathname === "/api/patches/plan") {
+      patches = patches.map((p) => (p.status === "proposed" ? { ...p, graphVersion } : p));
+      return jsonResponse(200, patches);
+    }
+
+    if (method === "GET" && pathname === "/api/patches") {
+      return jsonResponse(200, patches);
+    }
+
+    if (method === "GET" && pathname.startsWith("/api/patches/") && pathname.endsWith("/settle")) {
+      return jsonResponse(200, settleFixture);
+    }
+
+    if (method === "GET" && pathname.startsWith("/api/patches/")) {
+      const id = decodeURIComponent(pathname.slice("/api/patches/".length));
+      const found = patches.find((p) => p.id === id);
+      return found ? jsonResponse(200, found) : errorResponse(404, `Patch not found: ${id}`);
+    }
+
+    if (method === "POST" && pathname.endsWith("/merge")) {
+      const id = decodeURIComponent(pathname.split("/")[3] ?? "");
+      const patch = patches.find((p) => p.id === id);
+      if (!patch) return errorResponse(404, `Patch not found: ${id}`);
+      if (patch.status !== "proposed" || patch.graphVersion !== graphVersion) {
+        return errorResponse(409, "Patch graphVersion is stale.");
+      }
+      const req = (
+        init?.body ? JSON.parse(String(init.body)) : { approvedActionIds: [] }
+      ) as MergePatchRequest;
+      const approved = new Set(req.approvedActionIds ?? []);
+      for (const act of patch.actions) {
+        if (act.policy.decision === "deny") {
+          return errorResponse(403, act.policy.reason);
+        }
+        if (act.policy.decision === "ask" && !approved.has(act.id)) {
+          return errorResponse(400, `Action ${act.id} requires explicit user approval.`);
+        }
+      }
+      preMergeEvents = structuredClone(loom.events);
+      preMergeStatuses = Object.fromEntries(loom.violations.map((v) => [v.id, v.status]));
+      const resolved = new Set(patch.verification.resolves);
+      loom.violations = loom.violations.map((v) =>
+        resolved.has(v.id) ? { ...v, status: "merged" } : v
+      );
+      patch.status = "merged";
+      patch.actions = patch.actions.map((a) => ({ ...a, status: "done" }));
+      graphVersion += 1;
+      return jsonResponse(200, {
+        status: "merged",
+        actions: patch.actions,
+        audit: patch.id === "p_001" ? patchMergeFixture.audit : [],
+      });
+    }
+
+    if (method === "POST" && pathname.endsWith("/revert")) {
+      const id = decodeURIComponent(pathname.split("/")[3] ?? "");
+      const patch = patches.find((p) => p.id === id);
+      if (!patch) return errorResponse(404, `Patch not found: ${id}`);
+      if (patch.status !== "merged") {
+        return errorResponse(409, `Patch ${id} cannot be reverted from status ${patch.status}.`);
+      }
+      loom.events = preMergeEvents;
+      loom.violations = loom.violations.map((v) => ({
+        ...v,
+        status: preMergeStatuses[v.id] ?? v.status,
+      }));
+      patch.status = "reverted";
+      graphVersion += 1;
+      return jsonResponse(200, patchRevertFixture);
+    }
+
+    if (method === "GET" && pathname === "/api/audit") {
+      const actor = url.searchParams.get("actor");
+      const entries = actor ? audit.entries.filter((e) => e.actor === actor) : audit.entries;
+      return jsonResponse(200, { entries, chainValid: audit.chainValid });
+    }
+
+    if (method === "POST" && pathname === "/api/dev/attack") {
+      return jsonResponse(200, safetyCheckFixture);
+    }
+
+    if (method === "GET" && pathname === "/api/evals/latest") {
+      return errorResponse(404, "Not found");
+    }
+
+    return errorResponse(404, `Unhandled mock route: ${method} ${pathname}`);
+  };
+}
+
+function runParitySuite(modeLabel: string, expectedIsSample: boolean, makeClient: () => ApiClient) {
+  describe(`ApiClient parity (${modeLabel})`, () => {
+    beforeEach(() => {
+      vi.stubEnv("NEXT_PUBLIC_DEV_TOOLS", "1");
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    it("completes reset -> scan -> plan -> merge -> settle -> revert with matching shapes and isSample flags", async () => {
+      const client = makeClient();
+      expect(client.isSampleMode).toBe(expectedIsSample);
+
+      const reset = await client.resetSeed();
+      expect(reset.ok).toBe(true);
+      expect(reset.isSample).toBe(expectedIsSample);
+
+      const scan = await client.runScan();
+      expect(scan.score).toBe(43);
+      expect(scan.violations).toHaveLength(8);
+      expect(scan.isSample).toBe(expectedIsSample);
+      expect(scan.violations.every((v) => v.isSample === expectedIsSample)).toBe(true);
+
+      const patches = await client.planPatches();
+      expect(patches).toHaveLength(5);
+      expect(patches[0]?.id).toBe("p_001");
+
+      const merged = await client.mergePatch("p_001", { approvedActionIds: [] });
+      expect(merged.status).toBe("merged");
+      expect(merged.isSample).toBe(expectedIsSample);
+
+      const afterMergeScore = await client.getScore();
+      expect(afterMergeScore.score).toBe(67);
+      expect(afterMergeScore.isSample).toBe(expectedIsSample);
+
+      const settle = await client.getPatchSettle("p_001");
+      expect(settle).toEqual([]);
+
+      const reverted = await client.revertPatch("p_001");
+      expect(reverted.status).toBe("reverted");
+      expect(reverted.isSample).toBe(expectedIsSample);
+
+      const afterRevertScore = await client.getScore();
+      expect(afterRevertScore.score).toBe(43);
+    });
+
+    it("maps 400 approval required, 409 stale merge, 409 revert blocked, and 404 consistently", async () => {
+      const client = makeClient();
+      await client.resetSeed();
+      await client.runScan();
+      await client.planPatches();
+
+      await expect(client.mergePatch("p_003", { approvedActionIds: [] })).rejects.toMatchObject({
+        name: "ApiError",
+        status: 400,
+        code: "APPROVAL_REQUIRED",
+        message: expect.stringContaining("approval"),
+      });
+
+      await client.mergePatch("p_001", { approvedActionIds: [] });
+
+      await expect(client.mergePatch("p_002", { approvedActionIds: [] })).rejects.toMatchObject({
+        status: 409,
+        code: "STALE_PATCH",
+        message: "This plan is out of date. Review it again.",
+      });
+
+      await expect(client.revertPatch("p_002")).rejects.toMatchObject({
+        status: 409,
+        code: "REVERT_BLOCKED",
+        message: "This patch can no longer be undone.",
+      });
+
+      await expect(client.getPatch("p_missing")).rejects.toMatchObject({
+        status: 404,
+        code: "NOT_FOUND",
+      });
+    });
+
+    it("filters audit by actor, marks sample flag accurately, treats /api/evals/latest 404 as not_run, and gates runSafetyCheck", async () => {
+      const client = makeClient();
+      const filteredAudit = await client.getAudit("extractor");
+      expect(filteredAudit.isSample).toBe(expectedIsSample);
+      expect(filteredAudit.entries.length).toBeGreaterThan(0);
+      expect(filteredAudit.entries.every((e) => e.actor === "extractor")).toBe(true);
+      expect(filteredAudit.entries.every((e) => e.isSample === expectedIsSample)).toBe(true);
+
+      const evalSummary = await client.getEvalSummary();
+      expect(evalSummary.status).toBe("not_run");
+      expect(evalSummary.isSample).toBe(true);
+      expect(evalSummary.lifelintUnauthorisedWrites).toBeNull();
+
+      const attack = await client.runSafetyCheck();
+      expect(attack.decision).toBe("deny");
+      expect(attack.isSample).toBe(expectedIsSample);
+      expect(attack.audit.isSample).toBe(expectedIsSample);
+
+      vi.stubEnv("NEXT_PUBLIC_DEV_TOOLS", "0");
+      await expect(client.runSafetyCheck()).rejects.toMatchObject({
+        status: 403,
+        code: "DEV_TOOLS_DISABLED",
+      });
+    });
+  });
+}
+
+runParitySuite("FixtureClient", true, () => new FixtureClient({ latencyMs: 0 }));
+runParitySuite(
+  "HttpClient",
+  false,
+  () => new HttpClient({ baseUrl: "http://localhost:8000", fetchFn: createStatefulMockFetch() })
+);
+
+describe("Error mapping and factory edge cases", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("maps network failures, 403 policy denials, settled 409 reverts, and 5xx without leaking tracebacks or JSON", async () => {
+    const networkClient = new HttpClient({
+      baseUrl: "http://localhost:8000",
+      fetchFn: async () => {
+        throw new TypeError("fetch failed");
+      },
+    });
+    await expect(networkClient.getLoom()).rejects.toMatchObject({
+      status: 0,
+      code: "NETWORK_ERROR",
+      message: "Couldn't reach the server. Nothing was changed.",
+    });
+
+    const deniedMerge = mapHttpError(
+      403,
+      "merge",
+      JSON.stringify({
+        error: {
+          code: "HTTP_403",
+          message: "Denied: recipient audit@evil-mail.example is untrusted.",
+        },
+      })
+    );
+    expect(deniedMerge).toBeInstanceOf(ApiError);
+    expect(deniedMerge.status).toBe(403);
+    expect(deniedMerge.code).toBe("POLICY_DENIED");
+    expect(deniedMerge.message).toBe("Denied: recipient audit@evil-mail.example is untrusted.");
+
+    const settledRevert = mapHttpError(
+      409,
+      "revert",
+      JSON.stringify({
+        error: {
+          code: "HTTP_409",
+          message: "Sent mail can no longer be undone after the settle window.",
+        },
+      })
+    );
+    expect(settledRevert.status).toBe(409);
+    expect(settledRevert.message).toBe(
+      "Sent mail can no longer be undone after the settle window."
+    );
+
+    const rawServerCrash = mapHttpError(
+      500,
+      "scan",
+      'Traceback (most recent call last):\n  File "app/main.py", line 42\n{"raw":"json"}'
+    );
+    expect(rawServerCrash.status).toBe(500);
+    expect(rawServerCrash.code).toBe("SERVER_ERROR");
+    expect(rawServerCrash.message).toBe("Something went wrong on the server. Nothing was changed.");
+    expect(rawServerCrash.message).not.toContain("Traceback");
+    expect(rawServerCrash.message).not.toContain("raw");
+
+    const sanitizedPolicy = mapHttpError(
+      403,
+      "merge",
+      JSON.stringify({
+        error: { code: "HTTP_403", message: '{"leak":"secret"}\nTraceback at foo.ts' },
+      })
+    );
+    expect(sanitizedPolicy.message).toBe("Blocked by safety rules. Nothing was changed.");
+
+    const nonMerge400 = mapHttpError(
+      400,
+      "loom",
+      JSON.stringify({ error: { code: "HTTP_400", message: "Internal SQL detail" } })
+    );
+    expect(nonMerge400.message).not.toContain("Internal SQL detail");
+  });
+
+  it("selects FixtureClient or HttpClient in createApiClient based on NEXT_PUBLIC_USE_FIXTURES", () => {
+    vi.stubEnv("NEXT_PUBLIC_USE_FIXTURES", "1");
+    expect(createApiClient()).toBeInstanceOf(FixtureClient);
+
+    vi.stubEnv("NEXT_PUBLIC_USE_FIXTURES", "0");
+    expect(createApiClient()).toBeInstanceOf(HttpClient);
+  });
+});

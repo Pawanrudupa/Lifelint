@@ -15,6 +15,7 @@ export function Toast({ message, tone = "apricot", className }: ToastProps) {
     <div
       role="status"
       aria-live="polite"
+      aria-atomic="true"
       className={clsx(
         message
           ? "inline-flex items-center gap-2.5 rounded-md border-2 border-ink bg-paper px-3.5 py-2 font-mono text-xs text-ink shadow-print"

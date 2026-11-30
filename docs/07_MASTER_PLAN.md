@@ -29,17 +29,17 @@ M1 backend core, M2 lint and fix, M3 safety and saga, M4 landing journey (commit
 ---
 
 ## Phase A. Foundation (6)
-- [x] A1 docs(design): adopt the apricot palette v2, imagery rules and new landing sections (merge `04a_DESIGN_UPDATE_ORANGE.md` into `04_DESIGN_SYSTEM.md`)
+- [x] A1 docs(design): adopt the apricot palette v2, imagery rules and new landing sections (merged into `04_DESIGN_SYSTEM.md`)
 - [x] A2 chore(repo): add .gitattributes, .editorconfig and MIT LICENSE
 - [x] A3 docs(readme): replace README for a solo product project (no event or team wording)
-- [ ] A4 docs(context): remove event, team, demo and 24-hour wording from AGENTS.md and docs; adopt plan v2 and the workflows
+- [x] A4 docs(context): remove event, team, demo and 24-hour wording from AGENTS.md and docs; adopt plan v2 and the workflows (A4a, A4b)
 - [ ] A5 ci(github): add CI (api, web, secrets), PR template, issue templates and dependabot
 - [ ] A6 chore(scripts): add scripts/check (PowerShell and bash) and pre-commit config (ruff, whitespace, gitleaks, conventional commits)
 
 **Exit gate:** CI green on main; `scripts/check` passes locally; GitHub settings applied (see `08_GIT_WORKFLOW.md`).
 
 ## Phase B. Palette fix and the Loom app (M5) (15)
-- [ ] B1 fix(ui): move to palette v2: crimson problem colour, remove turmeric and indigo leftovers, consolidate tokens, fix contrast per the audit in `04a`
+- [ ] B1 fix(ui): move to palette v2: crimson problem colour, remove turmeric and indigo leftovers, consolidate tokens, fix contrast per the contrast audit in `04_DESIGN_SYSTEM.md`
 - [ ] B1b fix(journey): apply the landing review fixes L1 to L8 from `11_LANDING_REVIEW_FIXES.md` (label sample figures, remove dark and mint panels, align nav, roller counts, hero size, text sizes); split into B1b-1 and B1b-2 if needed
 - [ ] B2 feat(web): typed API client, error mapping, SSE helper and a store with toasts; fixture and live modes behave identically
 - [ ] B3 feat(app): app shell and navigation for /app, /app/audit, with spool score and Scan button (sandbox label shown in sandbox mode)

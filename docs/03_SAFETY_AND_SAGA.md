@@ -43,7 +43,7 @@ Algorithm:
 3. Revert (user): run the same compensation stack in reverse for a `merged` patch.
 4. Compensations are idempotent (deleting a missing event is a success).
 
-Settle window: `mail_schedule_send` creates a `sends` row with `due_at = now + SETTLE_SECONDS` (default 20 in demo). Within the window `mail_cancel_send` compensates it. After the window the send is final and the UI marks it "Sent. Can no longer be undone". The patch review screen must show the countdown.
+Settle window: `mail_schedule_send` creates a `sends` row with `due_at = now + SETTLE_SECONDS` (default 20 in sandbox mode). Within the window `mail_cancel_send` compensates it. After the window the send is final and the UI marks it "Sent. Can no longer be undone". The patch review screen must show the countdown.
 
 Fault injection hook: env `FAIL_AT_ACTION=<k>` makes the executor raise before action k. Tests assert that after the failure the workspace snapshot equals the pre-merge snapshot.
 

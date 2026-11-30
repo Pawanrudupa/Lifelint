@@ -2,9 +2,9 @@
 
 ## Brief
 - Subject: a tool that finds broken commitments across mail and calendar and fixes them as reviewable patches.
-- Audience: ordinary busy people (students, freelancers, parents), and hackathon judges seeing it for 3 minutes.
+- Audience: ordinary busy people (students, freelancers, parents) managing scattered commitments.
 - Primary job: make "your promises are threads; here are the ones about to snag" felt in seconds, then let the user review and merge a fix with confidence.
-- Client direction (pinned, follow exactly): a premium, scroll-driven **journey** site in the spirit of the wHACKiest 2026 site (one strong metaphor carrying the whole page, illustrated tactile objects, playful craft). **Light and warm. Not dark. Not "AI slop".** We borrow the principles, not its visuals: that site is retro-computing circuitry; Lifelint is textile.
+- Client direction (pinned, follow exactly): a premium, scroll-driven **journey** site built around one strong metaphor carrying the whole page, with illustrated tactile objects, warm-graded photography, and playful craft. **Light and warm. Not dark. Not "AI slop".**
 
 ## Metaphor (use everywhere, consistently)
 Life is a fabric. Commitments are threads. A violation is a **snag**. A fix is a **patch** (also the developer word for a diff). Merge is **stitching**. Revert is the **seam ripper**. Scanning is the **lint roller**. The health score is a **spool**.

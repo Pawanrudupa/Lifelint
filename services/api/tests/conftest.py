@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -9,7 +10,7 @@ from app.config import get_settings
 
 
 @pytest.fixture()
-def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, Path]:
+def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Path, Path]]:
     """Point WORKSPACE_DB and LIFELINT_DB to temp files and force deterministic mock mode."""
     workspace_db = tmp_path / "workspace.db"
     lifelint_db = tmp_path / "lifelint.db"

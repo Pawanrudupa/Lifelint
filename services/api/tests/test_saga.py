@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Any
 
 import pytest
 from app.db import connect, get_graph_version, workspace_state_hash
@@ -21,7 +22,7 @@ from fastapi.testclient import TestClient
 NOW = "2026-12-01T09:00:00+05:30"
 
 
-def _seed_scan_plan(client: TestClient) -> list[dict[str, object]]:
+def _seed_scan_plan(client: TestClient) -> list[dict[str, Any]]:
     assert client.post("/api/seed/reset").status_code == 200
     assert client.post("/api/scan").status_code == 200
     plan = client.post("/api/patches/plan")

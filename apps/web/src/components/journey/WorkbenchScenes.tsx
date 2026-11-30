@@ -113,6 +113,36 @@ export function TangleWorkbench({ violations }: { violations: Violation[] }) {
   );
 }
 
+const INSPECTION_RULE_ORDER = [
+  "NO_OVERLAP",
+  "PROMISE_HAS_SLOT",
+  "TRAVEL_BUFFER",
+  "DATE_DISAGREEMENT",
+  "DEADLINE_RUNWAY",
+  "RENEWAL_REMINDER",
+  "UNANSWERED_REQUEST",
+] as const;
+
+function groupViolationsByRule(violations: Violation[]) {
+  const buckets = new Map<string, Violation[]>();
+  for (const rule of INSPECTION_RULE_ORDER) {
+    buckets.set(rule, []);
+  }
+  for (const v of violations) {
+    const list = buckets.get(v.invariant);
+    if (list) list.push(v);
+    else buckets.set(v.invariant, [v]);
+  }
+
+  const ordered: Array<{ violation: Violation; groupIndex: number; groupTotal: number }> = [];
+  for (const list of buckets.values()) {
+    for (let i = 0; i < list.length; i += 1) {
+      ordered.push({ violation: list[i], groupIndex: i + 1, groupTotal: list.length });
+    }
+  }
+  return ordered;
+}
+
 export function InspectionWorkbench({
   violations,
   progress,
@@ -127,9 +157,10 @@ export function InspectionWorkbench({
   const swatchRef = useRef<HTMLDivElement | null>(null);
   const [dragging, setDragging] = useState(false);
 
-  const uniqueRules = Array.from(new Set(violations.map((v) => v.invariant))).slice(0, 6);
+  const groupedSnags = React.useMemo(() => groupViolationsByRule(violations), [violations]);
+  const totalSnags = groupedSnags.length;
   const pct = Math.max(0, Math.min(1, progress));
-  const caughtCount = Math.round(pct * violations.length);
+  const caughtCount = Math.round(pct * totalSnags);
 
   const updateFromClientX = (clientX: number) => {
     const el = swatchRef.current;
@@ -138,8 +169,8 @@ export function InspectionWorkbench({
     const ratio = (clientX - rect.left) / Math.max(1, rect.width);
     const clamped = Math.max(0, Math.min(1, ratio));
     onProgressChange(clamped);
-    if (clamped >= 0.9) {
-      onAnnounce?.(`Lint roller spotted all ${violations.length} snags.`);
+    if (Math.round(clamped * totalSnags) >= totalSnags) {
+      onAnnounce?.(`Lint roller spotted all ${totalSnags} snags.`);
     }
   };
 
@@ -147,22 +178,23 @@ export function InspectionWorkbench({
     <div className="hover-card-lift relative flex min-h-[40vh] flex-col justify-between rounded-lg border-2 border-ink bg-paper p-5 shadow-print md:p-7">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <CareLabel tone="snag">
-          SAMPLE · {caughtCount} OF {violations.length} SNAGS SPOTTED
+          SAMPLE · {caughtCount} OF {totalSnags} SNAGS SPOTTED
         </CareLabel>
         <Button
           tone="paper"
           size="sm"
           onClick={() => {
-            const next = pct > 0.85 ? 0.15 : 1;
+            const next = caughtCount >= totalSnags ? 1 / Math.max(1, totalSnags) : 1;
             onProgressChange(next);
+            const nextCaught = Math.round(next * totalSnags);
             onAnnounce?.(
-              next === 1
-                ? `Lint roller swept the week: ${violations.length} of ${violations.length} snags spotted.`
-                : "Lint roller reset to start."
+              nextCaught >= totalSnags
+                ? `Lint roller swept the week: ${totalSnags} of ${totalSnags} snags spotted.`
+                : `Lint roller reset to ${nextCaught} of ${totalSnags} snags.`
             );
           }}
         >
-          {pct > 0.85 ? "Reset roller" : "Run the roller"}
+          {caughtCount >= totalSnags ? "Reset roller" : "Run the roller"}
         </Button>
       </div>
 
@@ -182,26 +214,38 @@ export function InspectionWorkbench({
         role="group"
         aria-label="Draggable lint roller inspection swatch"
       >
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-          {uniqueRules.map((rule, idx) => {
-            const threshold = (idx + 1) / Math.max(1, uniqueRules.length);
-            const lit = pct >= threshold - 0.1;
-            const match = violations.find((v) => v.invariant === rule);
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          {groupedSnags.map(({ violation, groupIndex, groupTotal }, idx) => {
+            const lit = idx < caughtCount;
+            const ruleLabel = violation.invariant.replaceAll("_", " ").toLowerCase();
             return (
               <div
-                key={rule}
+                key={violation.id}
+                data-snag-card={violation.id}
+                data-snag-rule={violation.invariant}
+                data-snag-lit={lit ? "true" : "false"}
                 className={`rounded border-2 px-3 py-2.5 transition-colors duration-200 ${
-                  lit ? "border-snag bg-paper shadow-print" : "border-thread bg-paper/60 opacity-75"
+                  lit ? "border-snag bg-paper shadow-print" : "border-ink/35 bg-paper"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-[11px] font-semibold text-ink">
-                    {rule.replaceAll("_", " ").toLowerCase()}
+                  <span className="font-mono text-xs font-semibold text-ink">
+                    {ruleLabel}
+                    {groupTotal > 1 ? ` · ${groupIndex}/${groupTotal}` : ""}
                   </span>
-                  {lit ? <SnagPin /> : <span className="h-2.5 w-2.5 rounded-full bg-thread" />}
+                  {lit ? (
+                    <SnagPin />
+                  ) : (
+                    <span
+                      className="h-2.5 w-2.5 shrink-0 rounded-full border border-ink/50 bg-thread"
+                      aria-hidden="true"
+                    />
+                  )}
                 </div>
-                <p className="mt-1 line-clamp-2 text-xs text-ink/80">
-                  {match?.title ?? "Commitment thread"}
+                <p
+                  className={`mt-1 line-clamp-2 text-[15px] leading-snug ${lit ? "text-ink" : "text-ink/70"}`}
+                >
+                  {violation.title}
                 </p>
               </div>
             );

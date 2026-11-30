@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { ButtonSvg, NeedleSvg } from "@/components/RisoIllustrations";
+import { Button } from "@/components/ui/Button";
 import { StitchedLink } from "@/components/ui/StitchedLink";
 import { STORY_CHAPTERS } from "./SewingButtonNav";
 
@@ -67,8 +68,8 @@ export function TopAtelierBar({
             <span>Lifelint</span>
           </Link>
 
-          {/* Centered enlarged 7 sewing-button story navigation on lg+ */}
-          <nav aria-label="Story chapters" className="hidden items-center gap-1 lg:flex xl:gap-1.5">
+          {/* Centered 8 sewing-button story navigation on lg+ */}
+          <nav aria-label="Story chapters" className="hidden items-center gap-0.5 lg:flex xl:gap-1">
             {STORY_CHAPTERS.map((ch, idx) => {
               const active = idx === activeIndex;
               return (
@@ -78,13 +79,13 @@ export function TopAtelierBar({
                   onClick={() => onSelect(idx, ch.id)}
                   aria-current={active ? "step" : undefined}
                   aria-label={`Jump to chapter ${idx + 1}: ${ch.label}`}
-                  className={`group inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2 py-1.5 text-xs transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0 xl:px-3 xl:text-[13px] ${
+                  className={`group inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-1.5 py-1.5 text-xs transition-all duration-150 hover:-translate-y-0.5 active:translate-y-0 xl:gap-1.5 xl:px-2.5 xl:text-[13px] ${
                     active
                       ? "border-ink bg-apricot/45 font-semibold text-ink shadow-[2px_2px_0_rgb(var(--ink-rgb)/0.18)]"
                       : "border-transparent bg-transparent font-medium text-ink/80 hover:border-ink/35 hover:bg-apricot-wash/80 hover:text-ink"
                   }`}
                 >
-                  <ButtonSvg className="h-5 w-5 shrink-0 xl:h-6 xl:w-6" active={active} />
+                  <ButtonSvg className="h-4 w-4 shrink-0 xl:h-5 xl:w-5" active={active} />
                   <span className="capitalize">{ch.label}</span>
                 </button>
               );
@@ -99,12 +100,9 @@ export function TopAtelierBar({
             >
               See the proof
             </StitchedLink>
-            <Link
-              href="/app"
-              className="inline-flex shrink-0 items-center justify-center whitespace-nowrap rounded-full border-2 border-ink bg-ink px-4 py-2 text-xs font-semibold uppercase tracking-[0.07em] text-paper shadow-[2px_2px_0_rgb(var(--ink-rgb)/0.2)] transition-all duration-150 hover:-translate-y-0.5 hover:bg-apricot hover:text-ink active:translate-x-[1.5px] active:translate-y-[1.5px] sm:px-5 sm:py-2.5 sm:text-sm"
-            >
+            <Button href="/app" tone="primary" size="sm" className="!px-3.5 !py-2 sm:!px-4">
               Open the Loom
-            </Link>
+            </Button>
           </div>
         </div>
       </header>

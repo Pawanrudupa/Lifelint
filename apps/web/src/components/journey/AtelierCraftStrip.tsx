@@ -6,6 +6,7 @@ import { SpoolSvg, ThimbleSvg } from "@/components/RisoIllustrations";
 export function AtelierCraftStrip() {
   return (
     <section
+      id="workbench-gallery"
       aria-label="Lifelint tactile workbench gallery"
       className="relative z-10 mx-auto max-w-6xl px-6 py-12 md:px-10 md:py-16"
     >

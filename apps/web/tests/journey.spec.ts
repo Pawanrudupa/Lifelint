@@ -45,9 +45,34 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
       );
     expect(heroImgBroken).toEqual([]);
 
+    // Confirm header "Open the Loom" CTA matches Hero primary CTA style (apricot fill, ink text, ink border)
+    const headerCta = page.locator("header").getByRole("link", { name: "Open the Loom" });
+    const heroCta = hero.getByRole("link", { name: "Open the Loom" });
+    const headerCtaStyle = await headerCta.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return {
+        bg: s.backgroundColor,
+        color: s.color,
+        border: s.borderTopColor,
+        shadow: s.boxShadow,
+      };
+    });
+    const heroCtaStyle = await heroCta.evaluate((el) => {
+      const s = getComputedStyle(el);
+      return {
+        bg: s.backgroundColor,
+        color: s.color,
+        border: s.borderTopColor,
+        shadow: s.boxShadow,
+      };
+    });
+    expect(headerCtaStyle).toEqual(heroCtaStyle);
+    expect(headerCtaStyle.bg).toBe("rgb(247, 169, 108)");
+    expect(headerCtaStyle.color).toBe("rgb(31, 24, 21)");
+
     // Confirm top nav bar never overlaps Hero primary CTA
     const navBox = await page.locator("header").boundingBox();
-    const heroCtaBox = await hero.getByRole("link", { name: "Open the Loom" }).boundingBox();
+    const heroCtaBox = await heroCta.boundingBox();
     expect(navBox).not.toBeNull();
     expect(heroCtaBox).not.toBeNull();
     if (navBox && heroCtaBox) {
@@ -67,11 +92,13 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     await ledger.getByRole("button", { name: "After patches" }).click();
     await expect(ledger.getByText("43 → 100")).toBeVisible();
 
-    // Ch 2: Roller button + live status announcement
+    // Ch 2: Roller button + 8 snag cards live announcement
+    const ch2 = page.locator("#chapter-roller");
     await topNav.getByRole("button", { name: "Jump to chapter 2: roller" }).click();
-    await page.waitForTimeout(1200);
-    await page.getByRole("button", { name: "Run the roller" }).click();
-    await expect(page.getByText("SAMPLE · 8 OF 8 SNAGS SPOTTED", { exact: true })).toBeVisible();
+    await page.waitForTimeout(1150);
+    await ch2.getByRole("button", { name: "Run the roller" }).click();
+    await expect(ch2.getByText("SAMPLE · 8 OF 8 SNAGS SPOTTED", { exact: true })).toBeVisible();
+    await expect(ch2.locator('[data-snag-lit="true"]')).toHaveCount(8);
     await expect(page.getByRole("status")).toContainText("Lint roller swept the week");
 
     // Ch 4: Attach patch -> score 43 -> 67
@@ -240,6 +267,129 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     expect((await request.get("/robots.txt")).status()).toBe(200);
     expect((await request.get("/sitemap.xml")).status()).toBe(200);
     expect((await request.get("/opengraph-image")).status()).toBe(200);
+  });
+
+  test("chapter 2 renders 8 rule-grouped snag cards and keeps counter synced across Run and drag", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/", { waitUntil: "networkidle" });
+    await page.waitForTimeout(1000);
+
+    const topNav = page.locator('nav[aria-label="Story chapters"]');
+    const ch2 = page.locator("#chapter-roller");
+    await topNav.getByRole("button", { name: "Jump to chapter 2: roller" }).click();
+    await page.waitForTimeout(1150);
+
+    const snagCards = ch2.locator("[data-snag-card]");
+    await expect(snagCards).toHaveCount(8);
+    const rulesOrder = await snagCards.evaluateAll((els) =>
+      els.map((el) => el.getAttribute("data-snag-rule"))
+    );
+    expect(rulesOrder).toEqual([
+      "NO_OVERLAP",
+      "PROMISE_HAS_SLOT",
+      "PROMISE_HAS_SLOT",
+      "TRAVEL_BUFFER",
+      "DATE_DISAGREEMENT",
+      "DEADLINE_RUNWAY",
+      "RENEWAL_REMINDER",
+      "UNANSWERED_REQUEST",
+    ]);
+
+    const assertCounterMatchesLit = async (expectedCount?: number) => {
+      const labelText = (await ch2.locator(".care-label").textContent()) ?? "";
+      const match = labelText.match(/(\d+)\s+OF\s+8\s+SNAGS\s+SPOTTED/i);
+      expect(match, `Unexpected counter label: ${labelText}`).not.toBeNull();
+      const count = Number(match![1]);
+      if (expectedCount !== undefined) {
+        expect(count).toBe(expectedCount);
+      }
+      await expect(ch2.locator('[data-snag-lit="true"]')).toHaveCount(count);
+      return count;
+    };
+
+    await assertCounterMatchesLit();
+
+    const swatch = ch2.getByRole("group", { name: "Draggable lint roller inspection swatch" });
+    const swatchBox = await swatch.boundingBox();
+    expect(swatchBox).not.toBeNull();
+    if (swatchBox) {
+      await page.mouse.move(swatchBox.x + 20, swatchBox.y + swatchBox.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(
+        swatchBox.x + swatchBox.width * 0.5,
+        swatchBox.y + swatchBox.height / 2,
+        {
+          steps: 6,
+        }
+      );
+      const midCount = await assertCounterMatchesLit();
+      expect(midCount).toBeGreaterThanOrEqual(3);
+      expect(midCount).toBeLessThanOrEqual(5);
+
+      await page.mouse.move(
+        swatchBox.x + swatchBox.width * 0.96,
+        swatchBox.y + swatchBox.height / 2,
+        {
+          steps: 6,
+        }
+      );
+      await page.mouse.up();
+      await assertCounterMatchesLit(8);
+    }
+
+    await ch2.getByRole("button", { name: "Reset roller" }).click();
+    await assertCounterMatchesLit(1);
+    await ch2.getByRole("button", { name: "Run the roller" }).click();
+    await assertCounterMatchesLit(8);
+    await expect(page.getByRole("status")).toContainText("Lint roller swept the week");
+  });
+
+  test("navigation maps every section and updates aria-current when scrolling", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/", { waitUntil: "networkidle" });
+    await page.waitForTimeout(1100);
+
+    const topNav = page.locator('nav[aria-label="Story chapters"]');
+    await expect(topNav.locator("button")).toHaveCount(8);
+
+    // Initial state (hero/tangle)
+    await expect(topNav.locator('button[aria-current="step"]')).toHaveCount(1);
+    await expect(topNav.locator('button[aria-current="step"]')).toContainText(/tangle/i);
+
+    // Scroll through horizontal chapters via top nav + verify aria-current tracks each panel
+    const navSequence = [
+      { label: "Jump to chapter 1: tangle", expected: /tangle/i },
+      { label: "Jump to chapter 2: roller", expected: /roller/i },
+      { label: "Jump to chapter 3: pattern", expected: /pattern/i },
+      { label: "Jump to chapter 4: patch", expected: /patch/i },
+      { label: "Jump to chapter 5: seal", expected: /seal/i },
+    ];
+    for (const step of navSequence) {
+      await topNav.getByRole("button", { name: step.label }).click();
+      await page.waitForTimeout(1150);
+      await expect(topNav.locator('button[aria-current="step"]')).toContainText(step.expected);
+    }
+
+    // Native scrolling through vertical bottom sections: proof, gallery (stays proof), safety, begin
+    const verticalChecks = [
+      { id: "chapter-proof", expected: /proof/i },
+      { id: "workbench-gallery", expected: /proof/i },
+      { id: "chapter-safety", expected: /safety/i },
+      { id: "chapter-begin", expected: /begin/i },
+    ];
+    for (const item of verticalChecks) {
+      await page.evaluate((elId) => {
+        const el = document.getElementById(elId);
+        el?.scrollIntoView({ behavior: "instant", block: "center" });
+      }, item.id);
+      await page.waitForTimeout(150);
+      await expect(topNav.locator('button[aria-current="step"]')).toHaveCount(1);
+      await expect(topNav.locator('button[aria-current="step"]')).toContainText(item.expected);
+    }
   });
 
   test("4x CPU throttling keeps ThreadCanvas and scroll responsive", async ({ page, context }) => {

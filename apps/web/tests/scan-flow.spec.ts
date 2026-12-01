@@ -72,34 +72,65 @@ test.describe("Scan flow, lint-roller sweep, and progress chips (/app)", () => {
 
     // Track step advancement in real DOM while scanning runs
     await expect(panel.locator('[data-scan-step="ingest"]')).toBeVisible();
-    await expect(panel.locator('[data-scan-step="lint"][data-scan-step-state="done"]')).toBeVisible(
-      {
-        timeout: 5000,
-      }
-    );
 
-    // When done: roller leaves grid, all 4 steps are done, summary counts, 8 snags & 5 pins appear, focus stays on Scan button
-    await expect(scanBtn).toBeEnabled();
+    // When done: roller leaves grid, steps collapse to a compact summary line + "Show steps" toggle,
+    // summary/toast do not overlap the grid or rail, and focus stays on Scan button
+    await expect(scanBtn).toBeEnabled({ timeout: 5000 });
     await expect(scanBtn).toHaveAttribute("aria-busy", "false");
     await expect(scanBtn).toBeFocused();
     await expect(page.getByTestId("lint-roller-sweep")).toHaveCount(0);
 
+    await expect(page.getByTestId("scan-summary-compact")).toHaveText(
+      "Checked your week: 12 messages read, 8 snags found, 1 message set aside"
+    );
+    await expect(panel.locator("[data-scan-step]")).toHaveCount(0);
+
+    const showStepsToggle = page.getByRole("button", { name: "Show steps" });
+    await expect(showStepsToggle).toHaveAttribute("aria-expanded", "false");
+    await showStepsToggle.click();
+    await expect(showStepsToggle).toHaveAttribute("aria-expanded", "true");
     for (const stepId of ["ingest", "extract", "graph", "lint"]) {
       await expect(panel.locator(`[data-scan-step="${stepId}"]`)).toHaveAttribute(
         "data-scan-step-state",
         "done"
       );
     }
+    await showStepsToggle.click();
+    await expect(showStepsToggle).toHaveAttribute("aria-expanded", "false");
+    await expect(panel.locator("[data-scan-step]")).toHaveCount(0);
 
-    const summaryCounts = page.getByTestId("scan-summary-counts");
-    await expect(summaryCounts).toContainText("Read 12 messages");
-    await expect(summaryCounts).toContainText("Found 8 commitments");
-    await expect(summaryCounts).toContainText("Set aside 1 suspicious message");
-    await expect(summaryCounts).toContainText("Found 8 snags");
-
+    // Single live announcement path: scan-live-status is live; completion toast is visual-only above the grid
     await expect(page.getByTestId("scan-live-status")).toHaveText(
       "Scan finished. Found 8 snags, 1 message set aside."
     );
+    await expect(page.locator('header [role="status"]')).toHaveCount(1);
+    await expect(page.locator("header [aria-live]")).toHaveCount(1);
+    const appToast = page.getByTestId("app-toast");
+    await expect(appToast).toBeVisible();
+    await expect(appToast).toContainText("Inspection complete.");
+    await expect(appToast).toHaveAttribute("aria-hidden", "true");
+    await expect(appToast.locator('[role="status"], [aria-live]')).toHaveCount(0);
+
+    const overlapIssues = await page.evaluate(() => {
+      const toastBox = document
+        .querySelector<HTMLElement>('[data-testid="app-toast"]')
+        ?.getBoundingClientRect();
+      const gridBox = document
+        .querySelector<HTMLElement>('[data-testid="week-loom-desktop"]')
+        ?.getBoundingClientRect();
+      const railBox = document
+        .querySelector<HTMLElement>('[data-testid="loom-rail"]')
+        ?.getBoundingClientRect();
+      if (!toastBox || !gridBox || !railBox) return ["Missing toast/grid/rail boxes"];
+      const intersects = (a: DOMRect, b: DOMRect) =>
+        !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom);
+      const issues: string[] = [];
+      if (intersects(toastBox, gridBox)) issues.push("Toast overlaps desktop grid");
+      if (intersects(toastBox, railBox)) issues.push("Toast overlaps snag rail");
+      return issues;
+    });
+    expect(overlapIssues).toEqual([]);
+
     await expect(page.getByTestId("loom-rail").locator("[data-snag-rail-item]")).toHaveCount(8);
     await expect(page.getByTestId("week-loom-desktop").locator("[data-snag-pin]")).toHaveCount(5);
 
@@ -135,7 +166,9 @@ test.describe("Scan flow, lint-roller sweep, and progress chips (/app)", () => {
     expect(reducedTrack).toEqual({ transform: "none", transitionDuration: "0s" });
 
     await expect(scanBtn).toBeEnabled();
-    await expect(page.getByTestId("scan-summary-counts")).toContainText("Found 8 snags");
+    await expect(page.getByTestId("scan-summary-compact")).toHaveText(
+      "Checked your week: 12 messages read, 8 snags found, 1 message set aside"
+    );
 
     const pinAnimation = await page
       .getByTestId("week-loom-desktop")

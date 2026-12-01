@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
 import { NeedleSvg, SnagKnotMark } from "@/components/RisoIllustrations";
@@ -80,7 +80,9 @@ export function AppShell({ activeTab, isSandbox = true, children }: AppShellProp
   const resetWorkspace = useLoomStore((s) => s.resetWorkspace);
   const runSafetyCheck = useLoomStore((s) => s.runSafetyCheck);
 
+  const stepsListId = useId();
   const [confirmingReset, setConfirmingReset] = useState(false);
+  const [stepsExpanded, setStepsExpanded] = useState(false);
   const scanTriggeredRef = useRef(false);
   const wasScanningRef = useRef(false);
 
@@ -103,6 +105,7 @@ export function AppShell({ activeTab, isSandbox = true, children }: AppShellProp
   function handleScanClick() {
     if (isScanning || loadingWorkspace) return;
     scanTriggeredRef.current = true;
+    setStepsExpanded(false);
     void runScan();
   }
 
@@ -216,7 +219,7 @@ export function AppShell({ activeTab, isSandbox = true, children }: AppShellProp
                 aria-live="polite"
                 data-testid="scan-live-status"
                 className={
-                  liveAnnouncement
+                  isScanning && liveAnnouncement
                     ? "basis-full font-mono text-xs text-ink/80 sm:basis-auto"
                     : "sr-only"
                 }
@@ -292,65 +295,76 @@ export function AppShell({ activeTab, isSandbox = true, children }: AppShellProp
           ) : null}
 
           {showScanProgress ? (
-            <div data-testid="scan-progress-panel" className="mt-3 border-t border-ink/15 pt-2.5">
-              <ul aria-label="Scan progress steps" className="flex flex-wrap items-center gap-2">
-                {SCAN_STEPS.map((step, idx) => {
-                  const state: "waiting" | "running" | "done" =
-                    scanStatus === "done"
-                      ? "done"
-                      : scanMachine.phase === "scanning" && idx <= scanMachine.highestCompletedStep
-                        ? "done"
-                        : idx === scanStepIndex
-                          ? "running"
-                          : "waiting";
+            <div data-testid="scan-progress-panel" className="mt-2.5 border-t border-ink/15 pt-2.5">
+              {scanStatus === "done" && scanMachine.phase === "done" ? (
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p data-testid="scan-summary-compact" className="font-mono text-xs text-ink">
+                    {scanMachine.compactSummary}
+                  </p>
+                  <Button
+                    type="button"
+                    tone="paper"
+                    size="sm"
+                    aria-expanded={stepsExpanded}
+                    aria-controls={stepsListId}
+                    onClick={() => setStepsExpanded((open) => !open)}
+                  >
+                    Show steps
+                  </Button>
+                </div>
+              ) : null}
 
-                  return (
-                    <li
-                      key={step.id}
-                      data-scan-step={step.id}
-                      data-scan-step-state={state}
-                      className={clsx(
-                        "care-label inline-flex items-center gap-1.5 px-3 py-1 pl-5 font-mono text-xs text-ink",
-                        state === "done"
-                          ? "border-l-4 border-l-healed bg-paper"
-                          : state === "running"
-                            ? "border-l-4 border-l-apricot-deep bg-apricot-wash"
-                            : "bg-cotton/85 text-ink/75"
-                      )}
-                    >
-                      <StepStateIcon state={state} />
-                      <span>{step.label}</span>
-                      <span
+              {isScanning || (scanStatus === "done" && stepsExpanded) ? (
+                <ul
+                  id={stepsListId}
+                  aria-label="Scan progress steps"
+                  className={clsx(
+                    "flex flex-wrap items-center gap-2",
+                    scanStatus === "done" && "mt-2"
+                  )}
+                >
+                  {SCAN_STEPS.map((step, idx) => {
+                    const state: "waiting" | "running" | "done" =
+                      scanStatus === "done"
+                        ? "done"
+                        : scanMachine.phase === "scanning" &&
+                            idx <= scanMachine.highestCompletedStep
+                          ? "done"
+                          : idx === scanStepIndex
+                            ? "running"
+                            : "waiting";
+
+                    return (
+                      <li
+                        key={step.id}
+                        data-scan-step={step.id}
+                        data-scan-step-state={state}
                         className={clsx(
-                          "rounded border px-1.5 py-0.5 text-xs font-semibold",
+                          "care-label inline-flex items-center gap-1.5 px-3 py-1 pl-5 font-mono text-xs text-ink",
                           state === "done"
-                            ? "border-healed/50 bg-paper text-healed"
+                            ? "border-l-4 border-l-healed bg-paper"
                             : state === "running"
-                              ? "border-ink/40 bg-paper text-ink"
-                              : "border-thread bg-paper text-ink/75"
+                              ? "border-l-4 border-l-apricot-deep bg-apricot-wash"
+                              : "bg-cotton/85 text-ink/75"
                         )}
                       >
-                        {state}
-                      </span>
-                    </li>
-                  );
-                })}
-              </ul>
-
-              {scanStatus === "done" && scanMachine.phase === "done" ? (
-                <ul
-                  aria-label="Scan result counts"
-                  data-testid="scan-summary-counts"
-                  className="mt-2 flex flex-wrap items-center gap-2 font-mono text-xs text-ink"
-                >
-                  {scanMachine.summaryLines.map((line) => (
-                    <li
-                      key={line}
-                      className="rounded border border-ink/25 bg-cotton/80 px-2 py-0.5 text-ink"
-                    >
-                      {line}
-                    </li>
-                  ))}
+                        <StepStateIcon state={state} />
+                        <span>{step.label}</span>
+                        <span
+                          className={clsx(
+                            "rounded border px-1.5 py-0.5 text-xs font-semibold",
+                            state === "done"
+                              ? "border-healed/50 bg-paper text-healed"
+                              : state === "running"
+                                ? "border-ink/40 bg-paper text-ink"
+                                : "border-thread bg-paper text-ink/75"
+                          )}
+                        >
+                          {state}
+                        </span>
+                      </li>
+                    );
+                  })}
                 </ul>
               ) : null}
             </div>
@@ -361,8 +375,21 @@ export function AppShell({ activeTab, isSandbox = true, children }: AppShellProp
       <main
         id="main-content"
         tabIndex={-1}
-        className="mx-auto max-w-[1380px] px-3 pb-20 pt-6 outline-none sm:px-6"
+        className={clsx(
+          "mx-auto max-w-[1380px] px-3 pb-20 outline-none sm:px-6",
+          toast ? "pt-3" : "pt-6"
+        )}
       >
+        {toast ? (
+          <div
+            aria-hidden="true"
+            data-testid="app-toast"
+            className="mb-3 flex justify-center sm:justify-end"
+          >
+            <Toast message={toast.message} tone={toast.tone} live={false} />
+          </div>
+        ) : null}
+
         {devToolsEnabled && safetyCheckResult ? (
           <section
             aria-label="Safety check outcome"
@@ -389,14 +416,6 @@ export function AppShell({ activeTab, isSandbox = true, children }: AppShellProp
 
         {children}
       </main>
-
-      <div className="pointer-events-none fixed bottom-4 right-4 z-50 max-w-[calc(100vw-2rem)]">
-        <Toast
-          message={toast?.message ?? null}
-          tone={toast?.tone ?? "apricot"}
-          className="pointer-events-auto"
-        />
-      </div>
     </div>
   );
 }

@@ -97,6 +97,7 @@ describe("scan-machine", () => {
         snagsCount: 8,
         readMessagesCount: 12,
       },
+      compactSummary: "Checked your week: 12 messages read, 8 snags found, 1 message set aside",
       summaryLines: [
         "Read 12 messages",
         "Found 8 commitments",

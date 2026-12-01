@@ -7,19 +7,23 @@ import { SnagKnotMark } from "@/components/RisoIllustrations";
 interface ToastProps {
   message: string | null;
   tone?: "healed" | "apricot" | "snag";
+  live?: boolean;
   className?: string;
 }
 
-export function Toast({ message, tone = "apricot", className }: ToastProps) {
+export function Toast({ message, tone = "apricot", live = true, className }: ToastProps) {
   return (
     <div
-      role="status"
-      aria-live="polite"
-      aria-atomic="true"
+      role={live ? "status" : undefined}
+      aria-live={live ? "polite" : undefined}
+      aria-atomic={live ? "true" : undefined}
+      aria-hidden={live ? undefined : "true"}
       className={clsx(
         message
           ? "inline-flex items-center gap-2.5 rounded-md border-2 border-ink bg-paper px-3.5 py-2 font-mono text-xs text-ink shadow-print"
-          : "sr-only",
+          : live
+            ? "sr-only"
+            : "hidden",
         className
       )}
     >

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
 import { NeedleSvg, SnagKnotMark } from "@/components/RisoIllustrations";
@@ -8,7 +8,52 @@ import { SpoolMeter } from "@/components/SpoolMeter";
 import { Toast } from "@/components/Toast";
 import { Button } from "@/components/ui/Button";
 import { isDevToolsEnabled } from "@/lib/api";
+import { SCAN_ACTIVE_STATUS_LABEL, SCAN_STEPS } from "@/lib/scan-machine";
 import { useLoomStore } from "@/store/loomStore";
+
+function StepStateIcon({ state }: { state: "waiting" | "running" | "done" }) {
+  if (state === "done") {
+    return (
+      <svg
+        viewBox="0 0 16 16"
+        className="h-3.5 w-3.5 shrink-0 text-healed"
+        fill="none"
+        aria-hidden="true"
+      >
+        <path
+          d="M3.5 8.5 L6.5 11.5 L12.5 4.5"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    );
+  }
+  if (state === "running") {
+    return (
+      <svg
+        viewBox="0 0 16 16"
+        className="h-3.5 w-3.5 shrink-0 text-ink"
+        fill="none"
+        aria-hidden="true"
+      >
+        <circle cx="8" cy="8" r="5" stroke="currentColor" strokeWidth="1.8" />
+        <circle cx="8" cy="8" r="2.2" fill="currentColor" />
+      </svg>
+    );
+  }
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      className="h-3.5 w-3.5 shrink-0 text-ink/75"
+      fill="none"
+      aria-hidden="true"
+    >
+      <circle cx="8" cy="8" r="4.5" stroke="currentColor" strokeWidth="1.6" strokeDasharray="2 2" />
+    </svg>
+  );
+}
 
 export type AppNavTab = "loom" | "audit";
 
@@ -22,6 +67,8 @@ export function AppShell({ activeTab, isSandbox = true, children }: AppShellProp
   const isSampleMode = useLoomStore((s) => s.isSampleMode);
   const hasScanned = useLoomStore((s) => s.hasScanned);
   const scanStatus = useLoomStore((s) => s.scanStatus);
+  const scanStepIndex = useLoomStore((s) => s.scanStepIndex);
+  const scanMachine = useLoomStore((s) => s.scanMachine);
   const scanProgressLabel = useLoomStore((s) => s.scanProgressLabel);
   const score = useLoomStore((s) => s.score);
   const loadingWorkspace = useLoomStore((s) => s.loadingWorkspace);
@@ -34,13 +81,37 @@ export function AppShell({ activeTab, isSandbox = true, children }: AppShellProp
   const runSafetyCheck = useLoomStore((s) => s.runSafetyCheck);
 
   const [confirmingReset, setConfirmingReset] = useState(false);
+  const scanTriggeredRef = useRef(false);
+  const wasScanningRef = useRef(false);
 
   const devToolsEnabled = isDevToolsEnabled();
   const isScanning = scanStatus === "scanning";
+  const showScanProgress = scanStatus === "scanning" || scanStatus === "done";
   const displayedScore = hasScanned && score ? score.score : null;
   const openHigh = hasScanned && score ? score.open.high : null;
   const openMedium = hasScanned && score ? score.open.medium : null;
   const openLow = hasScanned && score ? score.open.low : null;
+
+  useEffect(() => {
+    if (wasScanningRef.current && !isScanning && scanTriggeredRef.current) {
+      scanTriggeredRef.current = false;
+      document.getElementById("scan-week-button")?.focus({ preventScroll: true });
+    }
+    wasScanningRef.current = isScanning;
+  }, [isScanning]);
+
+  function handleScanClick() {
+    if (isScanning || loadingWorkspace) return;
+    scanTriggeredRef.current = true;
+    void runScan();
+  }
+
+  const liveAnnouncement =
+    scanStatus === "scanning" && scanStepIndex !== null
+      ? `${SCAN_ACTIVE_STATUS_LABEL}: ${SCAN_STEPS[scanStepIndex]?.label ?? ""}`
+      : scanStatus === "done"
+        ? (scanProgressLabel ?? "")
+        : "";
 
   async function handleConfirmReset() {
     const ok = await resetWorkspace();
@@ -143,23 +214,25 @@ export function AppShell({ activeTab, isSandbox = true, children }: AppShellProp
               <span
                 role="status"
                 aria-live="polite"
+                data-testid="scan-live-status"
                 className={
-                  scanProgressLabel
+                  liveAnnouncement
                     ? "basis-full font-mono text-xs text-ink/80 sm:basis-auto"
                     : "sr-only"
                 }
               >
-                {scanProgressLabel ?? ""}
+                {liveAnnouncement}
               </span>
 
               <Button
+                id="scan-week-button"
                 tone="primary"
                 size="sm"
-                onClick={() => void runScan()}
+                onClick={handleScanClick}
                 disabled={isScanning || loadingWorkspace}
                 aria-busy={isScanning}
               >
-                {isScanning ? "Scanning week..." : "Scan my week"}
+                {isScanning ? "Checking..." : "Scan my week"}
               </Button>
 
               {isSandbox ? (
@@ -215,6 +288,71 @@ export function AppShell({ activeTab, isSandbox = true, children }: AppShellProp
                   Cancel
                 </Button>
               </div>
+            </div>
+          ) : null}
+
+          {showScanProgress ? (
+            <div data-testid="scan-progress-panel" className="mt-3 border-t border-ink/15 pt-2.5">
+              <ul aria-label="Scan progress steps" className="flex flex-wrap items-center gap-2">
+                {SCAN_STEPS.map((step, idx) => {
+                  const state: "waiting" | "running" | "done" =
+                    scanStatus === "done"
+                      ? "done"
+                      : scanMachine.phase === "scanning" && idx <= scanMachine.highestCompletedStep
+                        ? "done"
+                        : idx === scanStepIndex
+                          ? "running"
+                          : "waiting";
+
+                  return (
+                    <li
+                      key={step.id}
+                      data-scan-step={step.id}
+                      data-scan-step-state={state}
+                      className={clsx(
+                        "care-label inline-flex items-center gap-1.5 px-3 py-1 pl-5 font-mono text-xs text-ink",
+                        state === "done"
+                          ? "border-l-4 border-l-healed bg-paper"
+                          : state === "running"
+                            ? "border-l-4 border-l-apricot-deep bg-apricot-wash"
+                            : "bg-cotton/85 text-ink/75"
+                      )}
+                    >
+                      <StepStateIcon state={state} />
+                      <span>{step.label}</span>
+                      <span
+                        className={clsx(
+                          "rounded border px-1.5 py-0.5 text-xs font-semibold",
+                          state === "done"
+                            ? "border-healed/50 bg-paper text-healed"
+                            : state === "running"
+                              ? "border-ink/40 bg-paper text-ink"
+                              : "border-thread bg-paper text-ink/75"
+                        )}
+                      >
+                        {state}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+
+              {scanStatus === "done" && scanMachine.phase === "done" ? (
+                <ul
+                  aria-label="Scan result counts"
+                  data-testid="scan-summary-counts"
+                  className="mt-2 flex flex-wrap items-center gap-2 font-mono text-xs text-ink"
+                >
+                  {scanMachine.summaryLines.map((line) => (
+                    <li
+                      key={line}
+                      className="rounded border border-ink/25 bg-cotton/80 px-2 py-0.5 text-ink"
+                    >
+                      {line}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </div>
           ) : null}
         </div>

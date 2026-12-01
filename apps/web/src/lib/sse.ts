@@ -5,7 +5,7 @@ import { ApiError } from "@/lib/errors";
 
 const MAX_RECONNECT_TRIES = 3;
 const DEFAULT_BACKOFF_MS = 400;
-const DEFAULT_FIXTURE_STEP_MS = 120;
+const DEFAULT_FIXTURE_STEP_MS = 220;
 
 export interface SubscribeScanEventsOptions {
   useFixtures?: boolean;

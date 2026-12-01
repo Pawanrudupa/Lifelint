@@ -43,7 +43,7 @@ M1 backend core, M2 lint and fix, M3 safety and saga, M4 landing journey (commit
 - [x] B1b fix(journey): apply the landing review fixes L1 to L8 from `11_LANDING_REVIEW_FIXES.md` (label sample figures, remove dark and mint panels, align nav, roller counts, hero size, text sizes); split into B1b-1 and B1b-2 if needed
 - [x] B2 feat(web): typed API client, error mapping, SSE helper and a store with toasts; fixture and live modes behave identically
 - [x] B3 feat(app): app shell and navigation for /app, /app/audit, with spool score and Scan button (sandbox label shown in sandbox mode)
-- [ ] B4 feat(loom): WeekLoom semantic grid (per-day lists, focusable events, time rows) with event, work-block and reminder rendering
+- [x] B4 feat(loom): WeekLoom semantic grid (per-day lists, focusable events, time rows) with event, work-block and reminder rendering
 - [ ] B5 feat(loom): snag pins and the snag rail (care labels, urgency order, focus and scroll to slot)
 - [ ] B6 feat(scan): scan flow with lint-roller animation and live progress labels from SSE
 - [ ] B7 feat(patch): patch list and review layout with StitchPlan, verification label and policy badges

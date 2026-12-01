@@ -120,4 +120,25 @@ test.describe("Lifelint visual regression snapshots", () => {
     }
     await context.close();
   });
+
+  test("desktop 1440x900 /app WeekLoom matches snapshot", async ({ browser }, testInfo) => {
+    const compare =
+      testInfo.config.updateSnapshots === "all" ||
+      testInfo.config.updateSnapshots === "changed" ||
+      hasPlatformSnapshots();
+
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      reducedMotion: "reduce",
+    });
+    const page = await context.newPage();
+    await page.goto("/app", { waitUntil: "networkidle" });
+    await page.getByTestId("week-loom-desktop").waitFor({ state: "visible" });
+    await page.evaluate(() => document.fonts?.ready);
+
+    if (compare) {
+      await expect(page).toHaveScreenshot("desktop-app-loom-1440.png", { maxDiffPixelRatio: 0.02 });
+    }
+    await context.close();
+  });
 });

@@ -45,9 +45,13 @@ describe("loomStore", () => {
     });
     expect(store.getState().patches).toHaveLength(5);
 
+    store.getState().selectEvent("e02");
+    expect(store.getState().selectedEventId).toBe("e02");
+
     await store.getState().resetWorkspace();
     expect(store.getState().hasScanned).toBe(false);
     expect(store.getState().score).toBeNull();
+    expect(store.getState().selectedEventId).toBeNull();
     expect(store.getState().violations).toEqual([]);
     expect(store.getState().patches).toEqual([]);
   });
@@ -226,6 +230,9 @@ describe("loomStore", () => {
     await store.getState().loadWorkspace();
     expect(store.getState().auditIsSample).toBe(false);
     expect(store.getState().chainValid).toBe(true);
+    expect(store.getState().selectedEventId).toBeNull();
+    store.getState().selectEvent("e02");
+    expect(store.getState().selectedEventId).toBe("e02");
 
     const pendingMerge = store.getState().mergePatch("p_001");
     expect(store.getState().mergingPatchId).toBe("p_001");

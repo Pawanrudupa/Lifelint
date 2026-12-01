@@ -192,6 +192,7 @@ const PAIRS = [
   { name: "snag (#B3123F) on cotton (SnagPin, ThreadCanvas)", fg: C.snag, bg: C.cotton, min: 4.5, where: "SnagPin, Workbench" },
   { name: "snag (#B3123F) on paper (pill, global-error, canvas)", fg: C.snag, bg: C.paper, min: 4.5, where: "BastingStitchTimeline, global-error, canvas" },
   { name: "snag (#B3123F) on apricot-wash (crimson snag over wash)", fg: C.snag, bg: C["apricot-wash"], min: 4.5, where: "Cross-check highlight" },
+  { name: "paper on snag (#FDFCF7 on #B3123F) (SnagPin badge)", fg: C.paper, bg: C.snag, min: 4.5, where: "WeekLoom SnagPin number badge" },
   { name: "healed (#237857) on paper (verified stitch label)", fg: C.healed, bg: C.paper, min: 4.5, where: "CareLabel healed, Proof bar" },
   { name: "healed (#237857) on apricot-wash/75 over paper (attached)", fg: C.healed, bg: blend(C["apricot-wash"], C.paper, 0.75), min: 4.5, where: "PatchWorkbench attached" },
   { name: "paper on ink (TopAtelierBar ticker)", fg: C.paper, bg: C.ink, min: 4.5, where: "TopAtelierBar ticker" },

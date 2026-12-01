@@ -1,10 +1,15 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useCallback, useEffect, useMemo } from "react";
+import cn from "clsx";
 import { CareLabel } from "@/components/CareLabel";
 import { SnagKnotMark } from "@/components/RisoIllustrations";
 import { AppShell } from "@/components/app/AppShell";
+import { GridSnagOverlay } from "@/components/app/GridSnagOverlay";
+import { SnagRail } from "@/components/app/SnagRail";
 import { WeekLoom } from "@/components/app/WeekLoom";
+import { buildWeekLayout, type DayColumnLayout } from "@/lib/loom-layout";
+import { layoutSnags } from "@/lib/snags";
 import { useLoomStore } from "@/store/loomStore";
 
 export function AppLoomView() {
@@ -16,11 +21,59 @@ export function AppLoomView() {
   const patches = useLoomStore((s) => s.patches);
   const selectedEventId = useLoomStore((s) => s.selectedEventId);
   const selectEvent = useLoomStore((s) => s.selectEvent);
+  const selectedViolationId = useLoomStore((s) => s.selectedViolationId);
+  const selectViolation = useLoomStore((s) => s.selectViolation);
   const loadWorkspace = useLoomStore((s) => s.loadWorkspace);
 
   useEffect(() => {
     void loadWorkspace();
   }, [loadWorkspace]);
+
+  const weekLayout = useMemo(() => (loom ? buildWeekLayout(loom) : null), [loom]);
+
+  const snagPlacement = useMemo(() => {
+    if (!weekLayout || !hasScanned) return null;
+    return layoutSnags(violations, weekLayout);
+  }, [weekLayout, hasScanned, violations]);
+
+  const selectedSnag = useMemo(() => {
+    if (!snagPlacement || !selectedViolationId) return null;
+    return snagPlacement.snags.find((s) => s.violation.id === selectedViolationId) ?? null;
+  }, [snagPlacement, selectedViolationId]);
+
+  const highlightedEventIds = useMemo(() => {
+    const ids = new Set<string>();
+    if (selectedSnag) {
+      for (const id of selectedSnag.anchor.relatedEventIds) {
+        ids.add(id);
+      }
+    }
+    return ids;
+  }, [selectedSnag]);
+
+  const handleSelectViolation = useCallback(
+    (violationId: string | null, options: { scrollToSlot?: boolean } = {}) => {
+      selectViolation(violationId);
+      if (violationId) {
+        selectEvent(null);
+      }
+      if (violationId && options.scrollToSlot) {
+        const prefersReduced =
+          typeof window !== "undefined" &&
+          typeof window.matchMedia === "function" &&
+          window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const targetEl = document.querySelector<HTMLElement>(`[data-snag-slot="${violationId}"]`);
+        if (targetEl && targetEl.offsetParent !== null) {
+          targetEl.scrollIntoView({
+            block: "center",
+            inline: "nearest",
+            behavior: prefersReduced ? "auto" : "smooth",
+          });
+        }
+      }
+    },
+    [selectViolation, selectEvent]
+  );
 
   const openViolations = violations.filter(
     (violation) => violation.status === "open" || violation.status === "patched"
@@ -29,102 +82,155 @@ export function AppLoomView() {
 
   return (
     <AppShell activeTab="loom">
-      <section className="rounded-xl border-2 border-ink bg-paper p-5 shadow-print sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <CareLabel tone={!hasScanned ? "apricot" : openViolations.length > 0 ? "snag" : "healed"}>
-            {!hasScanned
-              ? "THE LOOM · NOT SCANNED YET"
-              : openViolations.length > 0
-                ? `${openViolations.length} OPEN SNAGS · ${patches.length} PATCHES READY`
-                : "WEEK CLEAN · NO OPEN SNAGS"}
-          </CareLabel>
-          {isSampleMode ? <span className="font-mono text-xs text-ink/80">Sample week</span> : null}
-        </div>
-
-        <h1 className="mt-4 font-serif text-3xl leading-tight text-ink sm:text-4xl">Week Loom</h1>
-
-        {eventCount === 0 && !hasScanned ? (
-          <div className="mt-4 space-y-2">
-            <p className="max-w-[60ch] text-base text-ink">
-              Nothing is snagging. Scan to check your week.
-            </p>
-            <p className="max-w-[60ch] text-[15px] text-ink/80">
-              {loadingWorkspace
-                ? "Loading calendar threads..."
-                : "No calendar threads loaded yet. Press Scan my week to inspect commitments against your schedule."}
-            </p>
-          </div>
-        ) : !hasScanned ? (
-          <p className="mt-2 max-w-[65ch] text-[15px] text-ink/80">
-            {eventCount} calendar threads loaded. Press Scan my week to check commitments against
-            your schedule.
-          </p>
-        ) : openViolations.length === 0 ? (
-          <p className="mt-2 max-w-[65ch] text-base text-ink">
-            Nothing is snagging. Your mail and calendar commitments line up cleanly.
-          </p>
-        ) : (
-          <p className="mt-2 max-w-[65ch] text-[15px] text-ink/85">
-            Found {openViolations.length} open snags across {loom?.commitments.length ?? 0}{" "}
-            commitments and {eventCount} calendar events.
-          </p>
-        )}
-      </section>
-
-      {loom && eventCount > 0 ? (
-        <div
-          data-testid="loom-workspace"
-          className="mt-5 grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_280px]"
-        >
-          <WeekLoom
-            loom={loom}
-            selectedEventId={selectedEventId}
-            onSelectEvent={selectEvent}
-            isSandboxMode
-          />
-
-          <aside
-            data-testid="loom-rail"
-            aria-label="Snag summary rail"
-            className="w-full rounded-xl border-2 border-ink bg-paper p-5 shadow-print"
-          >
+      <div
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && selectedViolationId) {
+            selectViolation(null);
+          }
+        }}
+      >
+        <section className="rounded-xl border-2 border-ink bg-paper p-5 shadow-print sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <CareLabel
               tone={!hasScanned ? "apricot" : openViolations.length > 0 ? "snag" : "healed"}
             >
               {!hasScanned
-                ? "SNAGS · READY TO SCAN"
+                ? "THE LOOM · NOT SCANNED YET"
                 : openViolations.length > 0
-                  ? `${openViolations.length} OPEN SNAGS`
-                  : "SNAGS · ALL CLEAR"}
+                  ? `${openViolations.length} OPEN SNAGS · ${patches.length} PATCHES READY`
+                  : "WEEK CLEAN · NO OPEN SNAGS"}
             </CareLabel>
+            {isSampleMode ? (
+              <span className="font-mono text-xs text-ink/80">Sample week</span>
+            ) : null}
+          </div>
 
-            {!hasScanned ? (
-              <p className="mt-3 text-[15px] text-ink">
+          <h1 className="mt-4 font-serif text-3xl leading-tight text-ink sm:text-4xl">Week Loom</h1>
+
+          {!hasScanned ? (
+            <div className="mt-2 space-y-1">
+              <p className="max-w-[65ch] text-base text-ink">
                 Nothing is snagging. Scan to check your week.
               </p>
-            ) : openViolations.length === 0 ? (
-              <p className="mt-3 text-[15px] text-ink">
-                Nothing is snagging. Commitments line up cleanly.
+              <p className="max-w-[65ch] text-[15px] text-ink/80">
+                {loadingWorkspace
+                  ? "Loading calendar threads..."
+                  : `${eventCount} calendar threads loaded. Press Scan my week to check commitments against your schedule.`}
               </p>
-            ) : (
-              <ul className="mt-4 space-y-3" aria-label="Open commitment snags">
-                {openViolations.map((violation) => (
-                  <li key={violation.id} className="rounded-lg border-2 border-ink bg-cotton p-3.5">
-                    <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
-                      <SnagKnotMark className="h-3.5 w-3.5 shrink-0" />
-                      <span className="font-semibold text-snag">
-                        Snag · {violation.severity} urgency
-                      </span>
-                    </div>
-                    <p className="mt-1.5 text-[15px] font-semibold text-ink">{violation.title}</p>
-                    <p className="mt-1 text-[15px] text-ink/85">{violation.explanation}</p>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </aside>
-        </div>
-      ) : null}
+            </div>
+          ) : openViolations.length === 0 ? (
+            <p className="mt-2 max-w-[65ch] text-base text-ink">
+              Nothing is snagging. Your mail and calendar commitments line up cleanly.
+            </p>
+          ) : (
+            <p className="mt-2 max-w-[65ch] text-[15px] text-ink/85">
+              Found {openViolations.length} open snags across {loom?.commitments.length ?? 0}{" "}
+              commitments and {eventCount} calendar events.
+            </p>
+          )}
+        </section>
+
+        {loom && weekLayout && eventCount > 0 ? (
+          <div
+            data-testid="loom-workspace"
+            className="mt-5 grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_292px]"
+          >
+            <WeekLoom
+              loom={loom}
+              layout={weekLayout}
+              selectedEventId={selectedEventId}
+              highlightedEventIds={highlightedEventIds}
+              onSelectEvent={(eventId) => {
+                selectEvent(eventId);
+                if (eventId && selectedViolationId) {
+                  selectViolation(null);
+                }
+              }}
+              unanchoredSnagCount={snagPlacement?.unanchoredActiveCount ?? 0}
+              isSandboxMode
+              renderDayOverlay={(day: DayColumnLayout, dayIndex: number) =>
+                snagPlacement ? (
+                  <GridSnagOverlay
+                    day={day}
+                    dayIndex={dayIndex}
+                    daySnags={snagPlacement.byDay[day.dayKey] ?? []}
+                    totalSnagCount={snagPlacement.snags.length}
+                    selectedViolationId={selectedViolationId}
+                    onSelectViolation={(id) => handleSelectViolation(id, { scrollToSlot: false })}
+                  />
+                ) : null
+              }
+              renderMobileDayFooter={(day: DayColumnLayout) => {
+                if (!hasScanned || !snagPlacement) return null;
+                const daySnags = snagPlacement.byDay[day.dayKey] ?? [];
+                if (daySnags.length === 0) return null;
+                return (
+                  <div className="mt-3 border-t border-ink/15 pt-2.5">
+                    <span className="block font-mono text-xs font-semibold text-snag">
+                      Snags on this day ({daySnags.length})
+                    </span>
+                    <ul
+                      aria-label={`${day.weekdayLong} ${day.dateLabel} snags`}
+                      className="mt-1.5 space-y-1.5"
+                    >
+                      {daySnags.map((snag) => {
+                        const isSelected = selectedViolationId === snag.violation.id;
+                        return (
+                          <li key={snag.violation.id} className="text-[15px]">
+                            <div
+                              className={cn(
+                                "relative flex items-start gap-2 rounded-md border-2 bg-paper px-2.5 py-2 has-[>button:focus-visible]:ring-2 has-[>button:focus-visible]:ring-apricot-deep has-[>button:focus-visible]:ring-offset-1 has-[>button:focus-visible]:ring-offset-paper",
+                                isSelected
+                                  ? "border-ink ring-2 ring-apricot-deep ring-offset-1 ring-offset-paper shadow-print"
+                                  : "border-snag/60"
+                              )}
+                            >
+                              <SnagKnotMark className="mt-1 h-3.5 w-3.5 shrink-0" />
+                              <div className="min-w-0 flex-1">
+                                <button
+                                  type="button"
+                                  aria-pressed={isSelected}
+                                  onClick={() =>
+                                    handleSelectViolation(snag.violation.id, {
+                                      scrollToSlot: false,
+                                    })
+                                  }
+                                  className="cursor-pointer text-left text-[15px] font-semibold text-ink focus:outline-none after:absolute after:inset-0"
+                                >
+                                  {snag.number}. {snag.violation.title}
+                                </button>
+                                <span className="mt-0.5 block font-mono text-xs text-snag">
+                                  {snag.violation.severity} urgency
+                                </span>
+                              </div>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                );
+              }}
+            />
+
+            <SnagRail
+              hasScanned={hasScanned}
+              snags={snagPlacement?.snags ?? []}
+              selectedViolationId={selectedViolationId}
+              onSelectViolation={(id) => handleSelectViolation(id, { scrollToSlot: Boolean(id) })}
+            />
+          </div>
+        ) : hasScanned ? (
+          <div className="mt-5">
+            <SnagRail
+              hasScanned={hasScanned}
+              snags={snagPlacement?.snags ?? []}
+              selectedViolationId={selectedViolationId}
+              onSelectViolation={(id) => handleSelectViolation(id, { scrollToSlot: Boolean(id) })}
+            />
+          </div>
+        ) : null}
+      </div>
     </AppShell>
   );
 }

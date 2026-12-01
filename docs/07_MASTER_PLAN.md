@@ -44,7 +44,7 @@ M1 backend core, M2 lint and fix, M3 safety and saga, M4 landing journey (commit
 - [x] B2 feat(web): typed API client, error mapping, SSE helper and a store with toasts; fixture and live modes behave identically
 - [x] B3 feat(app): app shell and navigation for /app, /app/audit, with spool score and Scan button (sandbox label shown in sandbox mode)
 - [x] B4 feat(loom): WeekLoom semantic grid (per-day lists, focusable events, time rows) with event, work-block and reminder rendering
-- [ ] B5 feat(loom): snag pins and the snag rail (care labels, urgency order, focus and scroll to slot)
+- [x] B5 feat(loom): snag pins and the snag rail (care labels, urgency order, focus and scroll to slot)
 - [ ] B6 feat(scan): scan flow with lint-roller animation and live progress labels from SSE
 - [ ] B7 feat(patch): patch list and review layout with StitchPlan, verification label and policy badges
 - [ ] B8 feat(api): server-computed patch preview (projected week from the shadow world) and its before and after UI

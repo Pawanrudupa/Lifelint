@@ -30,6 +30,7 @@ export interface DayHeaderInfo {
   year: number;
   dateLabel: string;
   isToday: boolean;
+  isPast: boolean;
 }
 
 export interface DayEventSlice {
@@ -103,6 +104,16 @@ export interface WeekLayout {
   nowMarker: NowMarker | null;
   hourTicks: HourTick[];
   seamTicks: SeamGaugeTick[];
+  outsideWeekCount: number;
+}
+
+export interface EventDetailSummary {
+  title: string;
+  dayLabel: string;
+  timeLabel: string;
+  placeLabel: string;
+  typeLabel: string;
+  fullText: string;
 }
 
 const formatterCache = new Map<string, Intl.DateTimeFormat>();
@@ -248,10 +259,13 @@ export function formatDayHeader(
   const parts = getZonedParts(startMs, timeZone);
 
   let isToday = false;
+  let isPast = false;
   if (nowIso) {
     const nowMs = Date.parse(nowIso);
     if (!Number.isNaN(nowMs)) {
-      isToday = getZonedParts(nowMs, timeZone).dayKey === dayKey;
+      const todayKey = getZonedParts(nowMs, timeZone).dayKey;
+      isToday = todayKey === dayKey;
+      isPast = dayKey < todayKey;
     }
   }
 
@@ -264,6 +278,7 @@ export function formatDayHeader(
     year: parts.year,
     dateLabel: `${parts.day} ${parts.monthShort}`,
     isToday,
+    isPast,
   };
 }
 
@@ -287,6 +302,55 @@ function describeEventKind(kind: CalEventKind, movable: boolean): string {
   return movable ? "movable event" : "fixed event";
 }
 
+function buildEventDetailParts(
+  event: CalEvent,
+  options: {
+    sliceStartMs?: number;
+    sliceEndMs?: number;
+    timeZone?: string;
+  } = {}
+): { summary: EventDetailSummary; accessibleName: string } {
+  const tz = options.timeZone ?? DISPLAY_TZ;
+  const parsedStart = Date.parse(event.start);
+  const parsedEnd = Date.parse(event.end);
+  const startMs = options.sliceStartMs ?? parsedStart;
+  const endMs = options.sliceEndMs ?? parsedEnd;
+
+  const startParts = getZonedParts(startMs, tz);
+  const dayLabel = `${startParts.weekdayLong} ${startParts.day} ${startParts.monthShort}`;
+
+  const startTime = formatTimeHHMM(startMs, tz);
+  const endTime =
+    endMs >= getZonedDayBounds(startParts.dayKey, tz).endMs ? "24:00" : formatTimeHHMM(endMs, tz);
+
+  const timeLabel =
+    event.kind === "reminder" || startMs === endMs ? startTime : `${startTime} to ${endTime}`;
+
+  const title = event.title.trim();
+  const rawLocation = event.location?.trim() || "";
+  const typeLabel = describeEventKind(event.kind, event.movable);
+
+  const segments = [title, dayLabel, timeLabel];
+  if (rawLocation) {
+    segments.push(rawLocation);
+  }
+  segments.push(typeLabel);
+
+  const placeLabel = rawLocation || "No place listed";
+
+  return {
+    summary: {
+      title,
+      dayLabel,
+      timeLabel,
+      placeLabel,
+      typeLabel,
+      fullText: [title, dayLabel, timeLabel, placeLabel, typeLabel].join(" · "),
+    },
+    accessibleName: segments.join(", "),
+  };
+}
+
 export function buildEventAccessibleName(
   event: CalEvent,
   options: {
@@ -295,29 +359,18 @@ export function buildEventAccessibleName(
     timeZone?: string;
   } = {}
 ): string {
-  const tz = options.timeZone ?? DISPLAY_TZ;
-  const parsedStart = Date.parse(event.start);
-  const parsedEnd = Date.parse(event.end);
-  const startMs = options.sliceStartMs ?? parsedStart;
-  const endMs = options.sliceEndMs ?? parsedEnd;
+  return buildEventDetailParts(event, options).accessibleName;
+}
 
-  const startParts = getZonedParts(startMs, tz);
-  const datePart = `${startParts.weekdayLong} ${startParts.day} ${startParts.monthShort}`;
-
-  const startTime = formatTimeHHMM(startMs, tz);
-  const endTime =
-    endMs >= getZonedDayBounds(startParts.dayKey, tz).endMs ? "24:00" : formatTimeHHMM(endMs, tz);
-
-  const timePart =
-    event.kind === "reminder" || startMs === endMs ? startTime : `${startTime} to ${endTime}`;
-
-  const segments = [event.title.trim(), datePart, timePart];
-  const loc = event.location?.trim();
-  if (loc) {
-    segments.push(loc);
-  }
-  segments.push(describeEventKind(event.kind, event.movable));
-  return segments.join(", ");
+export function formatEventDetails(
+  slice: DayEventSlice,
+  timeZone = DISPLAY_TZ
+): EventDetailSummary {
+  return buildEventDetailParts(slice.event, {
+    sliceStartMs: slice.sliceStartMs,
+    sliceEndMs: slice.sliceEndMs,
+    timeZone,
+  }).summary;
 }
 
 export function buildDayEventSlices(
@@ -594,6 +647,19 @@ export function buildWeekLayout(
     };
   });
 
+  const includedEventIds = new Set<string>();
+  for (const day of days) {
+    for (const slice of day.allEvents) {
+      includedEventIds.add(slice.event.id);
+    }
+  }
+  const outsideWeekCount = loom.events.filter(
+    (ev) =>
+      !Number.isNaN(Date.parse(ev.start)) &&
+      !Number.isNaN(Date.parse(ev.end)) &&
+      !includedEventIds.has(ev.id)
+  ).length;
+
   return {
     timeZone,
     ariaLabel: formatWeekAriaLabel(loom.days, timeZone),
@@ -601,5 +667,6 @@ export function buildWeekLayout(
     nowMarker: getNowMarker(loom.now, loom.days, timeZone),
     hourTicks: buildHourTicks(),
     seamTicks: buildSeamGaugeTicks(),
+    outsideWeekCount,
   };
 }

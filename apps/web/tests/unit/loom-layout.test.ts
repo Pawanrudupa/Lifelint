@@ -11,6 +11,7 @@ import {
   buildHourTicks,
   buildSeamGaugeTicks,
   buildWeekLayout,
+  formatEventDetails,
   formatWeekAriaLabel,
   getNowMarker,
   partitionAndLayoutDayEvents,
@@ -298,5 +299,55 @@ describe("loom-layout", () => {
 
     const seamTicks = buildSeamGaugeTicks();
     expect(seamTicks).toHaveLength(49); // 12h * 4 + 1 boundary tick
+  });
+
+  it("marks past days, counts outside-week events, and formats event detail summaries", () => {
+    const extraPast = makeEvent({
+      id: "outside_prev",
+      title: "Last week catch-up",
+      start: "2026-11-29T11:00:00+05:30",
+      end: "2026-11-29T12:00:00+05:30",
+    });
+    const extraNext = makeEvent({
+      id: "outside_next",
+      title: "Next week prep",
+      start: "2026-12-07T09:00:00+05:30",
+      end: "2026-12-07T10:00:00+05:30",
+    });
+
+    const baseLayout = buildWeekLayout(fixtureLoom);
+    expect(baseLayout.outsideWeekCount).toBe(0);
+    expect(baseLayout.days[0]).toMatchObject({
+      dayKey: "2026-11-30",
+      isPast: true,
+      isToday: false,
+    });
+    expect(baseLayout.days[1]).toMatchObject({
+      dayKey: "2026-12-01",
+      isPast: false,
+      isToday: true,
+    });
+    expect(baseLayout.days[2]).toMatchObject({
+      dayKey: "2026-12-02",
+      isPast: false,
+      isToday: false,
+    });
+
+    const withOutside = buildWeekLayout({
+      ...fixtureLoom,
+      events: [...fixtureLoom.events, extraPast, extraNext],
+    });
+    expect(withOutside.outsideWeekCount).toBe(2);
+
+    const wedSlice = baseLayout.days[2]!.gridEvents.find((s) => s.event.id === "e02")!;
+    expect(formatEventDetails(wedSlice)).toEqual({
+      title: "Design review",
+      dayLabel: "Wednesday 2 Dec",
+      timeLabel: "10:00 to 11:00",
+      placeLabel: "Indiranagar Studio",
+      typeLabel: "fixed event",
+      fullText:
+        "Design review · Wednesday 2 Dec · 10:00 to 11:00 · Indiranagar Studio · fixed event",
+    });
   });
 });

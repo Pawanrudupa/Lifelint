@@ -58,7 +58,7 @@ export function AppShell({ activeTab, isSandbox = true, children }: AppShellProp
         Skip to content
       </a>
 
-      <header className="relative z-40 mx-auto max-w-[1220px] px-3 pt-3 sm:px-6 lg:sticky lg:top-3">
+      <header className="relative z-40 mx-auto max-w-[1380px] px-3 pt-3 sm:px-6 lg:sticky lg:top-3">
         <div className="rounded-2xl border-2 border-ink bg-paper/95 px-4 py-2.5 shadow-print backdrop-blur-[3px] lg:rounded-full lg:px-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Link
@@ -223,7 +223,7 @@ export function AppShell({ activeTab, isSandbox = true, children }: AppShellProp
       <main
         id="main-content"
         tabIndex={-1}
-        className="mx-auto max-w-[1220px] px-3 pb-20 pt-6 outline-none sm:px-6"
+        className="mx-auto max-w-[1380px] px-3 pb-20 pt-6 outline-none sm:px-6"
       >
         {devToolsEnabled && safetyCheckResult ? (
           <section

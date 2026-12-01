@@ -49,6 +49,7 @@ export interface LoomStoreState {
   score: Sampled<ScoreResponse> | null;
   patches: Sampled<ChangeSet>[];
   settleByPatchId: Record<string, Sampled<SettleSendStatus>[]>;
+  selectedEventId: string | null;
   selectedViolationId: string | null;
   selectedPatchId: string | null;
   mergingPatchId: string | null;
@@ -62,6 +63,7 @@ export interface LoomStoreState {
   toast: ToastMessage | null;
   errorMessage: string | null;
 
+  selectEvent: (eventId: string | null) => void;
   selectViolation: (violationId: string | null) => void;
   selectPatch: (patchId: string | null) => void;
   showToast: (message: string, tone?: ToastTone) => void;
@@ -148,6 +150,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
       score: null,
       patches: [],
       settleByPatchId: {},
+      selectedEventId: null,
       selectedViolationId: null,
       selectedPatchId: null,
       mergingPatchId: null,
@@ -161,6 +164,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
       toast: null,
       errorMessage: null,
 
+      selectEvent: (eventId) => set({ selectedEventId: eventId }),
       selectViolation: (violationId) => set({ selectedViolationId: violationId }),
       selectPatch: (patchId) => set({ selectedPatchId: patchId }),
 
@@ -205,6 +209,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             scanProgressLabel: null,
             scanEvents: [],
             score: null,
+            selectedEventId: null,
             selectedViolationId: null,
             selectedPatchId: null,
             settleByPatchId: {},

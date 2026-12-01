@@ -22,8 +22,23 @@ import {
   type SampledLoomResponse,
 } from "@/lib/api";
 import { subscribeScanEvents, type SubscribeScanEventsOptions } from "@/lib/sse";
+import {
+  SCAN_ACTIVE_STATUS_LABEL,
+  SCAN_STEPS,
+  advanceScanMachine,
+  buildScanCounts,
+  completeScanMachine,
+  createIdleScanMachine,
+  failScanMachine,
+  mapEventToStepIndex,
+  markResponseReady,
+  startScanMachine,
+  type ScanCounts,
+  type ScanMachineState,
+  type ScanPhase,
+} from "@/lib/scan-machine";
 
-export type ScanStatus = "idle" | "scanning" | "error";
+export type ScanStatus = ScanPhase;
 export type ToastTone = "healed" | "apricot" | "snag";
 
 export interface ToastMessage {
@@ -42,6 +57,9 @@ export interface LoomStoreState {
   hasScanned: boolean;
   loadingWorkspace: boolean;
   scanStatus: ScanStatus;
+  scanStepIndex: number | null;
+  scanSummary: ScanCounts | null;
+  scanMachine: ScanMachineState;
   scanProgressLabel: string | null;
   scanEvents: ScanEvent[];
   loom: SampledLoomResponse | null;
@@ -90,6 +108,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
   let clientOverride = options.client;
   const subscribeSse = options.subscribeSse ?? subscribeScanEvents;
   let toastSeq = 0;
+  let scanRunSeq = 0;
   let scanDoneObserved = false;
   let activeScanUnsubscribe: (() => void) | null = null;
 
@@ -143,6 +162,9 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
       hasScanned: false,
       loadingWorkspace: false,
       scanStatus: "idle",
+      scanStepIndex: null,
+      scanSummary: null,
+      scanMachine: createIdleScanMachine(),
       scanProgressLabel: null,
       scanEvents: [],
       loom: null,
@@ -178,8 +200,17 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
 
       cancelScanStream: () => {
         if (activeScanUnsubscribe) {
-          activeScanUnsubscribe();
+          const unsub = activeScanUnsubscribe;
           activeScanUnsubscribe = null;
+          unsub();
+        }
+        if (get().scanStatus === "scanning") {
+          set({
+            scanStatus: "idle",
+            scanStepIndex: null,
+            scanProgressLabel: null,
+            scanMachine: createIdleScanMachine(),
+          });
         }
       },
 
@@ -206,6 +237,9 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             hasScanned: false,
             loadingWorkspace: false,
             scanStatus: "idle",
+            scanStepIndex: null,
+            scanSummary: null,
+            scanMachine: createIdleScanMachine(),
             scanProgressLabel: null,
             scanEvents: [],
             score: null,
@@ -224,80 +258,170 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
       },
 
       runScan: async (scanOpts = {}) => {
+        if (get().scanStatus === "scanning") {
+          return false;
+        }
+
         const api = getClient();
-        get().cancelScanStream();
+        if (activeScanUnsubscribe) {
+          const prevUnsub = activeScanUnsubscribe;
+          activeScanUnsubscribe = null;
+          prevUnsub();
+        }
+
+        scanRunSeq += 1;
+        const runId = scanRunSeq;
+        const collectedEvents: ScanEvent[] = [];
+
+        let cancelled = false;
+        let streamClosed = false;
+        let sseUnsub: (() => void) | null = null;
+        let resolveStream!: () => void;
+        const streamPromise = new Promise<void>((resolve) => {
+          resolveStream = resolve;
+        });
+
+        const closeStream = () => {
+          streamClosed = true;
+          if (sseUnsub) {
+            const fn = sseUnsub;
+            sseUnsub = null;
+            fn();
+          }
+          resolveStream();
+        };
+
+        activeScanUnsubscribe = () => {
+          cancelled = true;
+          closeStream();
+        };
+
         set({
           scanStatus: "scanning",
-          scanProgressLabel: "Reading mail and calendar...",
+          scanStepIndex: 0,
+          scanMachine: startScanMachine(),
+          scanProgressLabel: SCAN_ACTIVE_STATUS_LABEL,
           scanEvents: [],
           errorMessage: null,
         });
 
-        let streamCancelled = false;
-        activeScanUnsubscribe = () => {
-          streamCancelled = true;
-        };
+        if (scanOpts.streamEvents === false) {
+          closeStream();
+        } else {
+          const rawUnsub = subscribeSse(
+            (event) => {
+              if (cancelled || runId !== scanRunSeq) return;
+              collectedEvents.push(event);
+              set((state) => ({
+                scanEvents: [...state.scanEvents, event],
+                scanMachine: advanceScanMachine(state.scanMachine, event.type),
+                scanStepIndex: mapEventToStepIndex(event.type, state.scanStepIndex ?? 0),
+              }));
+              if (event.type === "done") {
+                closeStream();
+              }
+            },
+            () => {
+              // Event stream errors do not overwrite scan response failures or block completion.
+              closeStream();
+            },
+            {
+              useFixtures: api.isSampleMode,
+              ...(scanOpts.sseOptions ?? {}),
+            }
+          );
+
+          if (streamClosed || cancelled || runId !== scanRunSeq) {
+            rawUnsub();
+          } else {
+            sseUnsub = rawUnsub;
+          }
+        }
+
         try {
-          await api.runScan();
+          const scanResult = await api.runScan();
+          if (cancelled || runId !== scanRunSeq) {
+            closeStream();
+            return false;
+          }
+
+          const filter = get().auditActorFilter ?? undefined;
+          const [loom, score, plannedPatches, audit] = await Promise.all([
+            api.getLoom(),
+            api.getScore(),
+            api.planPatches(),
+            api.getAudit(filter),
+          ]);
+
+          if (cancelled || runId !== scanRunSeq) {
+            closeStream();
+            return false;
+          }
+
+          set((state) => ({
+            scanMachine: markResponseReady(state.scanMachine),
+          }));
+
+          await streamPromise;
+
+          if (cancelled || runId !== scanRunSeq) {
+            closeStream();
+            return false;
+          }
+
+          closeStream();
+          if (runId === scanRunSeq) {
+            activeScanUnsubscribe = null;
+          }
           scanDoneObserved = true;
-          if (streamCancelled) {
-            activeScanUnsubscribe = null;
-            set({ scanStatus: "idle" });
-            return false;
-          }
-          const planned = await api.planPatches();
-          if (streamCancelled) {
-            activeScanUnsubscribe = null;
-            set({ scanStatus: "idle" });
-            return false;
-          }
-          await syncWorkspaceState(api, planned);
 
-          if (!streamCancelled && scanOpts.streamEvents !== false) {
-            await new Promise<void>((resolve) => {
-              let settled = false;
-              const finish = () => {
-                if (settled) return;
-                settled = true;
-                activeScanUnsubscribe = null;
-                resolve();
-              };
+          const counts = buildScanCounts(scanResult, collectedEvents);
+          const doneMachine = completeScanMachine(counts);
+          const syncedLoom: SampledLoomResponse = {
+            ...loom,
+            violations: scanResult.violations,
+            score: score.score,
+          };
 
-              const unsub = subscribeSse(
-                (event) => {
-                  set((state) => ({
-                    scanEvents: [...state.scanEvents, event],
-                    scanProgressLabel: event.message,
-                  }));
-                  if (event.type === "done") {
-                    finish();
-                  }
-                },
-                () => {
-                  finish();
-                },
-                {
-                  useFixtures: api.isSampleMode,
-                  ...(scanOpts.sseOptions ?? {}),
-                }
-              );
-
-              activeScanUnsubscribe = () => {
-                streamCancelled = true;
-                unsub();
-                finish();
-              };
-            });
-          }
-
-          set({ scanStatus: "idle" });
-          if (!streamCancelled) {
-            get().showToast("Inspection complete.", "apricot");
-          }
-          return !streamCancelled;
+          set({
+            isSampleMode: api.isSampleMode || loom.isSample,
+            hasScanned: true,
+            loom: syncedLoom,
+            violations: scanResult.violations,
+            score,
+            patches: plannedPatches,
+            auditEntries: audit.entries,
+            chainValid: audit.chainValid,
+            auditIsSample: audit.isSample,
+            selectedViolationId: null,
+            scanStatus: "done",
+            scanStepIndex: SCAN_STEPS.length - 1,
+            scanSummary: counts,
+            scanMachine: doneMachine,
+            scanProgressLabel: doneMachine.announcement,
+          });
+          get().showToast("Inspection complete.", "apricot");
+          return true;
         } catch (error) {
-          get().cancelScanStream();
-          failWith(error, { scanStatus: "error", scanProgressLabel: null });
+          closeStream();
+          if (runId === scanRunSeq) {
+            activeScanUnsubscribe = null;
+          }
+          if (cancelled || runId !== scanRunSeq) {
+            return false;
+          }
+          const msg = toUserErrorMessage(error);
+          // Evaluate error state explicitly, then return to idle so user can retry without losing old data.
+          failScanMachine(msg);
+          toastSeq += 1;
+          set({
+            scanStatus: "idle",
+            scanStepIndex: null,
+            scanProgressLabel: null,
+            scanMachine: createIdleScanMachine(),
+            errorMessage: msg,
+            toast: { id: toastSeq, message: msg, tone: "snag" },
+          });
           return false;
         }
       },

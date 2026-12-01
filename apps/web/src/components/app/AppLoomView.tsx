@@ -9,14 +9,30 @@ import { GridSnagOverlay } from "@/components/app/GridSnagOverlay";
 import { SnagRail } from "@/components/app/SnagRail";
 import { WeekLoom } from "@/components/app/WeekLoom";
 import { buildWeekLayout, type DayColumnLayout } from "@/lib/loom-layout";
-import { layoutSnags } from "@/lib/snags";
-import { useLoomStore } from "@/store/loomStore";
+import { layoutSnags, type PlacedSnag } from "@/lib/snags";
+import { parseWeekKey } from "@/lib/weeks";
+import { loomStore, useLoomStore } from "@/store/loomStore";
+
+function syncUrlWeek(weekKey: string, mode: "push" | "replace"): void {
+  if (typeof window === "undefined") return;
+  const nextUrl = new URL(window.location.href);
+  if (nextUrl.searchParams.get("week") === weekKey) return;
+  nextUrl.searchParams.set("week", weekKey);
+  if (mode === "replace") {
+    window.history.replaceState({ week: weekKey }, "", nextUrl.toString());
+  } else {
+    window.history.pushState({ week: weekKey }, "", nextUrl.toString());
+  }
+}
 
 export function AppLoomView() {
   const hasScanned = useLoomStore((s) => s.hasScanned);
   const scanStatus = useLoomStore((s) => s.scanStatus);
   const scanStepIndex = useLoomStore((s) => s.scanStepIndex);
   const loadingWorkspace = useLoomStore((s) => s.loadingWorkspace);
+  const loadingWeek = useLoomStore((s) => s.loadingWeek);
+  const selectedWeek = useLoomStore((s) => s.selectedWeek);
+  const homeWeek = useLoomStore((s) => s.homeWeek);
   const isSampleMode = useLoomStore((s) => s.isSampleMode);
   const loom = useLoomStore((s) => s.loom);
   const violations = useLoomStore((s) => s.violations);
@@ -26,14 +42,49 @@ export function AppLoomView() {
   const selectedViolationId = useLoomStore((s) => s.selectedViolationId);
   const selectViolation = useLoomStore((s) => s.selectViolation);
   const loadWorkspace = useLoomStore((s) => s.loadWorkspace);
+  const selectWeek = useLoomStore((s) => s.selectWeek);
+  const goToPreviousWeek = useLoomStore((s) => s.goToPreviousWeek);
+  const goToNextWeek = useLoomStore((s) => s.goToNextWeek);
+  const goToThisWeek = useLoomStore((s) => s.goToThisWeek);
+  const goToWeekContaining = useLoomStore((s) => s.goToWeekContaining);
   const cancelScanStream = useLoomStore((s) => s.cancelScanStream);
 
   useEffect(() => {
-    void loadWorkspace();
+    const params = new URLSearchParams(window.location.search);
+    const rawWeek = params.get("week");
+    const validWeek = parseWeekKey(rawWeek);
+    if (rawWeek !== null && !validWeek) {
+      syncUrlWeek(loomStore.getState().homeWeek, "replace");
+    }
+    void loadWorkspace(validWeek ?? undefined);
     return () => {
       cancelScanStream();
     };
   }, [loadWorkspace, cancelScanStream]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      const params = new URLSearchParams(window.location.search);
+      const rawWeek = params.get("week");
+      const validWeek = parseWeekKey(rawWeek);
+      const target = validWeek ?? loomStore.getState().homeWeek;
+      if (rawWeek !== null && !validWeek) {
+        syncUrlWeek(target, "replace");
+      }
+      void selectWeek(target);
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, [selectWeek]);
+
+  // Keep URL query aligned if sandbox reset returns selectedWeek to homeWeek while ?week= was set.
+  useEffect(() => {
+    if (loadingWorkspace || loadingWeek || hasScanned) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.has("week") && selectedWeek === homeWeek && params.get("week") !== homeWeek) {
+      syncUrlWeek(homeWeek, "replace");
+    }
+  }, [hasScanned, homeWeek, loadingWeek, loadingWorkspace, selectedWeek]);
 
   const weekLayout = useMemo(() => (loom ? buildWeekLayout(loom) : null), [loom]);
 
@@ -80,6 +131,63 @@ export function AppLoomView() {
     },
     [selectViolation, selectEvent]
   );
+
+  const handlePreviousWeek = useCallback(async () => {
+    const ok = await goToPreviousWeek();
+    if (ok) {
+      syncUrlWeek(loomStore.getState().selectedWeek, "push");
+    }
+  }, [goToPreviousWeek]);
+
+  const handleThisWeek = useCallback(async () => {
+    const ok = await goToThisWeek();
+    if (ok) {
+      syncUrlWeek(loomStore.getState().selectedWeek, "push");
+    }
+  }, [goToThisWeek]);
+
+  const handleNextWeek = useCallback(async () => {
+    const ok = await goToNextWeek();
+    if (ok) {
+      syncUrlWeek(loomStore.getState().selectedWeek, "push");
+    }
+  }, [goToNextWeek]);
+
+  const handleShowViolationWeek = useCallback(
+    async (violation: PlacedSnag["violation"]) => {
+      if (!violation.dueAt) return;
+      const ok = await goToWeekContaining(violation.dueAt, {
+        selectViolationId: violation.id,
+      });
+      if (!ok) return;
+      syncUrlWeek(loomStore.getState().selectedWeek, "push");
+      const prefersReduced =
+        typeof window !== "undefined" &&
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.requestAnimationFrame(() => {
+        const cardBtn = document.querySelector<HTMLButtonElement>(
+          `[data-snag-card="${violation.id}"] > button`
+        );
+        cardBtn?.focus({ preventScroll: true });
+        const slotEl = document.querySelector<HTMLElement>(`[data-snag-slot="${violation.id}"]`);
+        if (slotEl && slotEl.offsetParent !== null) {
+          slotEl.scrollIntoView({
+            block: "center",
+            inline: "nearest",
+            behavior: prefersReduced ? "auto" : "smooth",
+          });
+        }
+      });
+    },
+    [goToWeekContaining]
+  );
+
+  const weekAnnouncement = useMemo(() => {
+    if (!weekLayout || loadingWeek || loadingWorkspace) return "";
+    const label = weekLayout.ariaLabel;
+    return `Showing ${label.charAt(0).toLowerCase()}${label.slice(1)}`;
+  }, [weekLayout, loadingWeek, loadingWorkspace]);
 
   const openViolations = violations.filter(
     (violation) => violation.status === "open" || violation.status === "patched"
@@ -136,7 +244,7 @@ export function AppLoomView() {
           )}
         </section>
 
-        {loom && weekLayout && eventCount > 0 ? (
+        {loom && weekLayout ? (
           <div
             data-testid="loom-workspace"
             className="mt-5 grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_292px]"
@@ -156,6 +264,11 @@ export function AppLoomView() {
               isScanning={scanStatus === "scanning"}
               scanStepIndex={scanStepIndex}
               isSandboxMode
+              loadingWeek={loadingWeek || loadingWorkspace}
+              weekAnnouncement={weekAnnouncement}
+              onPreviousWeek={() => void handlePreviousWeek()}
+              onThisWeek={() => void handleThisWeek()}
+              onNextWeek={() => void handleNextWeek()}
               renderDayOverlay={(day: DayColumnLayout, dayIndex: number) =>
                 snagPlacement ? (
                   <GridSnagOverlay
@@ -226,6 +339,8 @@ export function AppLoomView() {
               snags={snagPlacement?.snags ?? []}
               selectedViolationId={selectedViolationId}
               onSelectViolation={(id) => handleSelectViolation(id, { scrollToSlot: Boolean(id) })}
+              onShowViolationWeek={(violation) => void handleShowViolationWeek(violation)}
+              loadingWeek={loadingWeek || loadingWorkspace}
             />
           </div>
         ) : hasScanned ? (
@@ -235,6 +350,8 @@ export function AppLoomView() {
               snags={snagPlacement?.snags ?? []}
               selectedViolationId={selectedViolationId}
               onSelectViolation={(id) => handleSelectViolation(id, { scrollToSlot: Boolean(id) })}
+              onShowViolationWeek={(violation) => void handleShowViolationWeek(violation)}
+              loadingWeek={loadingWeek || loadingWorkspace}
             />
           </div>
         ) : null}

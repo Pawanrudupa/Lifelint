@@ -565,7 +565,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             scanMachine: doneMachine,
             scanProgressLabel: doneMachine.announcement,
           });
-          get().showToast("Inspection complete.", "apricot");
+          get().showToast("Scan finished.", "apricot");
           return true;
         } catch (error) {
           closeStream();

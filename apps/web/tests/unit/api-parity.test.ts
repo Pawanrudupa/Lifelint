@@ -26,6 +26,7 @@ import {
   mapHttpError,
   type ApiClient,
 } from "@/lib/api";
+import { createLoomStore } from "@/store/loomStore";
 
 function jsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -425,5 +426,53 @@ describe("Error mapping and factory edge cases", () => {
 
     vi.stubEnv("NEXT_PUBLIC_USE_FIXTURES", "0");
     expect(createApiClient()).toBeInstanceOf(HttpClient);
+  });
+
+  it("sends identical timezone-aware +05:30 ISO from/to week bounds in FixtureClient and HttpClient modes", async () => {
+    const requestedUrls: string[] = [];
+    const mockFetch = createStatefulMockFetch();
+    const instrumentedFetch: typeof fetch = async (input, init) => {
+      requestedUrls.push(typeof input === "string" ? input : input.toString());
+      return mockFetch(input, init);
+    };
+
+    const httpClient = new HttpClient({
+      baseUrl: "http://localhost:8000",
+      fetchFn: instrumentedFetch,
+    });
+    const fixtureClient = new FixtureClient({ latencyMs: 0 });
+    const fixtureGetLoomSpy = vi.spyOn(fixtureClient, "getLoom");
+
+    const httpStore = createLoomStore({ client: httpClient });
+    const fixtureStore = createLoomStore({ client: fixtureClient });
+
+    await httpStore.getState().loadWorkspace();
+    await fixtureStore.getState().loadWorkspace();
+    await httpStore.getState().goToNextWeek();
+    await fixtureStore.getState().goToNextWeek();
+
+    const loomUrls = requestedUrls.filter((u) => u.includes("/api/loom?"));
+    expect(loomUrls).toHaveLength(2);
+    const httpRanges = loomUrls.map((u) => {
+      const parsed = new URL(u);
+      return { from: parsed.searchParams.get("from"), to: parsed.searchParams.get("to") };
+    });
+    const fixtureRanges = fixtureGetLoomSpy.mock.calls.map(([arg]) => ({
+      from: arg?.from ?? null,
+      to: arg?.to ?? null,
+    }));
+
+    expect(httpRanges).toEqual(fixtureRanges);
+    expect(httpRanges).toEqual([
+      { from: "2026-11-30T00:00:00+05:30", to: "2026-12-06T23:59:59+05:30" },
+      { from: "2026-12-07T00:00:00+05:30", to: "2026-12-13T23:59:59+05:30" },
+    ]);
+
+    for (const pair of [...httpRanges, ...fixtureRanges]) {
+      expect(pair.from).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+05:30$/);
+      expect(pair.to).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+05:30$/);
+      expect(pair.from).not.toContain("Z");
+      expect(pair.to).not.toContain("Z");
+    }
   });
 });

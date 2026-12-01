@@ -106,18 +106,25 @@ export function GridSnagOverlay({
         }
         const isSelected = selectedViolationId === snag.violation.id;
         const labels = formatSnagLabels(snag, totalSnagCount);
-        const perchAboveEdge = snag.anchor.source === "event" && snag.topPct >= 4;
+        const clampedEdge = snag.anchor.clampedEdge;
+        const perchAboveEdge = snag.anchor.source === "event" && !clampedEdge && snag.topPct >= 4;
 
-        const transformValue = perchAboveEdge
-          ? "translate(-50%, calc(-100% - 2px))"
-          : snag.anchor.source === "event"
-            ? "translate(-50%, 4px)"
-            : "translate(-50%, -50%)";
+        const transformValue =
+          clampedEdge === "top"
+            ? "translate(-50%, 2px)"
+            : clampedEdge === "bottom"
+              ? "translate(-50%, calc(-100% - 2px))"
+              : perchAboveEdge
+                ? "translate(-50%, calc(-100% - 2px))"
+                : snag.anchor.source === "event"
+                  ? "translate(-50%, 4px)"
+                  : "translate(-50%, -50%)";
 
         return (
           <div
             key={snag.violation.id}
             data-snag-slot={snag.violation.id}
+            data-clamped-edge={clampedEdge ?? undefined}
             className="group pointer-events-none absolute z-30 hover:z-40 focus-within:z-40"
             style={{
               left: `${snag.xPct}%`,

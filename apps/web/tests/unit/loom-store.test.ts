@@ -7,7 +7,13 @@ import scanFixture from "@contracts/fixtures/scan.json";
 import settleFixture from "@contracts/fixtures/settle.json";
 import violationsFixture from "@contracts/fixtures/violations.json";
 import type { ScanEvent } from "@contracts/types";
-import { ApiError, FixtureClient, HttpClient, type SampledScanResponse } from "@/lib/api";
+import {
+  ApiError,
+  FixtureClient,
+  HttpClient,
+  type SampledLoomResponse,
+  type SampledScanResponse,
+} from "@/lib/api";
 import { SCAN_ACTIVE_STATUS_LABEL } from "@/lib/scan-machine";
 import { createLoomStore } from "@/store/loomStore";
 
@@ -422,5 +428,143 @@ describe("loomStore", () => {
     currentScanDeferred.resolve(resolvedScan);
     await vi.advanceTimersByTimeAsync(20);
     expect(await scan4).toBe(false);
+  });
+
+  it("navigates weeks with from/to filtering, empty fixture weeks, goToWeekContaining, stale-response guard, and error rollback", async () => {
+    const client = new FixtureClient({ latencyMs: 0, initialScanned: true });
+    const getLoomSpy = vi.spyOn(client, "getLoom");
+    const store = createLoomStore({ client });
+
+    expect(store.getState().selectedWeek).toBe("2026-11-30");
+    await store.getState().loadWorkspace();
+    expect(getLoomSpy).toHaveBeenCalledWith({
+      from: "2026-11-30T00:00:00+05:30",
+      to: "2026-12-06T23:59:59+05:30",
+    });
+    expect(store.getState().loom?.events).toHaveLength(10);
+    expect(store.getState().loom?.days).toEqual([
+      "2026-11-30",
+      "2026-12-01",
+      "2026-12-02",
+      "2026-12-03",
+      "2026-12-04",
+      "2026-12-05",
+      "2026-12-06",
+    ]);
+
+    // Next week returns empty events with next week's 7 days
+    const nextOk = await store.getState().goToNextWeek();
+    expect(nextOk).toBe(true);
+    expect(store.getState().selectedWeek).toBe("2026-12-07");
+    expect(getLoomSpy).toHaveBeenLastCalledWith({
+      from: "2026-12-07T00:00:00+05:30",
+      to: "2026-12-13T23:59:59+05:30",
+    });
+    expect(store.getState().loom?.events).toEqual([]);
+    expect(store.getState().loom?.days).toEqual([
+      "2026-12-07",
+      "2026-12-08",
+      "2026-12-09",
+      "2026-12-10",
+      "2026-12-11",
+      "2026-12-12",
+      "2026-12-13",
+    ]);
+
+    // Previous week returns to fixture week
+    const prevOk = await store.getState().goToPreviousWeek();
+    expect(prevOk).toBe(true);
+    expect(store.getState().selectedWeek).toBe("2026-11-30");
+    expect(store.getState().loom?.events).toHaveLength(10);
+
+    // goToWeekContaining jumps to v_006's week and selects v_006; invalid dueAt is rejected cleanly
+    const badJump = await store.getState().goToWeekContaining("not-a-date");
+    expect(badJump).toBe(false);
+    expect(store.getState().selectedWeek).toBe("2026-11-30");
+
+    const jumpOk = await store
+      .getState()
+      .goToWeekContaining("2026-12-07T23:59:00+05:30", { selectViolationId: "v_006" });
+    expect(jumpOk).toBe(true);
+    expect(store.getState().selectedWeek).toBe("2026-12-07");
+    expect(store.getState().selectedViolationId).toBe("v_006");
+
+    // goToThisWeek returns to sandbox now week
+    await store.getState().goToThisWeek();
+    expect(store.getState().selectedWeek).toBe("2026-11-30");
+    expect(store.getState().loom?.events).toHaveLength(10);
+
+    // Stale-response guard: out-of-order responses ignore any response for a week no longer selected
+    const week1Deferred = createDeferred<SampledLoomResponse>();
+    const week2Deferred = createDeferred<SampledLoomResponse>();
+    getLoomSpy.mockImplementationOnce(() => week1Deferred.promise);
+    getLoomSpy.mockImplementationOnce(() => week2Deferred.promise);
+
+    const pNext1 = store.getState().goToNextWeek(); // requests 2026-12-07
+    const pNext2 = store.getState().goToNextWeek(); // supersedes with 2026-12-14
+    expect(store.getState().selectedWeek).toBe("2026-12-14");
+
+    const week2Loom: SampledLoomResponse = {
+      now: loomFixture.now,
+      days: [
+        "2026-12-14",
+        "2026-12-15",
+        "2026-12-16",
+        "2026-12-17",
+        "2026-12-18",
+        "2026-12-19",
+        "2026-12-20",
+      ],
+      events: [],
+      commitments: [],
+      violations: violationsFixture as SampledLoomResponse["violations"],
+      score: 43,
+      isSample: true,
+    };
+    const staleWeekLoom: SampledLoomResponse = {
+      ...week2Loom,
+      days: [
+        "2026-12-07",
+        "2026-12-08",
+        "2026-12-09",
+        "2026-12-10",
+        "2026-12-11",
+        "2026-12-12",
+        "2026-12-13",
+      ],
+      events: [
+        {
+          id: "stale_ev",
+          title: "Stale week event",
+          start: "2026-12-07T10:00:00+05:30",
+          end: "2026-12-07T11:00:00+05:30",
+          location: null,
+          movable: false,
+          kind: "meeting",
+          linkedFactId: null,
+        },
+      ],
+    };
+
+    week2Deferred.resolve(week2Loom);
+    expect(await pNext2).toBe(true);
+    week1Deferred.resolve(staleWeekLoom);
+    expect(await pNext1).toBe(false);
+    expect(store.getState().selectedWeek).toBe("2026-12-14");
+    expect(store.getState().loom?.days[0]).toBe("2026-12-14");
+    expect(store.getState().loom?.events).toEqual([]);
+
+    // Error on week fetch leaves previous committed week shown with plain error message
+    getLoomSpy.mockRejectedValueOnce(new ApiError(502, "loom", "Server unavailable."));
+    const errOk = await store.getState().goToPreviousWeek();
+    expect(errOk).toBe(false);
+    expect(store.getState().selectedWeek).toBe("2026-12-14");
+    expect(store.getState().loom?.days[0]).toBe("2026-12-14");
+    expect(store.getState().loadingWeek).toBe(false);
+    expect(store.getState().errorMessage).toBe("Server unavailable.");
+    expect(store.getState().toast).toMatchObject({
+      tone: "snag",
+      message: "Server unavailable.",
+    });
   });
 });

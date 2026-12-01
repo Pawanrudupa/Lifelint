@@ -21,6 +21,7 @@ import {
   type SampledDevAttackResponse,
   type SampledLoomResponse,
 } from "@/lib/api";
+import { addWeeks, parseWeekKey, weekContaining, weekRange, type WeekKey } from "@/lib/weeks";
 import { subscribeScanEvents, type SubscribeScanEventsOptions } from "@/lib/sse";
 import {
   SCAN_ACTIVE_STATUS_LABEL,
@@ -52,10 +53,16 @@ export interface RunScanOptions {
   sseOptions?: SubscribeScanEventsOptions;
 }
 
+/** Sandbox default week matching seeded `demo_now` (`2026-12-01`). */
+export const DEFAULT_SANDBOX_WEEK: WeekKey = "2026-11-30";
+
 export interface LoomStoreState {
   isSampleMode: boolean;
   hasScanned: boolean;
   loadingWorkspace: boolean;
+  loadingWeek: boolean;
+  selectedWeek: WeekKey;
+  homeWeek: WeekKey;
   scanStatus: ScanStatus;
   scanStepIndex: number | null;
   scanSummary: ScanCounts | null;
@@ -88,7 +95,18 @@ export interface LoomStoreState {
   dismissToast: () => void;
   clearError: () => void;
   cancelScanStream: () => void;
-  loadWorkspace: () => Promise<void>;
+  loadWorkspace: (weekKey?: string) => Promise<void>;
+  selectWeek: (
+    weekKey: string,
+    options?: { selectViolationId?: string | null }
+  ) => Promise<boolean>;
+  goToPreviousWeek: () => Promise<boolean>;
+  goToNextWeek: () => Promise<boolean>;
+  goToThisWeek: () => Promise<boolean>;
+  goToWeekContaining: (
+    dueAt: string,
+    options?: { selectViolationId?: string | null }
+  ) => Promise<boolean>;
   resetWorkspace: () => Promise<boolean>;
   runScan: (options?: RunScanOptions) => Promise<boolean>;
   planPatches: (violationIds?: string[]) => Promise<Sampled<ChangeSet>[] | null>;
@@ -109,6 +127,8 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
   const subscribeSse = options.subscribeSse ?? subscribeScanEvents;
   let toastSeq = 0;
   let scanRunSeq = 0;
+  let weekRequestSeq = 0;
+  let lastCommittedWeek: WeekKey = DEFAULT_SANDBOX_WEEK;
   let scanDoneObserved = false;
   let activeScanUnsubscribe: (() => void) | null = null;
 
@@ -120,14 +140,22 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
   };
 
   return createStore<LoomStoreState>()((set, get) => {
-    const syncWorkspaceState = async (api: ApiClient, preloadedPatches?: Sampled<ChangeSet>[]) => {
+    const syncWorkspaceState = async (
+      api: ApiClient,
+      preloadedPatches?: Sampled<ChangeSet>[],
+      explicitWeek?: WeekKey
+    ) => {
+      const targetWeek = explicitWeek ?? get().selectedWeek;
+      const range = weekRange(targetWeek);
       const filter = get().auditActorFilter ?? undefined;
       const [loom, score, patches, audit] = await Promise.all([
-        api.getLoom(),
+        api.getLoom({ from: range.from, to: range.to }),
         api.getScore(),
         preloadedPatches ? Promise.resolve(preloadedPatches) : api.getPatches(),
         api.getAudit(filter),
       ]);
+      lastCommittedWeek = targetWeek;
+      const nextHomeWeek = weekContaining(loom.now) ?? get().homeWeek;
       const scanned =
         scanDoneObserved ||
         audit.entries.some((entry) => entry.event === "scan.finished") ||
@@ -137,7 +165,9 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
       set({
         isSampleMode: api.isSampleMode || loom.isSample,
         hasScanned: scanned,
-        loom,
+        homeWeek: nextHomeWeek,
+        selectedWeek: targetWeek,
+        loom: { ...loom, days: range.days },
         violations: scanned ? loom.violations : [],
         score: scanned ? score : null,
         patches: scanned ? patches : [],
@@ -161,6 +191,9 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
       isSampleMode: options.client ? options.client.isSampleMode : isFixturesEnabled(),
       hasScanned: false,
       loadingWorkspace: false,
+      loadingWeek: false,
+      selectedWeek: DEFAULT_SANDBOX_WEEK,
+      homeWeek: DEFAULT_SANDBOX_WEEK,
       scanStatus: "idle",
       scanStepIndex: null,
       scanSummary: null,
@@ -214,28 +247,152 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
         }
       },
 
-      loadWorkspace: async () => {
+      loadWorkspace: async (weekKey?: string) => {
         const api = getClient();
-        set({ loadingWorkspace: true, errorMessage: null });
+        const targetWeek = (weekKey ? parseWeekKey(weekKey) : null) ?? get().selectedWeek;
+        const prevWeek = lastCommittedWeek;
+        const range = weekRange(targetWeek);
+        const filter = get().auditActorFilter ?? undefined;
+        weekRequestSeq += 1;
+        const reqId = weekRequestSeq;
+        set({ selectedWeek: targetWeek, loadingWorkspace: true, errorMessage: null });
         try {
-          await syncWorkspaceState(api);
-          set({ loadingWorkspace: false });
+          const [loom, score, patches, audit] = await Promise.all([
+            api.getLoom({ from: range.from, to: range.to }),
+            api.getScore(),
+            api.getPatches(),
+            api.getAudit(filter),
+          ]);
+          if (reqId !== weekRequestSeq || get().selectedWeek !== targetWeek) {
+            return;
+          }
+          lastCommittedWeek = targetWeek;
+          const nextHomeWeek = weekContaining(loom.now) ?? get().homeWeek;
+          const scanned =
+            scanDoneObserved ||
+            audit.entries.some((entry) => entry.event === "scan.finished") ||
+            loom.violations.length > 0 ||
+            loom.commitments.length > 0 ||
+            patches.length > 0;
+          set({
+            isSampleMode: api.isSampleMode || loom.isSample,
+            hasScanned: scanned,
+            homeWeek: nextHomeWeek,
+            selectedWeek: targetWeek,
+            loom: { ...loom, days: range.days },
+            violations: scanned ? loom.violations : [],
+            score: scanned ? score : null,
+            patches: scanned ? patches : [],
+            auditEntries: audit.entries,
+            chainValid: audit.chainValid,
+            auditIsSample: audit.isSample,
+            loadingWorkspace: false,
+          });
         } catch (error) {
-          failWith(error, { loadingWorkspace: false });
+          if (reqId !== weekRequestSeq || get().selectedWeek !== targetWeek) {
+            return;
+          }
+          failWith(error, {
+            selectedWeek: get().loom ? prevWeek : targetWeek,
+            loadingWorkspace: false,
+          });
         }
+      },
+
+      selectWeek: async (rawWeekKey, weekOpts) => {
+        const targetWeek = parseWeekKey(rawWeekKey) ?? weekContaining(rawWeekKey);
+        if (!targetWeek) {
+          return false;
+        }
+        const api = getClient();
+        const prevWeek = lastCommittedWeek;
+        const range = weekRange(targetWeek);
+        weekRequestSeq += 1;
+        const reqId = weekRequestSeq;
+        set({
+          selectedWeek: targetWeek,
+          loadingWeek: true,
+          errorMessage: null,
+        });
+        try {
+          const loom = await api.getLoom({ from: range.from, to: range.to });
+          if (reqId !== weekRequestSeq || get().selectedWeek !== targetWeek) {
+            return false;
+          }
+          lastCommittedWeek = targetWeek;
+          const nextHomeWeek = weekContaining(loom.now) ?? get().homeWeek;
+          const scanned =
+            get().hasScanned ||
+            scanDoneObserved ||
+            loom.violations.length > 0 ||
+            loom.commitments.length > 0;
+          set((state) => ({
+            isSampleMode: api.isSampleMode || loom.isSample,
+            hasScanned: scanned,
+            homeWeek: nextHomeWeek,
+            selectedWeek: targetWeek,
+            loom: { ...loom, days: range.days },
+            violations: scanned ? loom.violations : state.violations,
+            selectedEventId: null,
+            selectedViolationId:
+              weekOpts?.selectViolationId !== undefined
+                ? weekOpts.selectViolationId
+                : state.selectedViolationId,
+            loadingWeek: false,
+          }));
+          return true;
+        } catch (error) {
+          if (reqId !== weekRequestSeq || get().selectedWeek !== targetWeek) {
+            return false;
+          }
+          failWith(error, {
+            selectedWeek: prevWeek,
+            loadingWeek: false,
+          });
+          return false;
+        }
+      },
+
+      goToPreviousWeek: async () => {
+        const target = addWeeks(get().selectedWeek, -1);
+        return get().selectWeek(target);
+      },
+
+      goToNextWeek: async () => {
+        const target = addWeeks(get().selectedWeek, 1);
+        return get().selectWeek(target);
+      },
+
+      goToThisWeek: async () => {
+        const target = weekContaining(get().loom?.now) ?? get().homeWeek;
+        return get().selectWeek(target);
+      },
+
+      goToWeekContaining: async (dueAt, weekOpts) => {
+        const target = weekContaining(dueAt);
+        if (!target) return false;
+        return get().selectWeek(target, weekOpts);
       },
 
       resetWorkspace: async () => {
         const api = getClient();
         get().cancelScanStream();
         scanDoneObserved = false;
-        set({ loadingWorkspace: true, errorMessage: null });
+        weekRequestSeq += 1;
+        const targetWeek = get().homeWeek;
+        set({
+          selectedWeek: targetWeek,
+          loadingWorkspace: true,
+          loadingWeek: false,
+          errorMessage: null,
+        });
         try {
           await api.resetSeed();
-          await syncWorkspaceState(api);
+          await syncWorkspaceState(api, undefined, targetWeek);
           set({
             hasScanned: false,
             loadingWorkspace: false,
+            loadingWeek: false,
             scanStatus: "idle",
             scanStepIndex: null,
             scanSummary: null,
@@ -252,7 +409,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           get().showToast("Sandbox week cleared.", "apricot");
           return true;
         } catch (error) {
-          failWith(error, { loadingWorkspace: false });
+          failWith(error, { loadingWorkspace: false, loadingWeek: false });
           return false;
         }
       },
@@ -346,8 +503,10 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           }
 
           const filter = get().auditActorFilter ?? undefined;
+          const scanWeek = get().selectedWeek;
+          const scanRange = weekRange(scanWeek);
           const [loom, score, plannedPatches, audit] = await Promise.all([
-            api.getLoom(),
+            api.getLoom({ from: scanRange.from, to: scanRange.to }),
             api.getScore(),
             api.planPatches(),
             api.getAudit(filter),
@@ -375,10 +534,15 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           }
           scanDoneObserved = true;
 
+          const activeWeek = get().selectedWeek;
+          const activeRange = weekRange(activeWeek);
           const counts = buildScanCounts(scanResult, collectedEvents);
           const doneMachine = completeScanMachine(counts);
           const syncedLoom: SampledLoomResponse = {
             ...loom,
+            days:
+              activeWeek === scanWeek ? activeRange.days : (get().loom?.days ?? activeRange.days),
+            events: activeWeek === scanWeek ? loom.events : (get().loom?.events ?? loom.events),
             violations: scanResult.violations,
             score: score.score,
           };
@@ -386,6 +550,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           set({
             isSampleMode: api.isSampleMode || loom.isSample,
             hasScanned: true,
+            homeWeek: weekContaining(loom.now) ?? get().homeWeek,
             loom: syncedLoom,
             violations: scanResult.violations,
             score,

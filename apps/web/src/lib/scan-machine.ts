@@ -37,6 +37,7 @@ export type ScanMachineState =
   | {
       phase: "done";
       counts: ScanCounts;
+      compactSummary: string;
       summaryLines: string[];
       announcement: string;
     }
@@ -174,6 +175,26 @@ export function formatScanSummary(counts: ScanCounts): {
   return { summaryLines, announcement };
 }
 
+export function formatCompactScanSummary(counts: ScanCounts): string {
+  const parts: string[] = [];
+
+  if (counts.readMessagesCount !== null) {
+    parts.push(
+      `${counts.readMessagesCount} ${counts.readMessagesCount === 1 ? "message" : "messages"} read`
+    );
+  }
+
+  parts.push(`${counts.snagsCount} ${counts.snagsCount === 1 ? "snag" : "snags"} found`);
+
+  if (counts.suspiciousCount > 0) {
+    parts.push(
+      `${counts.suspiciousCount} ${counts.suspiciousCount === 1 ? "message" : "messages"} set aside`
+    );
+  }
+
+  return `Checked your week: ${parts.join(", ")}`;
+}
+
 export function completeScanMachine(
   counts: ScanCounts
 ): Extract<ScanMachineState, { phase: "done" }> {
@@ -181,6 +202,7 @@ export function completeScanMachine(
   return {
     phase: "done",
     counts,
+    compactSummary: formatCompactScanSummary(counts),
     summaryLines,
     announcement,
   };

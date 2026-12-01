@@ -83,7 +83,7 @@ Roles: **extractor** (model `LLM_MODEL_EXTRACTOR`, no tools, JSON-schema output)
 ## API (all JSON; shapes in contracts/types.ts)
 - `POST /api/seed/reset` -> `{ok, now}` (`SeedResetResponse`). Restores sandbox workspace and clears lifelint.db.
 - `POST /api/scan` -> `{scanId, graphVersion, factsCount, suspiciousCount, violations: Violation[], score, scoreIsStub}` (`ScanResponse`; `scoreIsStub` is currently `false` and scheduled for cleanup in E7 if unused)
-- `GET /api/events` (SSE) -> `ScanEvent` stream summarizing the latest scan (`ingest`, `extract`, `graph`, `lint`, `done`) and closing immediately after `done`. Used by the app's live scan animation and landing inspection preview.
+- `GET /api/events` (SSE) -> fixed `ScanEvent` replay (`ingest`, `extract`, `graph`, `lint`, `done`) built from stored counts, closing immediately; it does not report live progress. Used by the landing inspection preview, while the app UI paces its step labels from it and takes all counts from the scan response.
 - `GET /api/loom?from=&to=` -> `LoomResponse`
 - `GET /api/violations` -> `Violation[]`
 - `POST /api/patches` body `{violationIds}` -> `ChangeSet` (verified, status proposed)

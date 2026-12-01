@@ -6,7 +6,9 @@ import patchesFixture from "@contracts/fixtures/patches.json";
 import scanFixture from "@contracts/fixtures/scan.json";
 import settleFixture from "@contracts/fixtures/settle.json";
 import violationsFixture from "@contracts/fixtures/violations.json";
-import { ApiError, FixtureClient, HttpClient } from "@/lib/api";
+import type { ScanEvent } from "@contracts/types";
+import { ApiError, FixtureClient, HttpClient, type SampledScanResponse } from "@/lib/api";
+import { SCAN_ACTIVE_STATUS_LABEL } from "@/lib/scan-machine";
 import { createLoomStore } from "@/store/loomStore";
 
 function createDeferred<T>() {
@@ -141,7 +143,7 @@ describe("loomStore", () => {
     });
 
     expect(scanOk).toBe(true);
-    expect(store.getState().scanStatus).toBe("idle");
+    expect(store.getState().scanStatus).toBe("done");
     expect(store.getState().scanEvents.map((e) => e.type)).toEqual([
       "ingest",
       "extract",
@@ -149,7 +151,15 @@ describe("loomStore", () => {
       "lint",
       "done",
     ]);
-    expect(store.getState().scanProgressLabel).toBe("Scan complete");
+    expect(store.getState().scanProgressLabel).toBe(
+      "Scan finished. Found 8 snags, 1 message set aside."
+    );
+    expect(store.getState().scanSummary).toEqual({
+      factsCount: 8,
+      suspiciousCount: 1,
+      snagsCount: 8,
+      readMessagesCount: 12,
+    });
     expect(store.getState().auditIsSample).toBe(true);
     expect(store.getState().auditEntries.every((e) => e.isSample)).toBe(true);
 
@@ -269,5 +279,148 @@ describe("loomStore", () => {
     expect(unsubSpy).toHaveBeenCalledTimes(1);
     expect(scanCompleted).toBe(false);
     expect(store.getState().scanStatus).toBe("idle");
+  });
+
+  it("enforces scan state machine order, double-click guard, response gating, null counts, unsubscribe, and error rollback", async () => {
+    const resolvedScan: SampledScanResponse = {
+      ...(await new FixtureClient({ latencyMs: 0 }).runScan()),
+      isSample: true,
+    };
+
+    vi.useFakeTimers();
+
+    type SseHandlers = {
+      onEvent: (ev: ScanEvent) => void;
+      onError: (err: ApiError) => void;
+      unsub: ReturnType<typeof vi.fn>;
+    };
+    const streams: SseHandlers[] = [];
+
+    let scanCalls = 0;
+    let currentScanDeferred = createDeferred<SampledScanResponse>();
+    let shouldFailScan = false;
+
+    const fakeClient = new FixtureClient({ latencyMs: 0 });
+    const origRunScan = fakeClient.runScan.bind(fakeClient);
+    vi.spyOn(fakeClient, "runScan").mockImplementation(async () => {
+      scanCalls += 1;
+      if (shouldFailScan) {
+        throw new ApiError(500, "SERVER_ERROR", "Scan failed on the server.");
+      }
+      const overridden = await currentScanDeferred.promise;
+      await origRunScan();
+      return overridden;
+    });
+
+    const store = createLoomStore({
+      client: fakeClient,
+      subscribeSse: (onEvent, onError) => {
+        const unsub = vi.fn();
+        streams.push({ onEvent, onError: onError ?? (() => {}), unsub });
+        return unsub;
+      },
+    });
+
+    const loadPromise = store.getState().loadWorkspace();
+    await vi.advanceTimersByTimeAsync(10);
+    await loadPromise;
+    expect(store.getState().hasScanned).toBe(false);
+    expect(store.getState().scanStatus).toBe("idle");
+
+    // 1. Start scan + test double-click ignored
+    const scan1 = store.getState().runScan();
+    expect(store.getState().scanStatus).toBe("scanning");
+    expect(store.getState().scanStepIndex).toBe(0);
+    expect(store.getState().scanProgressLabel).toBe(SCAN_ACTIVE_STATUS_LABEL);
+
+    const duplicateClick = await store.getState().runScan();
+    expect(duplicateClick).toBe(false);
+    expect(scanCalls).toBe(1);
+    expect(streams).toHaveLength(1);
+
+    // 2. Advance SSE steps while API response has NOT resolved yet -> must NOT publish snags/score/done
+    streams[0]!.onEvent({ type: "ingest", ts: loomFixture.now, message: "x", count: null });
+    streams[0]!.onEvent({ type: "extract", ts: loomFixture.now, message: "x", count: null });
+    expect(store.getState().scanStepIndex).toBe(1);
+    streams[0]!.onEvent({ type: "graph", ts: loomFixture.now, message: "x", count: null });
+    expect(store.getState().scanStepIndex).toBe(2);
+    streams[0]!.onEvent({ type: "lint", ts: loomFixture.now, message: "x", count: null });
+    expect(store.getState().scanStepIndex).toBe(3);
+    streams[0]!.onEvent({ type: "done", ts: loomFixture.now, message: "x", count: null });
+
+    expect(streams[0]!.unsub).toHaveBeenCalledTimes(1);
+    expect(store.getState().scanStatus).toBe("scanning");
+    expect(store.getState().hasScanned).toBe(false);
+    expect(store.getState().violations).toEqual([]);
+    expect(store.getState().score).toBeNull();
+
+    // 3. Resolve ScanResponse -> transitions to done with null readMessagesCount handled cleanly
+    currentScanDeferred.resolve(resolvedScan);
+    await vi.advanceTimersByTimeAsync(20);
+    const ok1 = await scan1;
+
+    expect(ok1).toBe(true);
+    expect(store.getState().scanStatus).toBe("done");
+    expect(store.getState().hasScanned).toBe(true);
+    expect(store.getState().violations).toHaveLength(8);
+    expect(store.getState().score?.score).toBe(43);
+    expect(store.getState().scanSummary).toEqual({
+      factsCount: 8,
+      suspiciousCount: 1,
+      snagsCount: 8,
+      readMessagesCount: null,
+    });
+    expect(store.getState().scanMachine).toMatchObject({
+      phase: "done",
+      summaryLines: ["Found 8 commitments", "Set aside 1 suspicious message", "Found 8 snags"],
+      announcement: "Scan finished. Found 8 snags, 1 message set aside.",
+    });
+
+    // 4. Response arrives BEFORE final SSE done -> holds scanning until final done arrives
+    currentScanDeferred = createDeferred<SampledScanResponse>();
+    const scan2 = store.getState().runScan();
+    expect(streams).toHaveLength(2);
+    currentScanDeferred.resolve(resolvedScan);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(store.getState().scanStatus).toBe("scanning");
+
+    streams[1]!.onEvent({ type: "done", ts: loomFixture.now, message: "done", count: 8 });
+    const ok2 = await scan2;
+    expect(ok2).toBe(true);
+    expect(streams[1]!.unsub).toHaveBeenCalledTimes(1);
+    expect(store.getState().scanStatus).toBe("done");
+
+    // 5. Error on subsequent scan leaves previous snags and score unchanged and returns to idle
+    shouldFailScan = true;
+    const prevViolations = store.getState().violations;
+    const prevScore = store.getState().score;
+    const scan3 = store.getState().runScan();
+    await vi.advanceTimersByTimeAsync(20);
+    const ok3 = await scan3;
+
+    expect(ok3).toBe(false);
+    expect(streams).toHaveLength(3);
+    expect(streams[2]!.unsub).toHaveBeenCalledTimes(1);
+    expect(store.getState().scanStatus).toBe("idle");
+    expect(store.getState().scanStepIndex).toBeNull();
+    expect(store.getState().hasScanned).toBe(true);
+    expect(store.getState().violations).toBe(prevViolations);
+    expect(store.getState().score).toBe(prevScore);
+    expect(store.getState().toast).toMatchObject({
+      tone: "snag",
+      message: "Scan failed on the server.",
+    });
+
+    // 6. Starting scan and unmounting (cancelScanStream) unsubscribes immediately & leaves idle
+    shouldFailScan = false;
+    currentScanDeferred = createDeferred<SampledScanResponse>();
+    const scan4 = store.getState().runScan();
+    expect(streams).toHaveLength(4);
+    store.getState().cancelScanStream();
+    expect(streams[3]!.unsub).toHaveBeenCalledTimes(1);
+    expect(store.getState().scanStatus).toBe("idle");
+    currentScanDeferred.resolve(resolvedScan);
+    await vi.advanceTimersByTimeAsync(20);
+    expect(await scan4).toBe(false);
   });
 });

@@ -45,7 +45,7 @@ M1 backend core, M2 lint and fix, M3 safety and saga, M4 landing journey (commit
 - [x] B3 feat(app): app shell and navigation for /app, /app/audit, with spool score and Scan button (sandbox label shown in sandbox mode)
 - [x] B4 feat(loom): WeekLoom semantic grid (per-day lists, focusable events, time rows) with event, work-block and reminder rendering
 - [x] B5 feat(loom): snag pins and the snag rail (care labels, urgency order, focus and scroll to slot)
-- [ ] B5c feat(loom): add week navigation and show-this-week links for off-week snags
+- [x] B5c feat(loom): add week navigation and show-this-week links for off-week snags
 - [x] B6 feat(scan): scan flow with lint-roller animation and live progress labels from SSE
 - [ ] B7 feat(patch): patch list and review layout with StitchPlan, verification label and policy badges
 - [ ] B8 feat(api): server-computed patch preview (projected week from the shadow world) and its before and after UI
@@ -87,7 +87,7 @@ M1 backend core, M2 lint and fix, M3 safety and saga, M4 landing journey (commit
 - [ ] E4 feat(executor): write-ahead merge journal and startup recovery for patches left merging
 - [ ] E5 feat(settle): persistent settle queue; never send late silently (re-approval past tolerance)
 - [ ] E6 test(core): property-based saga and solver tests, policy table tests, audit tamper tests, coverage gate of 90 percent on safety and executor
-- [ ] E7 feat(contracts): generate TypeScript types from OpenAPI with a CI drift check (type GET /api/patches/{id}/settle with a Pydantic response_model; remove scoreIsStub from ScanResponse if always false)
+- [ ] E7 feat(contracts): generate TypeScript types from OpenAPI with a CI drift check (type GET /api/patches/{id}/settle with a Pydantic response_model; remove scoreIsStub from ScanResponse if always false; GET /api/loom should return days for the requested range, not the demo week)
 
 **Exit gate:** merge is crash-safe (tested); UTC everywhere; migrations apply to empty and existing databases; contracts generated.
 

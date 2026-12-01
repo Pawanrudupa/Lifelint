@@ -4,6 +4,7 @@ import React, { useMemo, useRef, useState } from "react";
 import cn from "clsx";
 import { CareLabel } from "@/components/CareLabel";
 import { SnagKnotMark } from "@/components/RisoIllustrations";
+import { Button } from "@/components/ui/Button";
 import { formatSnagEvidence, formatSnagLabels, type PlacedSnag } from "@/lib/snags";
 
 interface SnagRailProps {
@@ -11,6 +12,8 @@ interface SnagRailProps {
   snags: readonly PlacedSnag[];
   selectedViolationId: string | null;
   onSelectViolation: (violationId: string | null) => void;
+  onShowViolationWeek?: (violation: PlacedSnag["violation"]) => void;
+  loadingWeek?: boolean;
 }
 
 export function SnagRail({
@@ -18,6 +21,8 @@ export function SnagRail({
   snags,
   selectedViolationId,
   onSelectViolation,
+  onShowViolationWeek,
+  loadingWeek = false,
 }: SnagRailProps) {
   const [rovingViolationId, setRovingViolationId] = useState<string | null>(null);
   const cardButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
@@ -207,12 +212,30 @@ export function SnagRail({
                     ) : null}
 
                     {anchor.status === "unanchored" ? (
-                      <span
-                        data-testid={`unanchored-note-${violation.id}`}
-                        className="mt-2 inline-block rounded border border-ink/25 bg-cotton px-2 py-0.5 font-mono text-xs text-ink"
-                      >
-                        Not on this week&apos;s grid: {anchor.reason}
-                      </span>
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <span
+                          data-testid={`unanchored-note-${violation.id}`}
+                          className="inline-block rounded border border-ink/25 bg-cotton px-2 py-0.5 font-mono text-xs text-ink"
+                        >
+                          Not on this week&apos;s grid: {anchor.reason}
+                        </span>
+                        {anchor.reason === "outside this week" &&
+                        violation.dueAt &&
+                        onShowViolationWeek ? (
+                          <Button
+                            type="button"
+                            tone="paper"
+                            size="sm"
+                            disabled={loadingWeek}
+                            aria-busy={loadingWeek}
+                            data-show-week-for={violation.id}
+                            onClick={() => onShowViolationWeek(violation)}
+                            className="relative z-10"
+                          >
+                            Show this week
+                          </Button>
+                        ) : null}
+                      </div>
                     ) : null}
                   </div>
                 </li>

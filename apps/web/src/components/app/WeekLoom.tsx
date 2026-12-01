@@ -5,6 +5,7 @@ import cn from "clsx";
 import type { CalEventKind, LoomResponse } from "@contracts/types";
 import { ButtonSvg } from "@/components/RisoIllustrations";
 import { LintRollerSweep } from "@/components/app/LintRollerSweep";
+import { Button } from "@/components/ui/Button";
 import {
   buildWeekLayout,
   formatEventDetails,
@@ -24,6 +25,11 @@ export interface WeekLoomProps {
   isScanning?: boolean;
   scanStepIndex?: number | null;
   isSandboxMode?: boolean;
+  loadingWeek?: boolean;
+  weekAnnouncement?: string | null;
+  onPreviousWeek?: () => void;
+  onThisWeek?: () => void;
+  onNextWeek?: () => void;
   /** Extension point for B5 snag pins anchored to each day column. */
   renderDayOverlay?: (day: DayColumnLayout, dayIndex: number) => React.ReactNode;
   /** Extension point for B5 snag items under each day on stacked screens (<1024px). */
@@ -107,6 +113,11 @@ export function WeekLoom({
   isScanning = false,
   scanStepIndex = null,
   isSandboxMode = true,
+  loadingWeek = false,
+  weekAnnouncement = null,
+  onPreviousWeek,
+  onThisWeek,
+  onNextWeek,
   renderDayOverlay,
   renderMobileDayFooter,
 }: WeekLoomProps) {
@@ -137,6 +148,28 @@ export function WeekLoom({
   const gridColumnsRef = useRef<HTMLDivElement | null>(null);
   const [dayColumnWidthPx, setDayColumnWidthPx] = useState<number>(FALLBACK_DAY_WIDTH_PX);
   const buttonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const lastNavControlRef = useRef<"prev" | "this" | "next" | null>(null);
+  const wasLoadingWeekRef = useRef(false);
+
+  useEffect(() => {
+    if (wasLoadingWeekRef.current && !loadingWeek && lastNavControlRef.current) {
+      const btnId =
+        lastNavControlRef.current === "prev"
+          ? "week-prev-btn"
+          : lastNavControlRef.current === "this"
+            ? "week-this-btn"
+            : "week-next-btn";
+      lastNavControlRef.current = null;
+      document.getElementById(btnId)?.focus({ preventScroll: true });
+    }
+    wasLoadingWeekRef.current = loadingWeek;
+  }, [loadingWeek]);
+
+  function handleWeekNav(control: "prev" | "this" | "next", handler?: () => void) {
+    if (loadingWeek || !handler) return;
+    lastNavControlRef.current = control;
+    handler();
+  }
 
   useEffect(() => {
     const el = gridColumnsRef.current;
@@ -285,30 +318,77 @@ export function WeekLoom({
             <span className="mt-0.5 block font-mono text-xs text-ink/75">
               Visible hours 08:00–20:00 · {layout.timeZone}
             </span>
+            <span aria-live="polite" data-testid="week-live-status" className="sr-only">
+              {weekAnnouncement ?? ""}
+            </span>
           </div>
 
-          <div
-            className="flex flex-wrap items-center gap-3 font-mono text-xs text-ink/80"
-            aria-label="Loom legend"
-          >
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className="inline-block h-3 w-3 rounded-[3px] border-2 border-ink bg-paper"
-              />
-              <span>Meeting or fixed</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span
-                aria-hidden="true"
-                className="inline-block h-3 w-3 rounded-[3px] border-2 border-dashed border-apricot-deep bg-apricot-wash"
-              />
-              <span>Work block</span>
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <ButtonSvg className="h-3.5 w-3.5 shrink-0" />
-              <span>Reminder</span>
-            </span>
+          <div className="flex flex-wrap items-center gap-3">
+            {onPreviousWeek || onThisWeek || onNextWeek ? (
+              <div
+                role="group"
+                aria-label="Week navigation"
+                className="flex flex-wrap items-center gap-2"
+              >
+                <Button
+                  id="week-prev-btn"
+                  type="button"
+                  tone="paper"
+                  size="sm"
+                  disabled={loadingWeek || !onPreviousWeek}
+                  aria-busy={loadingWeek}
+                  onClick={() => handleWeekNav("prev", onPreviousWeek)}
+                >
+                  Previous week
+                </Button>
+                <Button
+                  id="week-this-btn"
+                  type="button"
+                  tone="paper"
+                  size="sm"
+                  disabled={loadingWeek || !onThisWeek}
+                  aria-busy={loadingWeek}
+                  onClick={() => handleWeekNav("this", onThisWeek)}
+                >
+                  This week
+                </Button>
+                <Button
+                  id="week-next-btn"
+                  type="button"
+                  tone="paper"
+                  size="sm"
+                  disabled={loadingWeek || !onNextWeek}
+                  aria-busy={loadingWeek}
+                  onClick={() => handleWeekNav("next", onNextWeek)}
+                >
+                  Next week
+                </Button>
+              </div>
+            ) : null}
+
+            <div
+              className="flex flex-wrap items-center gap-3 font-mono text-xs text-ink/80"
+              aria-label="Loom legend"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-3 w-3 rounded-[3px] border-2 border-ink bg-paper"
+                />
+                <span>Meeting or fixed</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="inline-block h-3 w-3 rounded-[3px] border-2 border-dashed border-apricot-deep bg-apricot-wash"
+                />
+                <span>Work block</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <ButtonSvg className="h-3.5 w-3.5 shrink-0" />
+                <span>Reminder</span>
+              </span>
+            </div>
           </div>
         </div>
 
@@ -337,6 +417,15 @@ export function WeekLoom({
           </div>
         ) : null}
       </div>
+
+      {loom.events.length === 0 ? (
+        <p
+          data-testid="empty-week-banner"
+          className="border-b-2 border-ink/15 bg-cotton/70 px-4 py-2.5 text-[15px] text-ink sm:px-5"
+        >
+          {isSandboxMode ? "The sandbox has no events this week." : "No events this week."}
+        </p>
+      ) : null}
 
       {/* Desktop 7-column timetable (1024px and wider) */}
       <div className="hidden lg:block" data-testid="week-loom-desktop">

@@ -107,7 +107,7 @@ test.describe("Scan flow, lint-roller sweep, and progress chips (/app)", () => {
     await expect(page.locator("header [aria-live]")).toHaveCount(1);
     const appToast = page.getByTestId("app-toast");
     await expect(appToast).toBeVisible();
-    await expect(appToast).toContainText("Inspection complete.");
+    await expect(appToast).toContainText("Scan finished.");
     await expect(appToast).toHaveAttribute("aria-hidden", "true");
     await expect(appToast.locator('[role="status"], [aria-live]')).toHaveCount(0);
 

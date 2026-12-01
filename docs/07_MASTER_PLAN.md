@@ -124,7 +124,7 @@ M1 backend core, M2 lint and fix, M3 safety and saga, M4 landing journey (commit
 - [ ] H2 feat(solver): split blocks, ranked alternatives, joint planning of all open violations and explanations
 - [ ] H3 feat(drafts): tone profiles and edit-before-create
 - [ ] H4 feat(autonomy): trust ladder per action type, bounded promotion, automatic demotion, kill switch and settings UI; tests that irreversible actions never auto-merge
-- [ ] H5 feat(jobs): scheduler with locking, backoff, circuit breaker and restart recovery
+- [ ] H5 feat(jobs): scheduler with locking, backoff, circuit breaker and restart recovery; publish real scan progress events from the running job
 - [ ] H6 feat(notify): in-app inbox, browser notifications with quiet hours, local daily summary
 - [ ] H7 feat(ops): health, ready and status endpoints, sync panel, retention cleanup with audit checkpoints
 - [ ] H8 test(jobs): crash, restart and one-week soak tests on the test account

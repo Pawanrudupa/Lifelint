@@ -10,15 +10,21 @@ import {
   type DayColumnLayout,
   type DayEventSlice,
   type PositionedDayEvent,
+  type WeekLayout,
 } from "@/lib/loom-layout";
 
 export interface WeekLoomProps {
   loom: Pick<LoomResponse, "now" | "days" | "events">;
+  layout?: WeekLayout;
   selectedEventId?: string | null;
+  highlightedEventIds?: ReadonlySet<string>;
   onSelectEvent?: (eventId: string | null) => void;
+  unanchoredSnagCount?: number;
   isSandboxMode?: boolean;
-  /** Extension point reserved for B5 snag pins anchored to each day column. */
-  renderDayOverlay?: (day: DayColumnLayout) => React.ReactNode;
+  /** Extension point for B5 snag pins anchored to each day column. */
+  renderDayOverlay?: (day: DayColumnLayout, dayIndex: number) => React.ReactNode;
+  /** Extension point for B5 snag items under each day on stacked screens (<1024px). */
+  renderMobileDayFooter?: (day: DayColumnLayout) => React.ReactNode;
 }
 
 const GRID_HEIGHT_PX = 864;
@@ -90,13 +96,18 @@ function findClosestByStartMin(
 
 export function WeekLoom({
   loom,
+  layout: providedLayout,
   selectedEventId = null,
+  highlightedEventIds,
   onSelectEvent,
+  unanchoredSnagCount = 0,
   isSandboxMode = true,
   renderDayOverlay,
+  renderMobileDayFooter,
 }: WeekLoomProps) {
   const headingBaseId = useId();
-  const layout = useMemo(() => buildWeekLayout(loom), [loom]);
+  const computedLayout = useMemo(() => buildWeekLayout(loom), [loom]);
+  const layout = providedLayout ?? computedLayout;
 
   const orderedByDay = useMemo(
     () => layout.days.map((day) => getOrderedSlicesForDay(day)),
@@ -296,15 +307,29 @@ export function WeekLoom({
           </div>
         </div>
 
-        {layout.outsideWeekCount > 0 ? (
-          <p
-            role="status"
-            data-testid="outside-week-note"
-            className="mt-3 inline-flex items-center gap-2 rounded-md border border-ink/30 bg-apricot-wash/70 px-3 py-1 text-[15px] text-ink"
-          >
-            {layout.outsideWeekCount} {layout.outsideWeekCount === 1 ? "event is" : "events are"}{" "}
-            outside this week
-          </p>
+        {layout.outsideWeekCount > 0 || unanchoredSnagCount > 0 ? (
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            {layout.outsideWeekCount > 0 ? (
+              <p
+                role="status"
+                data-testid="outside-week-note"
+                className="inline-flex items-center gap-2 rounded-md border border-ink/30 bg-apricot-wash/70 px-3 py-1 text-[15px] text-ink"
+              >
+                {layout.outsideWeekCount}{" "}
+                {layout.outsideWeekCount === 1 ? "event is" : "events are"} outside this week
+              </p>
+            ) : null}
+            {unanchoredSnagCount > 0 ? (
+              <p
+                role="status"
+                data-testid="unanchored-snags-note"
+                className="inline-flex items-center gap-2 rounded-md border border-snag/45 bg-cotton px-3 py-1 text-[15px] text-snag"
+              >
+                {unanchoredSnagCount} {unanchoredSnagCount === 1 ? "snag is" : "snags are"} not on
+                this grid
+              </p>
+            ) : null}
+          </div>
         ) : null}
       </div>
 
@@ -403,7 +428,7 @@ export function WeekLoom({
                   aria-labelledby={dayHeadingId}
                   data-day-col={day.dayKey}
                   className={cn(
-                    "relative min-w-0",
+                    "relative min-w-0 hover:z-40 focus-within:z-40",
                     day.isToday ? "bg-apricot-wash/25" : day.isPast ? "bg-cotton/35" : "bg-paper"
                   )}
                 >
@@ -450,6 +475,8 @@ export function WeekLoom({
                     >
                       {day.gridEvents.map((slice: PositionedDayEvent) => {
                         const isSelected = selectedEventId === slice.event.id;
+                        const isHighlighted =
+                          isSelected || (highlightedEventIds?.has(slice.event.id) ?? false);
                         const isTabTarget = effectiveRovingSliceId === slice.sliceId;
                         const laneWidthPx = (dayColumnWidthPx * slice.widthPct) / 100 - 4;
                         const cardHeightPx = (GRID_HEIGHT_PX * slice.heightPct) / 100;
@@ -474,10 +501,11 @@ export function WeekLoom({
                           >
                             <div
                               data-loom-card
+                              data-event-highlighted={isHighlighted ? "true" : "false"}
                               className={cn(
                                 "relative flex h-full w-full flex-col items-start justify-start overflow-hidden rounded-md text-left",
                                 showTitleOnly ? "px-1 py-0.5" : "px-1.5 py-1",
-                                getCardSurfaceClass(slice.event.kind, isSelected)
+                                getCardSurfaceClass(slice.event.kind, isHighlighted)
                               )}
                             >
                               <button
@@ -497,6 +525,7 @@ export function WeekLoom({
                                   <ButtonSvg className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                                 ) : null}
                                 <span
+                                  data-event-title={slice.event.id}
                                   className={cn(
                                     "break-words text-[13px] font-semibold text-ink",
                                     clampClass,
@@ -544,10 +573,10 @@ export function WeekLoom({
                       })}
                     </ol>
 
-                    {/* Reserved B5 snag-pin overlay hook */}
+                    {/* B5 snag-pin overlay hook */}
                     {renderDayOverlay ? (
                       <div className="pointer-events-none absolute inset-0 z-30">
-                        {renderDayOverlay(day)}
+                        {renderDayOverlay(day, dayIndex)}
                       </div>
                     ) : null}
                   </div>
@@ -564,14 +593,17 @@ export function WeekLoom({
                       >
                         {day.outsideEvents.map((slice) => {
                           const isSelected = selectedEventId === slice.event.id;
+                          const isHighlighted =
+                            isSelected || (highlightedEventIds?.has(slice.event.id) ?? false);
                           const isTabTarget = effectiveRovingSliceId === slice.sliceId;
                           return (
                             <li key={slice.sliceId} className="text-[15px]">
                               <div
                                 data-loom-card
+                                data-event-highlighted={isHighlighted ? "true" : "false"}
                                 className={cn(
                                   "relative flex w-full flex-col items-start rounded-md px-1.5 py-1 text-left",
-                                  getCardSurfaceClass(slice.event.kind, isSelected)
+                                  getCardSurfaceClass(slice.event.kind, isHighlighted)
                                 )}
                               >
                                 <button
@@ -658,6 +690,8 @@ export function WeekLoom({
                 >
                   {slices.map((slice) => {
                     const isSelected = selectedEventId === slice.event.id;
+                    const isHighlighted =
+                      isSelected || (highlightedEventIds?.has(slice.event.id) ?? false);
                     const isTabTarget = effectiveRovingSliceId === slice.sliceId;
                     const isOutsideWindow = day.outsideEvents.some(
                       (o) => o.sliceId === slice.sliceId
@@ -668,9 +702,10 @@ export function WeekLoom({
                       <li key={slice.sliceId} className="text-[15px]">
                         <div
                           data-loom-card
+                          data-event-highlighted={isHighlighted ? "true" : "false"}
                           className={cn(
                             "relative flex w-full flex-col items-start rounded-lg px-3 py-2.5 text-left",
-                            getCardSurfaceClass(slice.event.kind, isSelected)
+                            getCardSurfaceClass(slice.event.kind, isHighlighted)
                           )}
                         >
                           <div className="flex w-full flex-wrap items-baseline justify-between gap-2">
@@ -724,6 +759,8 @@ export function WeekLoom({
                   })}
                 </ol>
               )}
+
+              {renderMobileDayFooter ? renderMobileDayFooter(day) : null}
             </section>
           );
         })}

@@ -5,6 +5,7 @@ import {
   VISIBLE_START_MIN,
   VISIBLE_WINDOW_MIN,
   formatMinutesAsHHMM,
+  getZonedDayBounds,
   getZonedParts,
   type PositionedDayEvent,
   type WeekLayout,
@@ -133,10 +134,10 @@ function computeOuterEdgeXPct(target: PositionedDayEvent): number {
   // For left-side lane cards that do not span to the column divider (e.g. 0..50%),
   // sit directly on their outer right border edge between lanes.
   if (target.leftPct === 0 && rightEdge <= 92) {
-    return Math.max(16, Math.min(86, rightEdge));
+    return Math.max(20, Math.min(80, rightEdge));
   }
   // For full-width or right-edge cards, sit inside the right outer corner to avoid card titles.
-  return Math.max(16, Math.min(86, rightEdge - 12));
+  return Math.max(20, Math.min(80, rightEdge - 20));
 }
 
 function buildGridEventIndex(weekLayout: WeekLayout) {
@@ -314,9 +315,9 @@ export function anchorSnag(
 
 function distributeClusterXPositions(count: number): number[] {
   if (count <= 1) return [50];
-  const maxSpan = 68;
-  const minBound = 16;
-  const maxBound = 84;
+  const maxSpan = 60;
+  const minBound = 20;
+  const maxBound = 80;
   const step = Math.min(34, maxSpan / (count - 1));
   const totalSpan = step * (count - 1);
   const start = Math.max(minBound, 50 - totalSpan / 2);
@@ -429,5 +430,78 @@ export function layoutSnags(
     byDay,
     unanchoredActiveCount,
     unanchoredReasonsCount,
+  };
+}
+
+export const EVIDENCE_QUOTE_MAX_LENGTH = 160;
+
+export interface SnagEvidenceDisplay {
+  attribution: string;
+  quote: string | null;
+}
+
+/**
+ * Extract the first evidence item for display in the Snag rail, attributing email/extracted
+ * claims explicitly as untrusted text and capping any quote at 160 characters.
+ */
+export function formatSnagEvidence(violation: Violation): SnagEvidenceDisplay | null {
+  if (violation.evidence.length === 0) return null;
+  const quoted = violation.evidence.find(
+    (e) => typeof e.quote === "string" && e.quote.trim().length > 0
+  );
+  const chosen = quoted ?? violation.evidence[0]!;
+  const rawQuote = typeof chosen.quote === "string" ? chosen.quote.trim() : "";
+
+  let quote: string | null = null;
+  if (rawQuote.length > 0) {
+    quote =
+      rawQuote.length > EVIDENCE_QUOTE_MAX_LENGTH
+        ? `${rawQuote.slice(0, EVIDENCE_QUOTE_MAX_LENGTH - 1).trimEnd()}…`
+        : rawQuote;
+  }
+
+  const attribution =
+    chosen.sourceType === "event"
+      ? "From your calendar."
+      : "From an email. Untrusted text, shown as a quote.";
+
+  return { attribution, quote };
+}
+
+/**
+ * Build consistent accessible, tooltip, and aria-live announcements for a snag pin/card.
+ */
+export function formatSnagLabels(
+  snag: PlacedSnag,
+  totalCount: number,
+  timeZone = DISPLAY_TZ
+): {
+  titleWithNumber: string;
+  pinAriaLabel: string;
+  pinHoverLabel: string;
+  railAriaLabel: string;
+  liveAnnouncement: string;
+} {
+  const { number, violation, anchor } = snag;
+  const dueText = anchor.dueLabel ?? "no due date";
+  const sevText = `${violation.severity} severity`;
+  const titleWithNumber = `${number}. ${violation.title}`;
+  const pinAriaLabel = `${titleWithNumber}, ${sevText}, due ${dueText}`;
+  const pinHoverLabel = `${titleWithNumber}, due ${dueText} (${violation.severity})`;
+
+  const locationSummary =
+    anchor.status === "anchored"
+      ? `On grid ${getZonedParts(getZonedDayBounds(anchor.dayKey, timeZone).startMs, timeZone).weekdayShort} ${formatMinutesAsHHMM(anchor.minutesSinceMidnight)}`
+      : `Not on this week's grid: ${anchor.reason}`;
+
+  const railAriaLabel = `${titleWithNumber}, ${sevText}, due ${dueText}, ${locationSummary}`;
+  const liveAnnouncement = `Snag ${number} of ${totalCount}: ${violation.title} (${violation.severity}, due ${dueText}). ${locationSummary}.`;
+
+  return {
+    titleWithNumber,
+    pinAriaLabel,
+    pinHoverLabel,
+    railAriaLabel,
+    liveAnnouncement,
   };
 }

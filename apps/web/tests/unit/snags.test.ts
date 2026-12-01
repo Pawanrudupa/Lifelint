@@ -4,7 +4,15 @@ import scanFixture from "@contracts/fixtures/scan.json";
 import violationsFixture from "@contracts/fixtures/violations.json";
 import type { CalEvent, LoomResponse, Violation } from "@contracts/types";
 import { buildWeekLayout } from "@/lib/loom-layout";
-import { PIN_PROXIMITY_MINUTES, anchorSnag, layoutSnags, orderSnags } from "@/lib/snags";
+import {
+  EVIDENCE_QUOTE_MAX_LENGTH,
+  PIN_PROXIMITY_MINUTES,
+  anchorSnag,
+  formatSnagEvidence,
+  formatSnagLabels,
+  layoutSnags,
+  orderSnags,
+} from "@/lib/snags";
 
 const fixtureLoom = loomFixture as LoomResponse;
 const fixtureViolations = violationsFixture as Violation[];
@@ -237,5 +245,43 @@ describe("snags pure ordering and anchoring", () => {
     expect(p1.xPct).not.toBeNull();
     expect(p2.xPct).not.toBeNull();
     expect(Math.abs(p1.xPct! - p2.xPct!)).toBeGreaterThanOrEqual(20);
+  });
+
+  it("truncates email evidence quotes to 160 chars with untrusted attribution and builds accessible labels", () => {
+    const weekLayout = buildWeekLayout(fixtureLoom);
+    const placed = layoutSnags(fixtureViolations, weekLayout);
+
+    // Mail evidence
+    const snag2 = placed.snags.find((s) => s.violation.id === "v_002")!;
+    expect(formatSnagEvidence(snag2.violation)).toEqual({
+      attribution: "From an email. Untrusted text, shown as a quote.",
+      quote: "I'll review your PR and get back to you Thursday.",
+    });
+
+    // Calendar-only evidence (quote: null)
+    const snag1 = placed.snags.find((s) => s.violation.id === "v_001")!;
+    expect(formatSnagEvidence(snag1.violation)).toEqual({
+      attribution: "From your calendar.",
+      quote: null,
+    });
+
+    const longEmailViolation = makeViolation({
+      evidence: [
+        {
+          sourceType: "mail",
+          sourceId: "m_long",
+          quote: "A".repeat(210),
+          trust: "untrusted",
+        },
+      ],
+    });
+    const ev = formatSnagEvidence(longEmailViolation);
+    expect(ev?.quote?.length).toBe(EVIDENCE_QUOTE_MAX_LENGTH);
+    expect(ev?.quote?.endsWith("…")).toBe(true);
+
+    const labels = formatSnagLabels(snag1, placed.snags.length);
+    expect(labels.titleWithNumber).toBe("1. Club sync overlaps Client call, Rohan");
+    expect(labels.pinAriaLabel).toContain("high severity");
+    expect(labels.liveAnnouncement).toContain("Snag 1 of 8:");
   });
 });

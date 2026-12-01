@@ -236,6 +236,11 @@ body {
   animation: snagAppear var(--d-base) var(--ease-out) 1;
 }
 
+.roller-sweep-track {
+  transition: transform 280ms var(--ease-out);
+  will-change: transform;
+}
+
 /* Marquee animation for Chapter 7 care labels */
 @keyframes careMarquee {
   0% {
@@ -309,7 +314,11 @@ body {
     transform: none !important;
   }
   .tactile-btn,
-  .hover-card-lift {
+  .hover-card-lift,
+  .roller-sweep-track {
     transition: none;
+  }
+  .roller-sweep-track {
+    transform: none !important;
   }
 }

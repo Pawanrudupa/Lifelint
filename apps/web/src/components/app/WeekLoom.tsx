@@ -4,6 +4,7 @@ import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import cn from "clsx";
 import type { CalEventKind, LoomResponse } from "@contracts/types";
 import { ButtonSvg } from "@/components/RisoIllustrations";
+import { LintRollerSweep } from "@/components/app/LintRollerSweep";
 import {
   buildWeekLayout,
   formatEventDetails,
@@ -20,6 +21,8 @@ export interface WeekLoomProps {
   highlightedEventIds?: ReadonlySet<string>;
   onSelectEvent?: (eventId: string | null) => void;
   unanchoredSnagCount?: number;
+  isScanning?: boolean;
+  scanStepIndex?: number | null;
   isSandboxMode?: boolean;
   /** Extension point for B5 snag pins anchored to each day column. */
   renderDayOverlay?: (day: DayColumnLayout, dayIndex: number) => React.ReactNode;
@@ -101,6 +104,8 @@ export function WeekLoom({
   highlightedEventIds,
   onSelectEvent,
   unanchoredSnagCount = 0,
+  isScanning = false,
+  scanStepIndex = null,
   isSandboxMode = true,
   renderDayOverlay,
   renderMobileDayFooter,
@@ -409,200 +414,108 @@ export function WeekLoom({
           </div>
 
           {/* 7 day columns */}
-          <div
-            ref={gridColumnsRef}
-            className="grid min-w-0 flex-1 grid-cols-[repeat(7,minmax(120px,1fr))] divide-x divide-ink/15"
-          >
-            {layout.days.map((day, dayIndex) => {
-              const dayHeadingId = `${headingBaseId}-desktop-${day.dayKey}`;
-              const nowTopPct =
-                layout.nowMarker !== null &&
-                layout.nowMarker.dayIndex === dayIndex &&
-                layout.nowMarker.inVisibleWindow
-                  ? layout.nowMarker.topPct
-                  : null;
+          <div className="relative min-w-0 flex-1">
+            <LintRollerSweep
+              active={isScanning}
+              stepIndex={scanStepIndex}
+              testId="lint-roller-sweep"
+            />
+            <div
+              ref={gridColumnsRef}
+              className="grid min-w-0 grid-cols-[repeat(7,minmax(120px,1fr))] divide-x divide-ink/15"
+            >
+              {layout.days.map((day, dayIndex) => {
+                const dayHeadingId = `${headingBaseId}-desktop-${day.dayKey}`;
+                const nowTopPct =
+                  layout.nowMarker !== null &&
+                  layout.nowMarker.dayIndex === dayIndex &&
+                  layout.nowMarker.inVisibleWindow
+                    ? layout.nowMarker.topPct
+                    : null;
 
-              return (
-                <section
-                  key={day.dayKey}
-                  aria-labelledby={dayHeadingId}
-                  data-day-col={day.dayKey}
-                  className={cn(
-                    "relative min-w-0 hover:z-40 focus-within:z-40",
-                    day.isToday ? "bg-apricot-wash/25" : day.isPast ? "bg-cotton/35" : "bg-paper"
-                  )}
-                >
-                  <div className="relative w-full" style={{ height: `${GRID_HEIGHT_PX}px` }}>
-                    {/* Vertical warp thread along day centerline */}
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 border-l border-dashed border-ink/15"
-                    />
-
-                    {/* Horizontal hour lines */}
-                    {layout.hourTicks.map((tick) => (
+                return (
+                  <section
+                    key={day.dayKey}
+                    aria-labelledby={dayHeadingId}
+                    data-day-col={day.dayKey}
+                    className={cn(
+                      "relative min-w-0 hover:z-40 focus-within:z-40",
+                      day.isToday ? "bg-apricot-wash/25" : day.isPast ? "bg-cotton/35" : "bg-paper"
+                    )}
+                  >
+                    <div className="relative w-full" style={{ height: `${GRID_HEIGHT_PX}px` }}>
+                      {/* Vertical warp thread along day centerline */}
                       <div
-                        key={tick.hour}
                         aria-hidden="true"
-                        className="pointer-events-none absolute inset-x-0 border-t border-ink/15"
-                        style={{ top: `${tick.topPct}%` }}
+                        className="pointer-events-none absolute inset-y-0 left-1/2 w-px -translate-x-1/2 border-l border-dashed border-ink/15"
                       />
-                    ))}
 
-                    {/* Now marker inside visible week & 08:00-20:00 window */}
-                    {nowTopPct !== null ? (
-                      <div
-                        data-testid="loom-now-marker"
-                        className="pointer-events-none absolute inset-x-0 z-20"
-                        style={{ top: `${nowTopPct}%` }}
-                      >
-                        <div className="relative border-t-2 border-apricot-deep">
-                          <span
-                            aria-hidden="true"
-                            className="absolute -left-1 -top-1.5 h-2.5 w-2.5 rounded-full bg-apricot-deep"
-                          />
+                      {/* Horizontal hour lines */}
+                      {layout.hourTicks.map((tick) => (
+                        <div
+                          key={tick.hour}
+                          aria-hidden="true"
+                          className="pointer-events-none absolute inset-x-0 border-t border-ink/15"
+                          style={{ top: `${tick.topPct}%` }}
+                        />
+                      ))}
+
+                      {/* Now marker inside visible week & 08:00-20:00 window */}
+                      {nowTopPct !== null ? (
+                        <div
+                          data-testid="loom-now-marker"
+                          className="pointer-events-none absolute inset-x-0 z-20"
+                          style={{ top: `${nowTopPct}%` }}
+                        >
+                          <div className="relative border-t-2 border-apricot-deep">
+                            <span
+                              aria-hidden="true"
+                              className="absolute -left-1 -top-1.5 h-2.5 w-2.5 rounded-full bg-apricot-deep"
+                            />
+                          </div>
+                          <span className="mx-1 mt-0.5 inline-block rounded bg-apricot-deep px-1.5 py-0.5 font-mono text-xs leading-tight text-paper shadow-sm">
+                            {isSandboxMode ? "Now (sandbox clock)" : "Now"}
+                          </span>
                         </div>
-                        <span className="mx-1 mt-0.5 inline-block rounded bg-apricot-deep px-1.5 py-0.5 font-mono text-xs leading-tight text-paper shadow-sm">
-                          {isSandboxMode ? "Now (sandbox clock)" : "Now"}
-                        </span>
-                      </div>
-                    ) : null}
+                      ) : null}
 
-                    {/* Scheduled visible-window events */}
-                    <ol
-                      aria-label={`${day.weekdayLong} ${day.dateLabel} events`}
-                      className="relative m-0 h-full w-full list-none p-0"
-                    >
-                      {day.gridEvents.map((slice: PositionedDayEvent) => {
-                        const isSelected = selectedEventId === slice.event.id;
-                        const isHighlighted =
-                          isSelected || (highlightedEventIds?.has(slice.event.id) ?? false);
-                        const isTabTarget = effectiveRovingSliceId === slice.sliceId;
-                        const laneWidthPx = (dayColumnWidthPx * slice.widthPct) / 100 - 4;
-                        const cardHeightPx = (GRID_HEIGHT_PX * slice.heightPct) / 100;
-                        const isNarrowLane = laneWidthPx < NARROW_LANE_PX;
-                        const isShortCard = cardHeightPx < SHORT_CARD_PX;
-                        const showTitleOnly = isNarrowLane || isShortCard;
-                        const kindBadges = getKindBadges(slice.event.kind, slice.event.movable);
-                        const clampClass =
-                          !showTitleOnly && cardHeightPx < 96 ? "line-clamp-2" : "line-clamp-3";
-
-                        return (
-                          <li
-                            key={slice.sliceId}
-                            data-event-id={slice.event.id}
-                            className="absolute z-10 p-0.5 text-[15px]"
-                            style={{
-                              top: `${slice.topPct}%`,
-                              height: `${slice.heightPct}%`,
-                              left: `${slice.leftPct}%`,
-                              width: `${slice.widthPct}%`,
-                            }}
-                          >
-                            <div
-                              data-loom-card
-                              data-event-highlighted={isHighlighted ? "true" : "false"}
-                              className={cn(
-                                "relative flex h-full w-full flex-col items-start justify-start overflow-hidden rounded-md text-left",
-                                showTitleOnly ? "px-1 py-0.5" : "px-1.5 py-1",
-                                getCardSurfaceClass(slice.event.kind, isHighlighted)
-                              )}
-                            >
-                              <button
-                                ref={(el) => {
-                                  buttonRefs.current[`desktop:${slice.sliceId}`] = el;
-                                }}
-                                type="button"
-                                tabIndex={isTabTarget ? 0 : -1}
-                                aria-label={slice.accessibleName}
-                                aria-pressed={isSelected}
-                                onClick={() => handleSliceActivate(slice)}
-                                onFocus={() => handleSliceFocus(slice)}
-                                onKeyDown={(e) => handleKeyDown(e, slice)}
-                                className="flex w-full cursor-pointer items-start gap-1 text-left focus:outline-none after:absolute after:inset-0"
-                              >
-                                {slice.event.kind === "reminder" ? (
-                                  <ButtonSvg className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                                ) : null}
-                                <span
-                                  data-event-title={slice.event.id}
-                                  className={cn(
-                                    "break-words text-[13px] font-semibold text-ink",
-                                    clampClass,
-                                    showTitleOnly ? "leading-[1.2]" : "leading-snug"
-                                  )}
-                                >
-                                  {slice.event.title}
-                                </span>
-                              </button>
-
-                              {showTitleOnly ? (
-                                <time dateTime={slice.event.start} className="sr-only text-xs">
-                                  {slice.timeRangeLabel}
-                                </time>
-                              ) : (
-                                <>
-                                  <time
-                                    dateTime={slice.event.start}
-                                    className="mt-0.5 font-mono text-xs leading-snug text-ink/80"
-                                  >
-                                    {slice.timeRangeLabel}
-                                  </time>
-                                  {cardHeightPx >= 96 && kindBadges.length > 0 ? (
-                                    <div className="mt-1 flex flex-wrap gap-1">
-                                      {kindBadges.map((badge) => (
-                                        <span
-                                          key={badge}
-                                          className="inline-block rounded border border-ink/25 bg-paper/80 px-1.5 py-0.5 font-mono text-xs leading-tight text-ink"
-                                        >
-                                          {badge}
-                                        </span>
-                                      ))}
-                                    </div>
-                                  ) : null}
-                                  {slice.clamped ? (
-                                    <span className="mt-0.5 font-mono text-xs text-ink/75">
-                                      clamped
-                                    </span>
-                                  ) : null}
-                                </>
-                              )}
-                            </div>
-                          </li>
-                        );
-                      })}
-                    </ol>
-
-                    {/* B5 snag-pin overlay hook */}
-                    {renderDayOverlay ? (
-                      <div className="pointer-events-none absolute inset-0 z-30">
-                        {renderDayOverlay(day, dayIndex)}
-                      </div>
-                    ) : null}
-                  </div>
-
-                  {/* Outside 08:00-20:00 events for this day */}
-                  {day.outsideEvents.length > 0 ? (
-                    <div className="border-t border-ink/15 bg-cotton/70 px-1.5 py-2">
-                      <span className="block font-mono text-xs text-ink/80">
-                        Outside 08:00 to 20:00
-                      </span>
+                      {/* Scheduled visible-window events */}
                       <ol
-                        aria-label={`${day.weekdayLong} ${day.dateLabel} events outside 08:00 to 20:00`}
-                        className="mt-1.5 space-y-1.5"
+                        aria-label={`${day.weekdayLong} ${day.dateLabel} events`}
+                        className="relative m-0 h-full w-full list-none p-0"
                       >
-                        {day.outsideEvents.map((slice) => {
+                        {day.gridEvents.map((slice: PositionedDayEvent) => {
                           const isSelected = selectedEventId === slice.event.id;
                           const isHighlighted =
                             isSelected || (highlightedEventIds?.has(slice.event.id) ?? false);
                           const isTabTarget = effectiveRovingSliceId === slice.sliceId;
+                          const laneWidthPx = (dayColumnWidthPx * slice.widthPct) / 100 - 4;
+                          const cardHeightPx = (GRID_HEIGHT_PX * slice.heightPct) / 100;
+                          const isNarrowLane = laneWidthPx < NARROW_LANE_PX;
+                          const isShortCard = cardHeightPx < SHORT_CARD_PX;
+                          const showTitleOnly = isNarrowLane || isShortCard;
+                          const kindBadges = getKindBadges(slice.event.kind, slice.event.movable);
+                          const clampClass =
+                            !showTitleOnly && cardHeightPx < 96 ? "line-clamp-2" : "line-clamp-3";
+
                           return (
-                            <li key={slice.sliceId} className="text-[15px]">
+                            <li
+                              key={slice.sliceId}
+                              data-event-id={slice.event.id}
+                              className="absolute z-10 p-0.5 text-[15px]"
+                              style={{
+                                top: `${slice.topPct}%`,
+                                height: `${slice.heightPct}%`,
+                                left: `${slice.leftPct}%`,
+                                width: `${slice.widthPct}%`,
+                              }}
+                            >
                               <div
                                 data-loom-card
                                 data-event-highlighted={isHighlighted ? "true" : "false"}
                                 className={cn(
-                                  "relative flex w-full flex-col items-start rounded-md px-1.5 py-1 text-left",
+                                  "relative flex h-full w-full flex-col items-start justify-start overflow-hidden rounded-md text-left",
+                                  showTitleOnly ? "px-1 py-0.5" : "px-1.5 py-1",
                                   getCardSurfaceClass(slice.event.kind, isHighlighted)
                                 )}
                               >
@@ -617,34 +530,140 @@ export function WeekLoom({
                                   onClick={() => handleSliceActivate(slice)}
                                   onFocus={() => handleSliceFocus(slice)}
                                   onKeyDown={(e) => handleKeyDown(e, slice)}
-                                  className="w-full cursor-pointer text-left focus:outline-none after:absolute after:inset-0"
+                                  className="flex w-full cursor-pointer items-start gap-1 text-left focus:outline-none after:absolute after:inset-0"
                                 >
-                                  <span className="line-clamp-3 break-words text-[13px] font-semibold leading-snug text-ink">
+                                  {slice.event.kind === "reminder" ? (
+                                    <ButtonSvg className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                                  ) : null}
+                                  <span
+                                    data-event-title={slice.event.id}
+                                    className={cn(
+                                      "break-words text-[13px] font-semibold text-ink",
+                                      clampClass,
+                                      showTitleOnly ? "leading-[1.2]" : "leading-snug"
+                                    )}
+                                  >
                                     {slice.event.title}
                                   </span>
                                 </button>
-                                <time
-                                  dateTime={slice.event.start}
-                                  className="font-mono text-xs text-ink/80"
-                                >
-                                  {slice.timeRangeLabel}
-                                </time>
+
+                                {showTitleOnly ? (
+                                  <time dateTime={slice.event.start} className="sr-only text-xs">
+                                    {slice.timeRangeLabel}
+                                  </time>
+                                ) : (
+                                  <>
+                                    <time
+                                      dateTime={slice.event.start}
+                                      className="mt-0.5 font-mono text-xs leading-snug text-ink/80"
+                                    >
+                                      {slice.timeRangeLabel}
+                                    </time>
+                                    {cardHeightPx >= 96 && kindBadges.length > 0 ? (
+                                      <div className="mt-1 flex flex-wrap gap-1">
+                                        {kindBadges.map((badge) => (
+                                          <span
+                                            key={badge}
+                                            className="inline-block rounded border border-ink/25 bg-paper/80 px-1.5 py-0.5 font-mono text-xs leading-tight text-ink"
+                                          >
+                                            {badge}
+                                          </span>
+                                        ))}
+                                      </div>
+                                    ) : null}
+                                    {slice.clamped ? (
+                                      <span className="mt-0.5 font-mono text-xs text-ink/75">
+                                        clamped
+                                      </span>
+                                    ) : null}
+                                  </>
+                                )}
                               </div>
                             </li>
                           );
                         })}
                       </ol>
+
+                      {/* B5 snag-pin overlay hook */}
+                      {renderDayOverlay ? (
+                        <div className="pointer-events-none absolute inset-0 z-30">
+                          {renderDayOverlay(day, dayIndex)}
+                        </div>
+                      ) : null}
                     </div>
-                  ) : null}
-                </section>
-              );
-            })}
+
+                    {/* Outside 08:00-20:00 events for this day */}
+                    {day.outsideEvents.length > 0 ? (
+                      <div className="border-t border-ink/15 bg-cotton/70 px-1.5 py-2">
+                        <span className="block font-mono text-xs text-ink/80">
+                          Outside 08:00 to 20:00
+                        </span>
+                        <ol
+                          aria-label={`${day.weekdayLong} ${day.dateLabel} events outside 08:00 to 20:00`}
+                          className="mt-1.5 space-y-1.5"
+                        >
+                          {day.outsideEvents.map((slice) => {
+                            const isSelected = selectedEventId === slice.event.id;
+                            const isHighlighted =
+                              isSelected || (highlightedEventIds?.has(slice.event.id) ?? false);
+                            const isTabTarget = effectiveRovingSliceId === slice.sliceId;
+                            return (
+                              <li key={slice.sliceId} className="text-[15px]">
+                                <div
+                                  data-loom-card
+                                  data-event-highlighted={isHighlighted ? "true" : "false"}
+                                  className={cn(
+                                    "relative flex w-full flex-col items-start rounded-md px-1.5 py-1 text-left",
+                                    getCardSurfaceClass(slice.event.kind, isHighlighted)
+                                  )}
+                                >
+                                  <button
+                                    ref={(el) => {
+                                      buttonRefs.current[`desktop:${slice.sliceId}`] = el;
+                                    }}
+                                    type="button"
+                                    tabIndex={isTabTarget ? 0 : -1}
+                                    aria-label={slice.accessibleName}
+                                    aria-pressed={isSelected}
+                                    onClick={() => handleSliceActivate(slice)}
+                                    onFocus={() => handleSliceFocus(slice)}
+                                    onKeyDown={(e) => handleKeyDown(e, slice)}
+                                    className="w-full cursor-pointer text-left focus:outline-none after:absolute after:inset-0"
+                                  >
+                                    <span className="line-clamp-3 break-words text-[13px] font-semibold leading-snug text-ink">
+                                      {slice.event.title}
+                                    </span>
+                                  </button>
+                                  <time
+                                    dateTime={slice.event.start}
+                                    className="font-mono text-xs text-ink/80"
+                                  >
+                                    {slice.timeRangeLabel}
+                                  </time>
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ol>
+                      </div>
+                    ) : null}
+                  </section>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>
 
       {/* Stacked day list below 1024px */}
       <div className="divide-y divide-ink/15 lg:hidden" data-testid="week-loom-mobile">
+        <LintRollerSweep
+          active={isScanning}
+          stepIndex={scanStepIndex}
+          compact
+          testId="lint-roller-sweep-mobile"
+          className="bg-cotton/40 px-4 py-1.5"
+        />
         {layout.days.map((day, dayIndex) => {
           const mobileHeadingId = `${headingBaseId}-mobile-${day.dayKey}`;
           const slices = orderedByDay[dayIndex] ?? [];

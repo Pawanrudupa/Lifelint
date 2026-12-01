@@ -14,6 +14,8 @@ import { useLoomStore } from "@/store/loomStore";
 
 export function AppLoomView() {
   const hasScanned = useLoomStore((s) => s.hasScanned);
+  const scanStatus = useLoomStore((s) => s.scanStatus);
+  const scanStepIndex = useLoomStore((s) => s.scanStepIndex);
   const loadingWorkspace = useLoomStore((s) => s.loadingWorkspace);
   const isSampleMode = useLoomStore((s) => s.isSampleMode);
   const loom = useLoomStore((s) => s.loom);
@@ -24,10 +26,14 @@ export function AppLoomView() {
   const selectedViolationId = useLoomStore((s) => s.selectedViolationId);
   const selectViolation = useLoomStore((s) => s.selectViolation);
   const loadWorkspace = useLoomStore((s) => s.loadWorkspace);
+  const cancelScanStream = useLoomStore((s) => s.cancelScanStream);
 
   useEffect(() => {
     void loadWorkspace();
-  }, [loadWorkspace]);
+    return () => {
+      cancelScanStream();
+    };
+  }, [loadWorkspace, cancelScanStream]);
 
   const weekLayout = useMemo(() => (loom ? buildWeekLayout(loom) : null), [loom]);
 
@@ -147,6 +153,8 @@ export function AppLoomView() {
                 }
               }}
               unanchoredSnagCount={snagPlacement?.unanchoredActiveCount ?? 0}
+              isScanning={scanStatus === "scanning"}
+              scanStepIndex={scanStepIndex}
               isSandboxMode
               renderDayOverlay={(day: DayColumnLayout, dayIndex: number) =>
                 snagPlacement ? (

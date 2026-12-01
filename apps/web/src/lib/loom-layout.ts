@@ -8,7 +8,7 @@ export const VISIBLE_END_MIN = 20 * 60;
 export const VISIBLE_WINDOW_MIN = VISIBLE_END_MIN - VISIBLE_START_MIN;
 export const MIN_VISIBLE_MINUTES = 24;
 
-interface DateParts {
+export interface DateParts {
   year: number;
   month: number;
   day: number;
@@ -128,7 +128,7 @@ function getFormatter(locale: string, options: Intl.DateTimeFormatOptions): Intl
   return fmt;
 }
 
-function getZonedParts(ms: number, timeZone: string): DateParts {
+export function getZonedParts(ms: number, timeZone: string): DateParts {
   const fmt = getFormatter("en-GB", {
     timeZone,
     year: "numeric",

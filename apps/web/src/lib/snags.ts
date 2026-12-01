@@ -19,7 +19,7 @@ const SEVERITY_RANK: Record<Severity, number> = {
   low: 2,
 };
 
-export type UnanchoredReason = "no time" | "outside this week" | "outside 08:00 to 20:00";
+export type UnanchoredReason = "no time" | "outside this week";
 
 export interface OrderedSnag {
   /** Stable 1-based ordinal used consistently by both the grid pins and the rail cards. */
@@ -53,6 +53,7 @@ export type SnagAnchor =
       relatedEventIds: string[];
       eventTargets: AnchoredEventTarget[];
       dueLabel: string | null;
+      clampedEdge: "top" | "bottom" | null;
     }
   | {
       status: "unanchored";
@@ -172,12 +173,13 @@ function buildGridEventIndex(weekLayout: WeekLayout) {
 /**
  * Resolve where a single violation anchors inside `weekLayout`.
  *
- * 1. When `entityIds` contains calendar event IDs present on the visible 08:00-20:00 grid,
- *    anchors to the outer edge of the first matching event and retains all related event IDs.
- * 2. When `entityIds` only matches calendar events outside 08:00-20:00 in this week,
- *    returns unanchored with reason `"outside 08:00 to 20:00"`.
- * 3. Otherwise falls back to `violation.dueAt` converted in `timeZone` (`DISPLAY_TZ` by default),
- *    returning `"no time"`, `"outside this week"`, or `"outside 08:00 to 20:00"` if unplaceable.
+ * 1. When `entityIds` contains calendar event IDs present in this week's snapshot,
+ *    anchors to the first matching visible event (or clamps to the top/bottom edge if
+ *    all matching events fall outside 08:00-20:00) and retains all related event IDs.
+ * 2. Otherwise falls back to `violation.dueAt` converted in `timeZone` (`DISPLAY_TZ` by default):
+ *    - returns `"no time"` if missing/invalid,
+ *    - returns `"outside this week"` if outside `weekLayout.days`,
+ *    - otherwise anchors at exact position inside 08:00-20:00 or clamps to top (`0%`) / bottom (`100%`).
  */
 export function anchorSnag(
   violation: Violation,
@@ -240,19 +242,27 @@ export function anchorSnag(
       relatedEventIds,
       eventTargets,
       dueLabel,
+      clampedEdge: null,
     };
   }
 
   if (outsideMatchedIds.length > 0) {
     const firstOutside = outsideByEventId.get(outsideMatchedIds[0]!)![0]!;
+    const clampedEdge: "top" | "bottom" =
+      firstOutside.sliceStartMin < VISIBLE_START_MIN ? "top" : "bottom";
     return {
-      status: "unanchored",
-      reason: "outside 08:00 to 20:00",
+      status: "anchored",
+      source: "event",
       dayKey: firstOutside.dayKey,
       dayIndex: firstOutside.dayIndex,
       minutesSinceMidnight: firstOutside.sliceStartMin,
+      topPct: clampedEdge === "top" ? 0 : 100,
+      baseXPct: 50,
+      primaryEventId: outsideMatchedIds[0]!,
       relatedEventIds: outsideMatchedIds,
+      eventTargets: [],
       dueLabel,
+      clampedEdge,
     };
   }
 
@@ -286,17 +296,18 @@ export function anchorSnag(
     };
   }
 
-  if (minutesSinceMidnight < VISIBLE_START_MIN || minutesSinceMidnight > VISIBLE_END_MIN) {
-    return {
-      status: "unanchored",
-      reason: "outside 08:00 to 20:00",
-      dayKey: dueDayKey,
-      dayIndex,
-      minutesSinceMidnight,
-      relatedEventIds: [],
-      dueLabel,
-    };
-  }
+  const clampedEdge: "top" | "bottom" | null =
+    minutesSinceMidnight < VISIBLE_START_MIN
+      ? "top"
+      : minutesSinceMidnight > VISIBLE_END_MIN
+        ? "bottom"
+        : null;
+  const topPct =
+    clampedEdge === "top"
+      ? 0
+      : clampedEdge === "bottom"
+        ? 100
+        : ((minutesSinceMidnight - VISIBLE_START_MIN) / VISIBLE_WINDOW_MIN) * 100;
 
   return {
     status: "anchored",
@@ -304,12 +315,13 @@ export function anchorSnag(
     dayKey: dueDayKey,
     dayIndex,
     minutesSinceMidnight,
-    topPct: ((minutesSinceMidnight - VISIBLE_START_MIN) / VISIBLE_WINDOW_MIN) * 100,
+    topPct,
     baseXPct: 50,
     primaryEventId: null,
     relatedEventIds: [],
     eventTargets: [],
     dueLabel,
+    clampedEdge,
   };
 }
 
@@ -347,7 +359,6 @@ export function layoutSnags(
   const unanchoredReasonsCount: Record<UnanchoredReason, number> = {
     "no time": 0,
     "outside this week": 0,
-    "outside 08:00 to 20:00": 0,
   };
 
   const placed: PlacedSnag[] = ordered.map((item) => {
@@ -367,7 +378,7 @@ export function layoutSnags(
     };
   });
 
-  // Group active on-grid pins per day and spread pins that fall close in time.
+  // Group active on-grid pins per day and spread pins that fall close in rendered vertical position.
   const activeByDay = new Map<string, PlacedSnag[]>();
   for (const item of placed) {
     if (!item.isOnGrid || item.anchor.status !== "anchored") continue;
@@ -376,17 +387,24 @@ export function layoutSnags(
     activeByDay.set(item.anchor.dayKey, list);
   }
 
+  const effectivePinMin = (anchor: SnagAnchor): number => {
+    if (anchor.status !== "anchored") return 0;
+    if (anchor.clampedEdge === "top") return VISIBLE_START_MIN;
+    if (anchor.clampedEdge === "bottom") return VISIBLE_END_MIN;
+    return anchor.minutesSinceMidnight;
+  };
+
   for (const [dayKey, items] of activeByDay.entries()) {
     const sortedByTime = [...items].sort((a, b) => {
-      const aMin = a.anchor.status === "anchored" ? a.anchor.minutesSinceMidnight : 0;
-      const bMin = b.anchor.status === "anchored" ? b.anchor.minutesSinceMidnight : 0;
+      const aMin = effectivePinMin(a.anchor);
+      const bMin = effectivePinMin(b.anchor);
       return aMin - bMin || a.number - b.number;
     });
 
     const clusters: PlacedSnag[][] = [];
     for (const item of sortedByTime) {
       const currentCluster = clusters[clusters.length - 1];
-      const itemMin = item.anchor.status === "anchored" ? item.anchor.minutesSinceMidnight : 0;
+      const itemMin = effectivePinMin(item.anchor);
 
       if (!currentCluster) {
         clusters.push([item]);
@@ -394,7 +412,7 @@ export function layoutSnags(
       }
 
       const prev = currentCluster[currentCluster.length - 1]!;
-      const prevMin = prev.anchor.status === "anchored" ? prev.anchor.minutesSinceMidnight : 0;
+      const prevMin = effectivePinMin(prev.anchor);
 
       if (Math.abs(itemMin - prevMin) <= PIN_PROXIMITY_MINUTES) {
         currentCluster.push(item);
@@ -486,8 +504,16 @@ export function formatSnagLabels(
   const dueText = anchor.dueLabel ?? "no due date";
   const sevText = `${violation.severity} severity`;
   const titleWithNumber = `${number}. ${violation.title}`;
-  const pinAriaLabel = `${titleWithNumber}, ${sevText}, due ${dueText}`;
-  const pinHoverLabel = `${titleWithNumber}, due ${dueText} (${violation.severity})`;
+  const realTime =
+    anchor.status === "anchored" ? formatMinutesAsHHMM(anchor.minutesSinceMidnight) : null;
+  const clampedDueSummary =
+    anchor.status === "anchored" && anchor.clampedEdge && realTime
+      ? anchor.dueLabel
+        ? `${realTime} (${anchor.dueLabel.replace(/\s+\d{2}:\d{2}$/, "")})`
+        : realTime
+      : dueText;
+  const pinAriaLabel = `${titleWithNumber}, ${sevText}, due ${clampedDueSummary}`;
+  const pinHoverLabel = `${titleWithNumber}, due ${clampedDueSummary} (${violation.severity})`;
 
   const locationSummary =
     anchor.status === "anchored"

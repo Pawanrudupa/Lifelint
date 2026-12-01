@@ -141,7 +141,7 @@ describe("snags pure ordering and anchoring", () => {
     });
   });
 
-  it("identifies all unanchored reasons: no time, outside this week, and outside 08:00 to 20:00", () => {
+  it("clamps inside-week out-of-hours snags to top/bottom edges with real times while keeping outside this week and no time unanchored", () => {
     const earlyCalEvent: CalEvent = {
       id: "ev_early",
       title: "Morning flight check-in",
@@ -160,6 +160,10 @@ describe("snags pure ordering and anchoring", () => {
     const result = layoutSnags(fixtureViolations, weekLayout);
     expect(result.activeGridSnags).toHaveLength(5);
     expect(result.unanchoredActiveCount).toBe(3);
+    expect(result.unanchoredReasonsCount).toEqual({
+      "no time": 1,
+      "outside this week": 2,
+    });
 
     // v_006 (2026-12-07 23:59) & v_007 (2026-12-09 09:00) -> outside this week
     expect(result.snags.find((s) => s.violation.id === "v_006")?.anchor).toMatchObject({
@@ -176,30 +180,99 @@ describe("snags pure ordering and anchoring", () => {
       reason: "no time",
     });
 
-    // dueAt inside visible week but outside 08:00 to 20:00 window (tested in DISPLAY_TZ)
+    // dueAt inside visible week after 20:00 (21:00 Asia/Kolkata) -> anchored & clamped to bottom edge (100%)
     const lateDue = makeViolation({
       id: "v_late",
-      dueAt: "2026-12-02T15:30:00Z", // 21:00 Asia/Kolkata -> outside 08:00 to 20:00
+      title: "Send nightly report",
+      dueAt: "2026-12-02T15:30:00Z", // 21:00 Asia/Kolkata
       entityIds: ["f_missing"],
     });
-    expect(anchorSnag(lateDue, weekLayout)).toMatchObject({
-      status: "unanchored",
-      reason: "outside 08:00 to 20:00",
+    const lateAnchor = anchorSnag(lateDue, weekLayout);
+    expect(lateAnchor).toMatchObject({
+      status: "anchored",
+      source: "dueAt",
       dayKey: "2026-12-02",
+      minutesSinceMidnight: 21 * 60,
+      topPct: 100,
+      clampedEdge: "bottom",
     });
 
-    // Event id in week snapshot wholly outside 08:00 to 20:00 -> outside 08:00 to 20:00
+    // Event id in week snapshot wholly before 08:00 -> anchored & clamped to top edge (0%) with real time
     const earlyEventViolation = makeViolation({
       id: "v_early_ev",
+      title: "Check-in reminder",
       entityIds: ["ev_early"],
-      dueAt: "2026-12-01T10:00:00+05:30",
+      dueAt: null,
     });
-    expect(anchorSnag(earlyEventViolation, weekLayout)).toMatchObject({
-      status: "unanchored",
-      reason: "outside 08:00 to 20:00",
+    const earlyPlaced = layoutSnags([earlyEventViolation], weekLayout).snags[0]!;
+    expect(earlyPlaced.anchor).toMatchObject({
+      status: "anchored",
+      source: "event",
       dayKey: "2026-12-01",
+      minutesSinceMidnight: 6 * 60 + 15,
+      topPct: 0,
+      clampedEdge: "top",
       relatedEventIds: ["ev_early"],
     });
+    const earlyLabels = formatSnagLabels(earlyPlaced, 1);
+    expect(earlyLabels.pinAriaLabel).toContain("due 06:15");
+    expect(earlyLabels.pinHoverLabel).toContain("due 06:15");
+
+    // Viewing next week (2026-12-07..2026-12-13): v_006 (23:59) clamps to bottom edge with "due 23:59"
+    // and v_007 (09:00) anchors in window on Wednesday; off-week calendar items show outside this week.
+    const nextWeekLayout = buildWeekLayout({
+      now: fixtureLoom.now,
+      days: [
+        "2026-12-07",
+        "2026-12-08",
+        "2026-12-09",
+        "2026-12-10",
+        "2026-12-11",
+        "2026-12-12",
+        "2026-12-13",
+      ],
+      events: [],
+    });
+    const nextWeekSnags = layoutSnags(fixtureViolations, nextWeekLayout);
+    const snag6 = nextWeekSnags.snags.find((s) => s.violation.id === "v_006")!;
+    const snag7 = nextWeekSnags.snags.find((s) => s.violation.id === "v_007")!;
+    expect(snag6.isOnGrid).toBe(true);
+    expect(snag6.anchor).toMatchObject({
+      status: "anchored",
+      source: "dueAt",
+      dayKey: "2026-12-07",
+      dayIndex: 0,
+      minutesSinceMidnight: 23 * 60 + 59,
+      topPct: 100,
+      clampedEdge: "bottom",
+    });
+    const snag6Labels = formatSnagLabels(snag6, nextWeekSnags.snags.length);
+    expect(snag6Labels.pinAriaLabel).toContain("due 23:59");
+    expect(snag6Labels.pinHoverLabel).toContain("due 23:59");
+
+    expect(snag7.isOnGrid).toBe(true);
+    expect(snag7.anchor).toMatchObject({
+      status: "anchored",
+      source: "dueAt",
+      dayKey: "2026-12-09",
+      dayIndex: 2,
+      minutesSinceMidnight: 9 * 60,
+      clampedEdge: null,
+    });
+
+    // Two bottom-clamped pins on the same day cluster horizontally instead of overlapping
+    const twinClamped = layoutSnags(
+      [
+        makeViolation({ id: "v_b1", dueAt: "2026-12-08T20:15:00+05:30" }),
+        makeViolation({ id: "v_b2", dueAt: "2026-12-08T23:59:00+05:30" }),
+      ],
+      nextWeekLayout
+    );
+    expect(twinClamped.snags[0]!.xPct).not.toBeNull();
+    expect(twinClamped.snags[1]!.xPct).not.toBeNull();
+    expect(
+      Math.abs(twinClamped.snags[0]!.xPct! - twinClamped.snags[1]!.xPct!)
+    ).toBeGreaterThanOrEqual(20);
   });
 
   it("offsets close-in-time pins horizontally on the same day while keeping non-open violations inactive", () => {

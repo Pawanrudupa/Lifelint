@@ -31,6 +31,7 @@ import seedResetFixture from "@contracts/fixtures/seed-reset.json";
 import settleFixture from "@contracts/fixtures/settle.json";
 import violationsFixture from "@contracts/fixtures/violations.json";
 import { ApiError, type ApiEndpointKind, mapHttpError } from "@/lib/errors";
+import { getWeekDays, weekContaining } from "@/lib/weeks";
 import {
   markSample,
   markSampleList,
@@ -502,7 +503,14 @@ export class FixtureClient implements ApiClient {
     if (range?.from) {
       const fromMs = Date.parse(range.from);
       if (!Number.isNaN(fromMs)) {
-        events = events.filter((ev) => Date.parse(ev.end) >= fromMs);
+        events = events.filter((ev) => {
+          const evStartMs = Date.parse(ev.start);
+          const evEndMs = Date.parse(ev.end);
+          if (evEndMs === evStartMs) {
+            return evStartMs >= fromMs;
+          }
+          return evEndMs > fromMs;
+        });
       }
     }
     if (range?.to) {
@@ -511,10 +519,12 @@ export class FixtureClient implements ApiClient {
         events = events.filter((ev) => Date.parse(ev.start) <= toMs);
       }
     }
+    const requestedWeek = weekContaining(range?.from) ?? weekContaining(range?.to);
+    const days = requestedWeek ? getWeekDays(requestedWeek) : [...this.state.loom.days];
     const violations = clone(this.state.loom.violations);
     return {
       now: this.state.loom.now,
-      days: [...this.state.loom.days],
+      days,
       events,
       commitments: clone(this.state.loom.commitments),
       violations: markSampleList(violations, true),

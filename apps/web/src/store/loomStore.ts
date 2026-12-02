@@ -13,6 +13,7 @@ import type {
   Violation,
 } from "@contracts/types";
 import {
+  ApiError,
   createApiClient,
   isFixturesEnabled,
   toUserErrorMessage,
@@ -21,6 +22,7 @@ import {
   type SampledDevAttackResponse,
   type SampledLoomResponse,
 } from "@/lib/api";
+import { orderPatches } from "@/lib/patch-text";
 import { addWeeks, parseWeekKey, weekContaining, weekRange, type WeekKey } from "@/lib/weeks";
 import { subscribeScanEvents, type SubscribeScanEventsOptions } from "@/lib/sse";
 import {
@@ -73,6 +75,11 @@ export interface LoomStoreState {
   violations: Sampled<Violation>[];
   score: Sampled<ScoreResponse> | null;
   patches: Sampled<ChangeSet>[];
+  planningPatches: boolean;
+  loadingPatchId: string | null;
+  patchNotFoundId: string | null;
+  patchError: string | null;
+  approvedActionIdsByPatchId: Record<string, string[]>;
   settleByPatchId: Record<string, Sampled<SettleSendStatus>[]>;
   selectedEventId: string | null;
   selectedViolationId: string | null;
@@ -95,7 +102,10 @@ export interface LoomStoreState {
   dismissToast: () => void;
   clearError: () => void;
   cancelScanStream: () => void;
-  loadWorkspace: (weekKey?: string) => Promise<void>;
+  loadWorkspace: (
+    weekKey?: string,
+    options?: { selectViolationId?: string | null }
+  ) => Promise<void>;
   selectWeek: (
     weekKey: string,
     options?: { selectViolationId?: string | null }
@@ -109,7 +119,10 @@ export interface LoomStoreState {
   ) => Promise<boolean>;
   resetWorkspace: () => Promise<boolean>;
   runScan: (options?: RunScanOptions) => Promise<boolean>;
+  planFixes: (violationIds?: string[]) => Promise<Sampled<ChangeSet>[] | null>;
   planPatches: (violationIds?: string[]) => Promise<Sampled<ChangeSet>[] | null>;
+  fetchPatch: (patchId: string) => Promise<Sampled<ChangeSet> | null>;
+  toggleActionApproval: (patchId: string, actionId: string, approved?: boolean) => void;
   mergePatch: (patchId: string, req?: MergePatchRequest) => Promise<boolean>;
   revertPatch: (patchId: string) => Promise<boolean>;
   refreshSettle: (patchId: string) => Promise<Sampled<SettleSendStatus>[]>;
@@ -137,6 +150,17 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
       clientOverride = createApiClient();
     }
     return clientOverride;
+  };
+
+  const orderSampledPatches = (
+    list: readonly Sampled<ChangeSet>[],
+    violations: readonly Pick<Violation, "id" | "severity">[]
+  ): Sampled<ChangeSet>[] => {
+    const byId = new Map<string, Sampled<ChangeSet>>();
+    for (const item of list) {
+      byId.set(item.id, item);
+    }
+    return orderPatches(list, violations).map((item) => byId.get(item.id)!);
   };
 
   return createStore<LoomStoreState>()((set, get) => {
@@ -204,6 +228,11 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
       violations: [],
       score: null,
       patches: [],
+      planningPatches: false,
+      loadingPatchId: null,
+      patchNotFoundId: null,
+      patchError: null,
+      approvedActionIdsByPatchId: {},
       settleByPatchId: {},
       selectedEventId: null,
       selectedViolationId: null,
@@ -247,7 +276,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
         }
       },
 
-      loadWorkspace: async (weekKey?: string) => {
+      loadWorkspace: async (weekKey?: string, weekOpts?: { selectViolationId?: string | null }) => {
         const api = getClient();
         const targetWeek = (weekKey ? parseWeekKey(weekKey) : null) ?? get().selectedWeek;
         const prevWeek = lastCommittedWeek;
@@ -274,7 +303,8 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             loom.violations.length > 0 ||
             loom.commitments.length > 0 ||
             patches.length > 0;
-          set({
+          const orderedPatches = scanned ? orderSampledPatches(patches, loom.violations) : [];
+          set((state) => ({
             isSampleMode: api.isSampleMode || loom.isSample,
             hasScanned: scanned,
             homeWeek: nextHomeWeek,
@@ -282,12 +312,16 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             loom: { ...loom, days: range.days },
             violations: scanned ? loom.violations : [],
             score: scanned ? score : null,
-            patches: scanned ? patches : [],
+            patches: orderedPatches,
+            selectedViolationId:
+              weekOpts?.selectViolationId !== undefined
+                ? weekOpts.selectViolationId
+                : state.selectedViolationId,
             auditEntries: audit.entries,
             chainValid: audit.chainValid,
             auditIsSample: audit.isSample,
             loadingWorkspace: false,
-          });
+          }));
         } catch (error) {
           if (reqId !== weekRequestSeq || get().selectedWeek !== targetWeek) {
             return;
@@ -393,6 +427,11 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             hasScanned: false,
             loadingWorkspace: false,
             loadingWeek: false,
+            planningPatches: false,
+            loadingPatchId: null,
+            patchNotFoundId: null,
+            patchError: null,
+            approvedActionIdsByPatchId: {},
             scanStatus: "idle",
             scanStepIndex: null,
             scanSummary: null,
@@ -400,6 +439,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             scanProgressLabel: null,
             scanEvents: [],
             score: null,
+            patches: [],
             selectedEventId: null,
             selectedViolationId: null,
             selectedPatchId: null,
@@ -505,10 +545,10 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           const filter = get().auditActorFilter ?? undefined;
           const scanWeek = get().selectedWeek;
           const scanRange = weekRange(scanWeek);
-          const [loom, score, plannedPatches, audit] = await Promise.all([
+          const [loom, score, currentPatches, audit] = await Promise.all([
             api.getLoom({ from: scanRange.from, to: scanRange.to }),
             api.getScore(),
-            api.planPatches(),
+            api.getPatches(),
             api.getAudit(filter),
           ]);
 
@@ -554,7 +594,12 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             loom: syncedLoom,
             violations: scanResult.violations,
             score,
-            patches: plannedPatches,
+            patches: orderSampledPatches(currentPatches, scanResult.violations),
+            planningPatches: false,
+            selectedPatchId: null,
+            patchNotFoundId: null,
+            patchError: null,
+            approvedActionIdsByPatchId: {},
             auditEntries: audit.entries,
             chainValid: audit.chainValid,
             auditIsSample: audit.isSample,
@@ -591,17 +636,153 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
         }
       },
 
-      planPatches: async (violationIds) => {
-        const api = getClient();
-        set({ errorMessage: null });
-        try {
-          const patches = await api.planPatches(violationIds ? { violationIds } : undefined);
-          set({ patches });
-          return patches;
-        } catch (error) {
-          failWith(error);
+      planFixes: async (violationIds) => {
+        if (get().planningPatches || get().scanStatus === "scanning") {
           return null;
         }
+        const api = getClient();
+        set({ planningPatches: true, errorMessage: null });
+        try {
+          const filter = get().auditActorFilter ?? undefined;
+          const [planned, audit] = await Promise.all([
+            api.planPatches(violationIds ? { violationIds } : undefined),
+            api.getAudit(filter),
+          ]);
+          const ordered = orderSampledPatches(planned, get().violations);
+          const prevApprovals = get().approvedActionIdsByPatchId;
+          const nextApprovals: Record<string, string[]> = {};
+          for (const patch of ordered) {
+            const validIds = new Set(patch.actions.map((a) => a.id));
+            const existing = prevApprovals[patch.id];
+            if (existing && existing.length > 0) {
+              const retained = existing.filter((id) => validIds.has(id));
+              if (retained.length > 0) {
+                nextApprovals[patch.id] = retained;
+              }
+            }
+          }
+          set({
+            patches: ordered,
+            approvedActionIdsByPatchId: nextApprovals,
+            auditEntries: audit.entries,
+            chainValid: audit.chainValid,
+            auditIsSample: audit.isSample,
+            planningPatches: false,
+          });
+          get().showToast(
+            `Planned ${ordered.length} ${ordered.length === 1 ? "fix" : "fixes"} ready to review.`,
+            "apricot"
+          );
+          return ordered;
+        } catch (error) {
+          failWith(error, { planningPatches: false });
+          return null;
+        }
+      },
+
+      planPatches: async (violationIds) => {
+        return get().planFixes(violationIds);
+      },
+
+      fetchPatch: async (patchId) => {
+        const api = getClient();
+        const existing = get().patches.find((p) => p.id === patchId);
+        if (existing && get().loom && get().violations.length > 0) {
+          set({
+            selectedPatchId: patchId,
+            loadingPatchId: null,
+            patchNotFoundId: null,
+            patchError: null,
+          });
+          return existing;
+        }
+
+        set({
+          selectedPatchId: patchId,
+          loadingPatchId: patchId,
+          patchNotFoundId: null,
+          patchError: null,
+          errorMessage: null,
+        });
+
+        try {
+          const range = weekRange(get().selectedWeek);
+          const filter = get().auditActorFilter ?? undefined;
+          const [patchResult, workspaceResult] = await Promise.all([
+            api.getPatch(patchId),
+            Promise.all([
+              api.getLoom({ from: range.from, to: range.to }),
+              api.getScore(),
+              api.getPatches(),
+              api.getAudit(filter),
+            ]).catch(() => null),
+          ]);
+
+          set((state) => {
+            const loom = workspaceResult?.[0] ?? state.loom;
+            const score = workspaceResult?.[1] ?? state.score;
+            const fetchedList = workspaceResult?.[2] ?? state.patches;
+            const audit = workspaceResult?.[3];
+            const violations =
+              loom && loom.violations.length > 0 ? loom.violations : state.violations;
+            const mergedMap = new Map<string, Sampled<ChangeSet>>();
+            for (const item of fetchedList) mergedMap.set(item.id, item);
+            mergedMap.set(patchResult.id, patchResult);
+            const ordered = orderSampledPatches(Array.from(mergedMap.values()), violations);
+            return {
+              isSampleMode: api.isSampleMode || patchResult.isSample,
+              hasScanned: true,
+              loom: loom ? { ...loom, days: range.days } : state.loom,
+              violations,
+              score,
+              patches: ordered,
+              auditEntries: audit ? audit.entries : state.auditEntries,
+              chainValid: audit ? audit.chainValid : state.chainValid,
+              auditIsSample: audit ? audit.isSample : state.auditIsSample,
+              loadingPatchId: null,
+              patchNotFoundId: null,
+              patchError: null,
+            };
+          });
+          return patchResult;
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 404) {
+            set({
+              loadingPatchId: null,
+              patchNotFoundId: patchId,
+              patchError: null,
+            });
+            return null;
+          }
+          const msg = toUserErrorMessage(error);
+          set({
+            loadingPatchId: null,
+            patchNotFoundId: null,
+            patchError: msg,
+            errorMessage: msg,
+          });
+          return null;
+        }
+      },
+
+      toggleActionApproval: (patchId, actionId, approved) => {
+        set((state) => {
+          const current = state.approvedActionIdsByPatchId[patchId] ?? [];
+          const hasIt = current.includes(actionId);
+          const shouldApprove = approved !== undefined ? approved : !hasIt;
+          if (shouldApprove === hasIt) {
+            return state;
+          }
+          const nextList = shouldApprove
+            ? [...current, actionId]
+            : current.filter((id) => id !== actionId);
+          return {
+            approvedActionIdsByPatchId: {
+              ...state.approvedActionIdsByPatchId,
+              [patchId]: nextList,
+            },
+          };
+        });
       },
 
       mergePatch: async (patchId, req) => {

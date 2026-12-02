@@ -47,12 +47,13 @@ M1 backend core, M2 lint and fix, M3 safety and saga, M4 landing journey (commit
 - [x] B5 feat(loom): snag pins and the snag rail (care labels, urgency order, focus and scroll to slot)
 - [x] B5c feat(loom): add week navigation and show-this-week links for off-week snags
 - [x] B6 feat(scan): scan flow with lint-roller animation and live progress labels from SSE
-- [ ] B7 feat(patch): patch list and review layout with StitchPlan, verification label and policy badges
+- [x] B7 feat(patch): patch list and review layout with StitchPlan, verification label and policy badges
 - [ ] B8 feat(api): server-computed patch preview (projected week from the shadow world) and its before and after UI
 - [ ] B9 feat(patch): action edit drawer with validated inputs
 - [ ] B10 feat(patch): merge flow with needle-and-thread animation driven by the server response, stale (409) and denial handling
 - [ ] B11 feat(patch): settle countdown from the server due time, with cancel
 - [ ] B12 feat(patch): undo with the seam ripper and recovery messages for sent mail
+- [ ] B12b feat(api): expose a read-only trusted people display map (id to name) and show real names in drafts, counterparties and audit entries (requires small backend route and contract change)
 - [ ] B13 feat(audit): audit page with chain status, actor filter and suspicious highlighting; fixture mode shows a "sample data" label
 - [ ] B14 feat(ux): empty, loading and error states in plain language
 - [ ] B15 test(web): Playwright e2e on fixtures and on the live API (scan, patch, merge, undo, safety check), axe checks and reduced-motion run

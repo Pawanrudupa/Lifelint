@@ -52,10 +52,12 @@ describe("loomStore", () => {
       open: { high: 3, medium: 2, low: 3 },
     });
     expect(store.getState().patches).toEqual([]);
+    expect(store.getState().planAnnouncement).toBe("");
 
     const planned = await store.getState().planFixes();
     expect(planned).toHaveLength(5);
     expect(store.getState().patches).toHaveLength(5);
+    expect(store.getState().planAnnouncement).toBe("Planned 5 fixes ready to review.");
 
     store.getState().selectEvent("e02");
     store.getState().selectPatch("p_003");
@@ -71,6 +73,7 @@ describe("loomStore", () => {
     expect(store.getState().selectedPatchId).toBeNull();
     expect(store.getState().violations).toEqual([]);
     expect(store.getState().patches).toEqual([]);
+    expect(store.getState().planAnnouncement).toBe("");
     expect(store.getState().approvedActionIdsByPatchId).toEqual({});
     expect(store.getState().planningPatches).toBe(false);
     expect(store.getState().patchNotFoundId).toBeNull();

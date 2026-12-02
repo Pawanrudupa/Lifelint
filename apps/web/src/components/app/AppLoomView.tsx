@@ -39,6 +39,7 @@ export function AppLoomView() {
   const violations = useLoomStore((s) => s.violations);
   const patches = useLoomStore((s) => s.patches);
   const planningPatches = useLoomStore((s) => s.planningPatches);
+  const planAnnouncement = useLoomStore((s) => s.planAnnouncement);
   const selectedEventId = useLoomStore((s) => s.selectedEventId);
   const selectEvent = useLoomStore((s) => s.selectEvent);
   const selectedViolationId = useLoomStore((s) => s.selectedViolationId);
@@ -351,6 +352,7 @@ export function AppLoomView() {
               snags={snagPlacement?.snags ?? []}
               patches={patches}
               planningPatches={planningPatches}
+              planAnnouncement={planAnnouncement}
               onPlanFixes={() => void planFixes()}
               selectedViolationId={selectedViolationId}
               onSelectViolation={(id) => handleSelectViolation(id, { scrollToSlot: Boolean(id) })}
@@ -368,6 +370,7 @@ export function AppLoomView() {
               snags={snagPlacement?.snags ?? []}
               patches={patches}
               planningPatches={planningPatches}
+              planAnnouncement={planAnnouncement}
               onPlanFixes={() => void planFixes()}
               selectedViolationId={selectedViolationId}
               onSelectViolation={(id) => handleSelectViolation(id, { scrollToSlot: Boolean(id) })}

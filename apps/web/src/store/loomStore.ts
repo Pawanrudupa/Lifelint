@@ -76,6 +76,7 @@ export interface LoomStoreState {
   score: Sampled<ScoreResponse> | null;
   patches: Sampled<ChangeSet>[];
   planningPatches: boolean;
+  planAnnouncement: string;
   loadingPatchId: string | null;
   patchNotFoundId: string | null;
   patchError: string | null;
@@ -229,6 +230,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
       score: null,
       patches: [],
       planningPatches: false,
+      planAnnouncement: "",
       loadingPatchId: null,
       patchNotFoundId: null,
       patchError: null,
@@ -440,6 +442,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             scanEvents: [],
             score: null,
             patches: [],
+            planAnnouncement: "",
             selectedEventId: null,
             selectedViolationId: null,
             selectedPatchId: null,
@@ -596,6 +599,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             score,
             patches: orderSampledPatches(currentPatches, scanResult.violations),
             planningPatches: false,
+            planAnnouncement: "",
             selectedPatchId: null,
             patchNotFoundId: null,
             patchError: null,
@@ -641,7 +645,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           return null;
         }
         const api = getClient();
-        set({ planningPatches: true, errorMessage: null });
+        set({ planningPatches: true, planAnnouncement: "", errorMessage: null });
         try {
           const filter = get().auditActorFilter ?? undefined;
           const [planned, audit] = await Promise.all([
@@ -661,6 +665,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
               }
             }
           }
+          const planSummary = `Planned ${ordered.length} ${ordered.length === 1 ? "fix" : "fixes"} ready to review.`;
           set({
             patches: ordered,
             approvedActionIdsByPatchId: nextApprovals,
@@ -668,11 +673,9 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             chainValid: audit.chainValid,
             auditIsSample: audit.isSample,
             planningPatches: false,
+            planAnnouncement: planSummary,
           });
-          get().showToast(
-            `Planned ${ordered.length} ${ordered.length === 1 ? "fix" : "fixes"} ready to review.`,
-            "apricot"
-          );
+          get().showToast(planSummary, "apricot");
           return ordered;
         } catch (error) {
           failWith(error, { planningPatches: false });

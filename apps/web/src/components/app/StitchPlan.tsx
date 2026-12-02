@@ -16,6 +16,13 @@ interface StitchPlanProps {
   onToggleActionApproval: (actionId: string, approved: boolean) => void;
 }
 
+function formatUntrustedTitleLabel(label: string): string {
+  if (label === "Title") return "Title taken from your email";
+  if (label === "Reminder") return "Reminder taken from your email";
+  if (label === "Event") return "Event on your calendar";
+  return `${label} taken from your email`;
+}
+
 export function StitchPlan({
   patch,
   events,
@@ -132,7 +139,7 @@ export function StitchPlan({
                   {described.untrustedTitle ? (
                     <p className="mt-1.5 text-[15px] leading-snug text-ink/85">
                       <span className="font-mono text-xs text-ink/75">
-                        {described.untrustedTitle.label} (from thread):{" "}
+                        {formatUntrustedTitleLabel(described.untrustedTitle.label)}:{" "}
                       </span>
                       <q className="italic">{described.untrustedTitle.text}</q>
                     </p>

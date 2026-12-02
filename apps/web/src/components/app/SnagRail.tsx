@@ -15,6 +15,7 @@ interface SnagRailProps {
   snags: readonly PlacedSnag[];
   patches?: readonly ChangeSet[];
   planningPatches?: boolean;
+  planAnnouncement?: string;
   onPlanFixes?: () => void;
   selectedViolationId: string | null;
   onSelectViolation: (violationId: string | null) => void;
@@ -27,6 +28,7 @@ export function SnagRail({
   snags,
   patches = [],
   planningPatches = false,
+  planAnnouncement = "",
   onPlanFixes,
   selectedViolationId,
   onSelectViolation,
@@ -125,6 +127,14 @@ export function SnagRail({
               {patches.length > 0
                 ? `${patches.length} ${patches.length === 1 ? "fix" : "fixes"} ready`
                 : "No plan yet"}
+            </span>
+            <span
+              role="status"
+              aria-live="polite"
+              data-testid="plan-live-status"
+              className="sr-only"
+            >
+              {planAnnouncement}
             </span>
           </div>
         ) : null}

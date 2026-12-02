@@ -92,6 +92,22 @@ async function scanAndPlanFixes(page: Page) {
   await expect(page.getByTestId("fixes-ready-section")).toBeVisible();
   await expect(page.getByText("8 OPEN SNAGS · 5 PATCHES READY")).toBeVisible();
   await expect(page.locator("[data-patch-card]")).toHaveCount(5);
+
+  // Toast is visual-only (no live role) so screen readers hear a single aria-live announcement
+  const planToast = page.getByTestId("app-toast");
+  await expect(planToast).toBeVisible();
+  await expect(planToast).toContainText("Planned 5 fixes ready to review.");
+  await expect(planToast).toHaveAttribute("aria-hidden", "true");
+  await expect(planToast.locator('[role="status"], [aria-live]')).toHaveCount(0);
+
+  const planLiveStatus = page.getByTestId("plan-live-status");
+  await expect(planLiveStatus).toHaveText("Planned 5 fixes ready to review.");
+  await expect(planLiveStatus).toHaveAttribute("aria-live", "polite");
+  await expect(
+    page
+      .locator('[role="status"], [aria-live]')
+      .filter({ hasText: "Planned 5 fixes ready to review." })
+  ).toHaveCount(1);
 }
 
 test.describe("Patch planning and review flow (/app and /app/patch/[id])", () => {
@@ -133,10 +149,12 @@ test.describe("Patch planning and review flow (/app and /app/patch/[id])", () =>
     const mainText = await page.locator("main").innerText();
     expect(mainText).not.toMatch(/calendar_|mail_|\$result|\{/);
     expect(mainText).not.toMatch(/\b(?:MCP|extractor|graph)\b/i);
+    expect(mainText).not.toMatch(/from thread/i);
 
     const steps = page.getByTestId("stitch-plan-list").locator("[data-stitch-action]");
     await expect(steps).toHaveCount(2);
     await expect(steps.nth(0)).toContainText("Step 1");
+    await expect(steps.nth(0)).toContainText("Title taken from your email:");
     await expect(steps.nth(0)).toContainText("Reversible");
     await expect(steps.nth(0)).toContainText("Allowed");
     await expect(steps.nth(0).locator("svg").first()).toBeVisible();
@@ -165,6 +183,8 @@ test.describe("Patch planning and review flow (/app and /app/patch/[id])", () =>
       "1 approval still needed before merging."
     );
     await expect(page.getByTestId("stitch-plan")).toContainText("Needs your OK");
+    await expect(page.getByTestId("stitch-plan")).toContainText("Event on your calendar:");
+    await expect(page.getByTestId("stitch-plan")).not.toContainText(/from thread/i);
     await expect(page.getByTestId("stitch-sentence-p_003_a_1")).toContainText("Move");
 
     const approveBox = page.getByTestId("approve-checkbox-p_003_a_1");

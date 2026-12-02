@@ -1,15 +1,21 @@
 "use client";
 
 import React, { useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import cn from "clsx";
+import type { ChangeSet } from "@contracts/types";
 import { CareLabel } from "@/components/CareLabel";
 import { SnagKnotMark } from "@/components/RisoIllustrations";
 import { Button } from "@/components/ui/Button";
+import { patchForViolation } from "@/lib/patch-text";
 import { formatSnagEvidence, formatSnagLabels, type PlacedSnag } from "@/lib/snags";
 
 interface SnagRailProps {
   hasScanned: boolean;
   snags: readonly PlacedSnag[];
+  patches?: readonly ChangeSet[];
+  planningPatches?: boolean;
+  onPlanFixes?: () => void;
   selectedViolationId: string | null;
   onSelectViolation: (violationId: string | null) => void;
   onShowViolationWeek?: (violation: PlacedSnag["violation"]) => void;
@@ -19,6 +25,9 @@ interface SnagRailProps {
 export function SnagRail({
   hasScanned,
   snags,
+  patches = [],
+  planningPatches = false,
+  onPlanFixes,
   selectedViolationId,
   onSelectViolation,
   onShowViolationWeek,
@@ -85,16 +94,40 @@ export function SnagRail({
       aria-label="Snags"
       className="w-full rounded-xl border-2 border-ink bg-paper p-4 shadow-print sm:p-5"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-serif text-xl leading-tight text-ink sm:text-2xl">
-          Snags ({hasScanned ? snags.length : 0})
-        </h2>
-        <CareLabel
-          tone={!hasScanned ? "apricot" : activeCount > 0 ? "snag" : "healed"}
-          className="px-3 py-1.5 pl-4"
-        >
-          {!hasScanned ? "WAITING" : activeCount > 0 ? `${activeCount} OPEN` : "ALL CLEAR"}
-        </CareLabel>
+      <div className="border-b border-ink/15 pb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-serif text-xl leading-tight text-ink sm:text-2xl">
+            Snags ({hasScanned ? snags.length : 0})
+          </h2>
+          <CareLabel
+            tone={!hasScanned ? "apricot" : activeCount > 0 ? "snag" : "healed"}
+            className="px-3 py-1.5 pl-4"
+          >
+            {!hasScanned ? "WAITING" : activeCount > 0 ? `${activeCount} OPEN` : "ALL CLEAR"}
+          </CareLabel>
+        </div>
+
+        {hasScanned && activeCount > 0 && onPlanFixes ? (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+            <Button
+              id="plan-fixes-button"
+              data-testid="plan-fixes-button"
+              type="button"
+              tone="primary"
+              size="sm"
+              disabled={planningPatches}
+              aria-busy={planningPatches}
+              onClick={onPlanFixes}
+            >
+              {planningPatches ? "Planning fixes..." : "Plan fixes"}
+            </Button>
+            <span className="font-mono text-xs text-ink/80">
+              {patches.length > 0
+                ? `${patches.length} ${patches.length === 1 ? "fix" : "fixes"} ready`
+                : "No plan yet"}
+            </span>
+          </div>
+        ) : null}
       </div>
 
       {!hasScanned ? (
@@ -122,6 +155,7 @@ export function SnagRail({
               const isTabTarget = effectiveRovingId === violation.id;
               const labels = formatSnagLabels(snag, snags.length);
               const evidence = formatSnagEvidence(violation);
+              const matchingPatch = patchForViolation(patches, violation.id);
               const threadHeightClass =
                 violation.severity === "high"
                   ? "h-[3px]"
@@ -235,6 +269,31 @@ export function SnagRail({
                             Show this week
                           </Button>
                         ) : null}
+                      </div>
+                    ) : null}
+
+                    {matchingPatch ? (
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-dashed border-thread pt-2">
+                        <Link
+                          href={`/app/patch/${encodeURIComponent(matchingPatch.id)}`}
+                          data-see-fix-for={violation.id}
+                          className="stitched-link relative z-10 inline-flex items-center text-[15px] font-semibold"
+                        >
+                          See the fix
+                        </Link>
+                        <span className="font-mono text-xs text-ink/80">
+                          Score {matchingPatch.verification.scoreBefore} to{" "}
+                          {matchingPatch.verification.scoreAfter}
+                        </span>
+                      </div>
+                    ) : patches.length === 0 && isActive ? (
+                      <div className="mt-2.5 border-t border-dashed border-thread pt-2">
+                        <span
+                          data-plan-prompt-for={violation.id}
+                          className="font-mono text-xs text-ink/80"
+                        >
+                          Plan fixes to see a repair patch for this snag.
+                        </span>
                       </div>
                     ) : null}
                   </div>

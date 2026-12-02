@@ -51,17 +51,30 @@ describe("loomStore", () => {
       score: 43,
       open: { high: 3, medium: 2, low: 3 },
     });
+    expect(store.getState().patches).toEqual([]);
+
+    const planned = await store.getState().planFixes();
+    expect(planned).toHaveLength(5);
     expect(store.getState().patches).toHaveLength(5);
 
     store.getState().selectEvent("e02");
+    store.getState().selectPatch("p_003");
+    store.getState().toggleActionApproval("p_003", "a_005", true);
     expect(store.getState().selectedEventId).toBe("e02");
+    expect(store.getState().selectedPatchId).toBe("p_003");
+    expect(store.getState().approvedActionIdsByPatchId["p_003"]).toEqual(["a_005"]);
 
     await store.getState().resetWorkspace();
     expect(store.getState().hasScanned).toBe(false);
     expect(store.getState().score).toBeNull();
     expect(store.getState().selectedEventId).toBeNull();
+    expect(store.getState().selectedPatchId).toBeNull();
     expect(store.getState().violations).toEqual([]);
     expect(store.getState().patches).toEqual([]);
+    expect(store.getState().approvedActionIdsByPatchId).toEqual({});
+    expect(store.getState().planningPatches).toBe(false);
+    expect(store.getState().patchNotFoundId).toBeNull();
+    expect(store.getState().patchError).toBeNull();
   });
 
   it("does not report merge or revert success until the server responds", async () => {
@@ -566,5 +579,68 @@ describe("loomStore", () => {
       tone: "snag",
       message: "Server unavailable.",
     });
+  });
+
+  it("plans fixes explicitly, toggles per-patch approvals, and fetches patches with 404/error handling", async () => {
+    const client = new FixtureClient({ latencyMs: 0 });
+    const store = createLoomStore({ client });
+    await store.getState().loadWorkspace();
+    await store.getState().runScan({
+      sseOptions: { useFixtures: true, fixtureStepMs: 1 },
+    });
+    expect(store.getState().patches).toEqual([]);
+
+    const planDeferred = createDeferred<Awaited<ReturnType<typeof client.planPatches>>>();
+    const origPlan = client.planPatches.bind(client);
+    const planSpy = vi
+      .spyOn(client, "planPatches")
+      .mockImplementationOnce(() => planDeferred.promise);
+
+    const pPlan1 = store.getState().planFixes();
+    expect(store.getState().planningPatches).toBe(true);
+    // Duplicate planFixes click while in flight is ignored
+    expect(await store.getState().planFixes()).toBeNull();
+    expect(planSpy).toHaveBeenCalledTimes(1);
+
+    planDeferred.resolve(await origPlan());
+    const result = await pPlan1;
+    expect(result).toHaveLength(5);
+    expect(store.getState().planningPatches).toBe(false);
+    expect(store.getState().patches.map((p) => p.id)).toHaveLength(5);
+
+    // Toggle per-patch approvals on and off without duplicates
+    store.getState().toggleActionApproval("p_003", "a_005");
+    expect(store.getState().approvedActionIdsByPatchId["p_003"]).toEqual(["a_005"]);
+    store.getState().toggleActionApproval("p_003", "a_005", true);
+    expect(store.getState().approvedActionIdsByPatchId["p_003"]).toEqual(["a_005"]);
+    store.getState().toggleActionApproval("p_003", "a_005");
+    expect(store.getState().approvedActionIdsByPatchId["p_003"]).toEqual([]);
+
+    // Plain-language error when planning fails keeps scanned snags intact
+    planSpy.mockRejectedValueOnce(new ApiError(503, "patches-plan", "Planner temporarily down."));
+    const failedPlan = await store.getState().planFixes();
+    expect(failedPlan).toBeNull();
+    expect(store.getState().planningPatches).toBe(false);
+    expect(store.getState().errorMessage).toBe("Planner temporarily down.");
+    expect(store.getState().violations).toHaveLength(8);
+
+    // Fetch existing patch, missing patch (404), and failing patch
+    const fetched = await store.getState().fetchPatch("p_003");
+    expect(fetched?.id).toBe("p_003");
+    expect(store.getState().patchNotFoundId).toBeNull();
+    expect(store.getState().patchError).toBeNull();
+
+    const missing = await store.getState().fetchPatch("p_missing");
+    expect(missing).toBeNull();
+    expect(store.getState().patchNotFoundId).toBe("p_missing");
+    expect(store.getState().patchError).toBeNull();
+
+    vi.spyOn(client, "getPatch").mockRejectedValueOnce(
+      new ApiError(500, "patch-get", "Could not read fix from store.")
+    );
+    const broken = await store.getState().fetchPatch("p_broken");
+    expect(broken).toBeNull();
+    expect(store.getState().patchNotFoundId).toBeNull();
+    expect(store.getState().patchError).toBe("Could not read fix from store.");
   });
 });

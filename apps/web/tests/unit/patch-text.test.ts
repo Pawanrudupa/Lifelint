@@ -31,6 +31,7 @@ describe("patch-text pure descriptions, summaries, and ordering", () => {
       const described = describeAction(action, context);
       expect(described.summary.length).toBeGreaterThan(0);
       expect(described.summary).not.toMatch(/calendar_|mail_|\$result|\{|p_neha|e\d{2}|f_scan_/);
+      expect(described.summary).not.toMatch(/\bto\b.*\bto\b/);
 
       for (const field of described.untrustedFields) {
         expect(field.trust).toBe("untrusted");
@@ -40,7 +41,7 @@ describe("patch-text pure descriptions, summaries, and ordering", () => {
 
     // Specific real-fixture spot checks in DISPLAY_TZ
     const p1a1 = describeAction(fixturePatches[0]!.actions[0]!, context);
-    expect(p1a1.summary).toBe("Add a 1-hour work block, Wed 2 Dec 17:00 to 18:00");
+    expect(p1a1.summary).toBe("Add a 1-hour work block, Wed 2 Dec, 17:00–18:00");
     expect(p1a1.untrustedTitle).toEqual({
       label: "Title",
       text: "Focus: Review Dev's PR and reply",
@@ -48,12 +49,12 @@ describe("patch-text pure descriptions, summaries, and ordering", () => {
     });
 
     const p1a2 = describeAction(fixturePatches[0]!.actions[1]!, context);
-    expect(p1a2.summary).toBe("Add a 3-hour work block, Thu 3 Dec 15:00 to 18:00");
+    expect(p1a2.summary).toBe("Add a 3-hour work block, Thu 3 Dec, 15:00–18:00");
 
     // Move with old time present in loom snapshot vs missing from loom snapshot
     const moveE03WithLoom = describeAction(fixturePatches[1]!.actions[0]!, context);
     expect(moveE03WithLoom.summary).toBe(
-      "Move event from Wed 2 Dec 11:15 to 12:00 to Wed 2 Dec 11:45 to 12:30"
+      'Move "Coffee with mentor" from Wed 2 Dec, 11:15–12:00 to Wed 2 Dec, 11:45–12:30'
     );
     expect(moveE03WithLoom.untrustedTitle).toEqual({
       label: "Event",
@@ -62,12 +63,12 @@ describe("patch-text pure descriptions, summaries, and ordering", () => {
     });
 
     const moveE03WithoutLoom = describeAction(fixturePatches[1]!.actions[0]!, { events: [] });
-    expect(moveE03WithoutLoom.summary).toBe("Move event to Wed 2 Dec 11:45 to 12:30");
+    expect(moveE03WithoutLoom.summary).toBe("Move event to Wed 2 Dec, 11:45–12:30");
 
     // Cross-day move (Fri -> Thu)
     const moveE07 = describeAction(fixturePatches[2]!.actions[0]!, context);
     expect(moveE07.summary).toBe(
-      "Move event from Fri 4 Dec 11:00 to 12:00 to Thu 3 Dec 11:00 to 12:00"
+      'Move "Project review, Prof. Mehta" from Fri 4 Dec, 11:00–12:00 to Thu 3 Dec, 11:00–12:00'
     );
 
     // Reminder in p_004
@@ -76,7 +77,7 @@ describe("patch-text pure descriptions, summaries, and ordering", () => {
 
     // 90-minute block in p_004
     const runwayAction = describeAction(fixturePatches[3]!.actions[1]!, context);
-    expect(runwayAction.summary).toBe("Add a 90-minute work block, Fri 4 Dec 18:30 to 20:00");
+    expect(runwayAction.summary).toBe("Add a 90-minute work block, Fri 4 Dec, 18:30–20:00");
 
     // Draft reply without people table falls back to "a trusted contact" and flags subject/body untrusted
     const draftAction = describeAction(fixturePatches[4]!.actions[0]!, context);
@@ -110,7 +111,7 @@ describe("patch-text pure descriptions, summaries, and ordering", () => {
         { tool: "calendar_delete_event", args: { event_id: "e03" } },
         { events: fixtureLoom.events }
       ).summary
-    ).toBe("Remove event scheduled for Wed 2 Dec 11:15 to 12:00");
+    ).toBe("Remove event scheduled for Wed 2 Dec, 11:15–12:00");
 
     expect(
       describeAction({

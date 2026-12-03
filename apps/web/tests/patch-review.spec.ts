@@ -154,6 +154,19 @@ test.describe("Patch planning and review flow (/app and /app/patch/[id])", () =>
     await p001Card.getByRole("link").click();
     await expect(page).toHaveURL(/\/app\/patch\/p_001$/);
 
+    // Toast from /app vanishes across navigation and never reappears on /app/patch/[id]
+    await expect(page.getByTestId("app-toast")).toHaveCount(0);
+
+    // Compact header on /app/patch/[id]: wordmark, nav tabs, score spool, and "Back to the week" link only
+    const patchHeader = page.locator("header");
+    await expect(patchHeader.getByRole("link", { name: "Lifelint" })).toBeVisible();
+    await expect(patchHeader.getByRole("navigation", { name: "App" })).toBeVisible();
+    await expect(patchHeader.getByLabel("Week health: 43 out of 100")).toBeVisible();
+    await expect(patchHeader.getByRole("link", { name: "Back to the week" })).toBeVisible();
+    await expect(patchHeader.getByRole("button", { name: "Scan my week" })).toHaveCount(0);
+    await expect(patchHeader.getByRole("button", { name: "Reset sandbox week" })).toHaveCount(0);
+    await expect(patchHeader.getByTestId("scan-summary-compact")).toHaveCount(0);
+
     const h1 = page.locator("main h1");
     await expect(h1).toHaveText("Block time for promised deliverables");
     await expect(h1).toBeFocused();
@@ -174,6 +187,7 @@ test.describe("Patch planning and review flow (/app and /app/patch/[id])", () =>
     const steps = page.getByTestId("stitch-plan-list").locator("[data-stitch-action]");
     await expect(steps).toHaveCount(2);
     await expect(steps.nth(0)).toContainText("Step 1");
+    await expect(steps.nth(0)).toContainText("Wed 2 Dec, 17:00–18:00");
     await expect(steps.nth(0)).toContainText("Title taken from your email:");
     await expect(steps.nth(0)).toContainText("Reversible");
     await expect(steps.nth(0)).toContainText("Allowed");
@@ -191,9 +205,11 @@ test.describe("Patch planning and review flow (/app and /app/patch/[id])", () =>
     await expect(page.getByTestId("patch-preview-changes")).toContainText(
       "Focus: Review Dev's PR and reply"
     );
+    await expect(page.getByTestId("patch-preview-changes")).toContainText("Wed 2 Dec, 17:00–18:00");
     await expect(page.getByTestId("patch-preview-changes")).toContainText(
       "Focus: Send the revised logo pack to Rohan"
     );
+    await expect(page.getByTestId("patch-preview-changes")).toContainText("Thu 3 Dec, 15:00–18:00");
     await page.getByTestId("preview-toggle-before").click();
     await expect(page.getByTestId("preview-view-status")).toContainText("Score 43 · 8 open snags");
     await page.getByTestId("preview-toggle-after").click();
@@ -238,6 +254,10 @@ test.describe("Patch planning and review flow (/app and /app/patch/[id])", () =>
     await expect(page.getByTestId("patch-preview-changes")).toContainText(
       "Project review, Prof. Mehta"
     );
+    await expect(page.getByTestId("patch-preview-changes")).toContainText(
+      "From Fri 4 Dec, 11:00–12:00 to Thu 3 Dec, 11:00–12:00"
+    );
+    await expect(page.getByTestId("patch-preview-changes")).not.toContainText(/\bto\b.*\bto\b/);
     await expect(
       page.locator('[data-preview-day="2026-12-03"] [data-preview-event="e07"]')
     ).toBeVisible();
@@ -255,7 +275,9 @@ test.describe("Patch planning and review flow (/app and /app/patch/[id])", () =>
     await expect(page.getByTestId("stitch-plan")).toContainText("Needs your OK");
     await expect(page.getByTestId("stitch-plan")).toContainText("Event on your calendar:");
     await expect(page.getByTestId("stitch-plan")).not.toContainText(/from thread/i);
-    await expect(page.getByTestId("stitch-sentence-p_003_a_1")).toContainText("Move");
+    await expect(page.getByTestId("stitch-sentence-p_003_a_1")).toHaveText(
+      'Move "Project review, Prof. Mehta" from Fri 4 Dec, 11:00–12:00 to Thu 3 Dec, 11:00–12:00'
+    );
 
     const approveBox = page.getByTestId("approve-checkbox-p_003_a_1");
     await expect(approveBox).not.toBeChecked();
@@ -268,11 +290,13 @@ test.describe("Patch planning and review flow (/app and /app/patch/[id])", () =>
 
     await runAxeAndAssertNoSerious(page);
 
-    // Return to /app via breadcrumb and open draft patch p_005
-    await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link").click();
+    // Return to /app via the header "Back to the week" link and ensure no stale toast reappears
+    await page.locator("header").getByRole("link", { name: "Back to the week" }).click();
     await expect(page).toHaveURL(/\/app$/);
+    await expect(page.getByTestId("app-toast")).toHaveCount(0);
     await page.locator('[data-patch-card="p_005"] a').click();
     await expect(page).toHaveURL(/\/app\/patch\/p_005$/);
+    await expect(page.getByTestId("app-toast")).toHaveCount(0);
     await expect(page.getByTestId("patch-page-position")).toHaveText("Fix 5 of 5");
     await expect(page.getByTestId("patch-verification-label")).toContainText(
       "Fix 5 of 5. Tested on a copy of your week after fixes 1, 2, 3 and 4: fixes 1, creates 0 new problems. Score 97 to 100."
@@ -294,6 +318,12 @@ test.describe("Patch planning and review flow (/app and /app/patch/[id])", () =>
     await expect(page.locator("main h1")).toBeFocused();
     await page.getByRole("link", { name: "Back to Week Loom" }).click();
     await expect(page).toHaveURL(/\/app$/);
+  });
+
+  test("Planned fixes toast disappears after 6 seconds on /app", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await scanAndPlanFixes(page);
+    await expect(page.getByTestId("app-toast")).toBeHidden({ timeout: 8000 });
   });
 
   test("390px mobile layout and reduced motion have zero overflow, legible text, and no axe violations", async ({

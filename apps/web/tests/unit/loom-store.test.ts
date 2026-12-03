@@ -15,7 +15,7 @@ import {
   type SampledScanResponse,
 } from "@/lib/api";
 import { SCAN_ACTIVE_STATUS_LABEL } from "@/lib/scan-machine";
-import { createLoomStore } from "@/store/loomStore";
+import { TOAST_AUTO_DISMISS_MS, createLoomStore } from "@/store/loomStore";
 
 function createDeferred<T>() {
   let resolve!: (value: T) => void;
@@ -673,5 +673,29 @@ describe("loomStore", () => {
     await store.getState().resetWorkspace();
     expect(store.getState().previewByPatchId).toEqual({});
     expect(store.getState().previewError).toBeNull();
+  });
+
+  it("auto-dismisses toasts after 6 seconds and clears them across route navigation", async () => {
+    vi.useFakeTimers();
+    const client = new FixtureClient({ latencyMs: 0 });
+    const store = createLoomStore({ client });
+
+    store.getState().setActiveRoute("/app");
+    store.getState().showToast("Planned 5 fixes ready to review.", "apricot");
+    expect(store.getState().toast?.message).toBe("Planned 5 fixes ready to review.");
+
+    await vi.advanceTimersByTimeAsync(TOAST_AUTO_DISMISS_MS - 100);
+    expect(store.getState().toast?.message).toBe("Planned 5 fixes ready to review.");
+
+    await vi.advanceTimersByTimeAsync(150);
+    expect(store.getState().toast).toBeNull();
+
+    // Navigating to a patch page clears any active toast immediately and never brings it back
+    store.getState().showToast("Planned 5 fixes ready to review.", "apricot");
+    expect(store.getState().toast).not.toBeNull();
+    store.getState().setActiveRoute("/app/patch/p_001");
+    expect(store.getState().toast).toBeNull();
+    store.getState().setActiveRoute("/app");
+    expect(store.getState().toast).toBeNull();
   });
 });

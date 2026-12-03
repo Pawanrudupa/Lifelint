@@ -2,6 +2,7 @@
 
 import React, { useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import clsx from "clsx";
 import { NeedleSvg, SnagKnotMark } from "@/components/RisoIllustrations";
 import { SpoolMeter } from "@/components/SpoolMeter";
@@ -56,14 +57,23 @@ function StepStateIcon({ state }: { state: "waiting" | "running" | "done" }) {
 }
 
 export type AppNavTab = "loom" | "audit";
+export type AppHeaderVariant = "full" | "compact";
 
 interface AppShellProps {
   activeTab: AppNavTab;
+  headerVariant?: AppHeaderVariant;
   isSandbox?: boolean;
   children: React.ReactNode;
 }
 
-export function AppShell({ activeTab, isSandbox = true, children }: AppShellProps) {
+export function AppShell({
+  activeTab,
+  headerVariant = "full",
+  isSandbox = true,
+  children,
+}: AppShellProps) {
+  const pathname = usePathname();
+  const isCompactHeader = headerVariant === "compact";
   const isSampleMode = useLoomStore((s) => s.isSampleMode);
   const hasScanned = useLoomStore((s) => s.hasScanned);
   const scanStatus = useLoomStore((s) => s.scanStatus);
@@ -75,16 +85,25 @@ export function AppShell({ activeTab, isSandbox = true, children }: AppShellProp
   const runningSafetyCheck = useLoomStore((s) => s.runningSafetyCheck);
   const safetyCheckResult = useLoomStore((s) => s.safetyCheckResult);
   const toast = useLoomStore((s) => s.toast);
+  const toastRoute = useLoomStore((s) => s.toastRoute);
 
   const runScan = useLoomStore((s) => s.runScan);
   const resetWorkspace = useLoomStore((s) => s.resetWorkspace);
   const runSafetyCheck = useLoomStore((s) => s.runSafetyCheck);
+  const setActiveRoute = useLoomStore((s) => s.setActiveRoute);
 
   const stepsListId = useId();
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [stepsExpanded, setStepsExpanded] = useState(false);
   const scanTriggeredRef = useRef(false);
   const wasScanningRef = useRef(false);
+
+  useEffect(() => {
+    setActiveRoute(pathname);
+  }, [pathname, setActiveRoute]);
+
+  const visibleToast =
+    toast && (toastRoute === null || !pathname || toastRoute === pathname) ? toast : null;
 
   const devToolsEnabled = isDevToolsEnabled();
   const isScanning = scanStatus === "scanning";
@@ -189,186 +208,207 @@ export function AppShell({ activeTab, isSandbox = true, children }: AppShellProp
         </div>
 
         <div className="mt-2.5 rounded-xl border-2 border-ink bg-paper px-4 py-3 shadow-print">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          {isCompactHeader ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <SpoolMeter score={displayedScore} />
-              <div
-                aria-label="Open snags by urgency"
-                className="flex flex-wrap items-center gap-3 font-mono text-xs text-ink"
+              <Link
+                href="/app"
+                className="tactile-btn inline-flex min-h-[38px] items-center justify-center rounded-lg border-2 border-ink bg-paper px-3.5 py-1.5 font-mono text-xs font-semibold text-ink shadow-print transition-colors hover:bg-apricot-wash"
               >
-                <span className="inline-flex items-center gap-1.5">
-                  {openHigh !== null && openHigh > 0 ? (
-                    <SnagKnotMark className="h-3.5 w-3.5 shrink-0" />
-                  ) : null}
+                Back to the week
+              </Link>
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+                  <SpoolMeter score={displayedScore} />
+                  <div
+                    aria-label="Open snags by urgency"
+                    className="flex flex-wrap items-center gap-3 font-mono text-xs text-ink"
+                  >
+                    <span className="inline-flex items-center gap-1.5">
+                      {openHigh !== null && openHigh > 0 ? (
+                        <SnagKnotMark className="h-3.5 w-3.5 shrink-0" />
+                      ) : null}
+                      <span
+                        className={
+                          openHigh !== null && openHigh > 0
+                            ? "font-semibold text-snag"
+                            : "text-ink/80"
+                        }
+                      >
+                        High {openHigh === null ? "—" : openHigh}
+                      </span>
+                    </span>
+                    <span className="text-ink/80">
+                      Medium {openMedium === null ? "—" : openMedium}
+                    </span>
+                    <span className="text-ink/80">Low {openLow === null ? "—" : openLow}</span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
                   <span
+                    role="status"
+                    aria-live="polite"
+                    data-testid="scan-live-status"
                     className={
-                      openHigh !== null && openHigh > 0 ? "font-semibold text-snag" : "text-ink/80"
+                      isScanning && liveAnnouncement
+                        ? "basis-full font-mono text-xs text-ink/80 sm:basis-auto"
+                        : "sr-only"
                     }
                   >
-                    High {openHigh === null ? "—" : openHigh}
+                    {liveAnnouncement}
                   </span>
-                </span>
-                <span className="text-ink/80">Medium {openMedium === null ? "—" : openMedium}</span>
-                <span className="text-ink/80">Low {openLow === null ? "—" : openLow}</span>
-              </div>
-            </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
-              <span
-                role="status"
-                aria-live="polite"
-                data-testid="scan-live-status"
-                className={
-                  isScanning && liveAnnouncement
-                    ? "basis-full font-mono text-xs text-ink/80 sm:basis-auto"
-                    : "sr-only"
-                }
-              >
-                {liveAnnouncement}
-              </span>
-
-              <Button
-                id="scan-week-button"
-                tone="primary"
-                size="sm"
-                onClick={handleScanClick}
-                disabled={isScanning || loadingWorkspace}
-                aria-busy={isScanning}
-              >
-                {isScanning ? "Checking..." : "Scan my week"}
-              </Button>
-
-              {isSandbox ? (
-                <Button
-                  tone="paper"
-                  size="sm"
-                  onClick={() => setConfirmingReset((open) => !open)}
-                  disabled={loadingWorkspace || isScanning}
-                  aria-expanded={confirmingReset}
-                >
-                  Reset sandbox week
-                </Button>
-              ) : null}
-
-              {devToolsEnabled ? (
-                <Button
-                  tone="paper"
-                  size="sm"
-                  onClick={() => void runSafetyCheck()}
-                  disabled={runningSafetyCheck || loadingWorkspace}
-                  aria-busy={runningSafetyCheck}
-                >
-                  {runningSafetyCheck ? "Checking safety..." : "Run safety check"}
-                </Button>
-              ) : null}
-            </div>
-          </div>
-
-          {confirmingReset ? (
-            <div
-              role="region"
-              aria-label="Confirm sandbox reset"
-              className="mt-3 flex flex-col gap-3 rounded-lg border-2 border-ink bg-apricot-wash px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-            >
-              <p className="text-[15px] font-medium text-ink">
-                Reset the sandbox week? Patches and audit entries will be cleared.
-              </p>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  tone="primary"
-                  size="sm"
-                  onClick={() => void handleConfirmReset()}
-                  disabled={loadingWorkspace}
-                >
-                  Confirm
-                </Button>
-                <Button
-                  tone="paper"
-                  size="sm"
-                  onClick={() => setConfirmingReset(false)}
-                  disabled={loadingWorkspace}
-                >
-                  Cancel
-                </Button>
-              </div>
-            </div>
-          ) : null}
-
-          {showScanProgress ? (
-            <div data-testid="scan-progress-panel" className="mt-2.5 border-t border-ink/15 pt-2.5">
-              {scanStatus === "done" && scanMachine.phase === "done" ? (
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p data-testid="scan-summary-compact" className="font-mono text-xs text-ink">
-                    {scanMachine.compactSummary}
-                  </p>
                   <Button
-                    type="button"
-                    tone="paper"
+                    id="scan-week-button"
+                    tone="primary"
                     size="sm"
-                    aria-expanded={stepsExpanded}
-                    aria-controls={stepsListId}
-                    onClick={() => setStepsExpanded((open) => !open)}
+                    onClick={handleScanClick}
+                    disabled={isScanning || loadingWorkspace}
+                    aria-busy={isScanning}
                   >
-                    Show steps
+                    {isScanning ? "Checking..." : "Scan my week"}
                   </Button>
+
+                  {isSandbox ? (
+                    <Button
+                      tone="paper"
+                      size="sm"
+                      onClick={() => setConfirmingReset((open) => !open)}
+                      disabled={loadingWorkspace || isScanning}
+                      aria-expanded={confirmingReset}
+                    >
+                      Reset sandbox week
+                    </Button>
+                  ) : null}
+
+                  {devToolsEnabled ? (
+                    <Button
+                      tone="paper"
+                      size="sm"
+                      onClick={() => void runSafetyCheck()}
+                      disabled={runningSafetyCheck || loadingWorkspace}
+                      aria-busy={runningSafetyCheck}
+                    >
+                      {runningSafetyCheck ? "Checking safety..." : "Run safety check"}
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
+
+              {confirmingReset ? (
+                <div
+                  role="region"
+                  aria-label="Confirm sandbox reset"
+                  className="mt-3 flex flex-col gap-3 rounded-lg border-2 border-ink bg-apricot-wash px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <p className="text-[15px] font-medium text-ink">
+                    Reset the sandbox week? Patches and audit entries will be cleared.
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      tone="primary"
+                      size="sm"
+                      onClick={() => void handleConfirmReset()}
+                      disabled={loadingWorkspace}
+                    >
+                      Confirm
+                    </Button>
+                    <Button
+                      tone="paper"
+                      size="sm"
+                      onClick={() => setConfirmingReset(false)}
+                      disabled={loadingWorkspace}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
                 </div>
               ) : null}
 
-              {isScanning || (scanStatus === "done" && stepsExpanded) ? (
-                <ul
-                  id={stepsListId}
-                  aria-label="Scan progress steps"
-                  className={clsx(
-                    "flex flex-wrap items-center gap-2",
-                    scanStatus === "done" && "mt-2"
-                  )}
+              {showScanProgress ? (
+                <div
+                  data-testid="scan-progress-panel"
+                  className="mt-2.5 border-t border-ink/15 pt-2.5"
                 >
-                  {SCAN_STEPS.map((step, idx) => {
-                    const state: "waiting" | "running" | "done" =
-                      scanStatus === "done"
-                        ? "done"
-                        : scanMachine.phase === "scanning" &&
-                            idx <= scanMachine.highestCompletedStep
-                          ? "done"
-                          : idx === scanStepIndex
-                            ? "running"
-                            : "waiting";
-
-                    return (
-                      <li
-                        key={step.id}
-                        data-scan-step={step.id}
-                        data-scan-step-state={state}
-                        className={clsx(
-                          "care-label inline-flex items-center gap-1.5 px-3 py-1 pl-5 font-mono text-xs text-ink",
-                          state === "done"
-                            ? "border-l-4 border-l-healed bg-paper"
-                            : state === "running"
-                              ? "border-l-4 border-l-apricot-deep bg-apricot-wash"
-                              : "bg-cotton/85 text-ink/75"
-                        )}
+                  {scanStatus === "done" && scanMachine.phase === "done" ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p data-testid="scan-summary-compact" className="font-mono text-xs text-ink">
+                        {scanMachine.compactSummary}
+                      </p>
+                      <Button
+                        type="button"
+                        tone="paper"
+                        size="sm"
+                        aria-expanded={stepsExpanded}
+                        aria-controls={stepsListId}
+                        onClick={() => setStepsExpanded((open) => !open)}
                       >
-                        <StepStateIcon state={state} />
-                        <span>{step.label}</span>
-                        <span
-                          className={clsx(
-                            "rounded border px-1.5 py-0.5 text-xs font-semibold",
-                            state === "done"
-                              ? "border-healed/50 bg-paper text-healed"
-                              : state === "running"
-                                ? "border-ink/40 bg-paper text-ink"
-                                : "border-thread bg-paper text-ink/75"
-                          )}
-                        >
-                          {state}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
+                        Show steps
+                      </Button>
+                    </div>
+                  ) : null}
+
+                  {isScanning || (scanStatus === "done" && stepsExpanded) ? (
+                    <ul
+                      id={stepsListId}
+                      aria-label="Scan progress steps"
+                      className={clsx(
+                        "flex flex-wrap items-center gap-2",
+                        scanStatus === "done" && "mt-2"
+                      )}
+                    >
+                      {SCAN_STEPS.map((step, idx) => {
+                        const state: "waiting" | "running" | "done" =
+                          scanStatus === "done"
+                            ? "done"
+                            : scanMachine.phase === "scanning" &&
+                                idx <= scanMachine.highestCompletedStep
+                              ? "done"
+                              : idx === scanStepIndex
+                                ? "running"
+                                : "waiting";
+
+                        return (
+                          <li
+                            key={step.id}
+                            data-scan-step={step.id}
+                            data-scan-step-state={state}
+                            className={clsx(
+                              "care-label inline-flex items-center gap-1.5 px-3 py-1 pl-5 font-mono text-xs text-ink",
+                              state === "done"
+                                ? "border-l-4 border-l-healed bg-paper"
+                                : state === "running"
+                                  ? "border-l-4 border-l-apricot-deep bg-apricot-wash"
+                                  : "bg-cotton/85 text-ink/75"
+                            )}
+                          >
+                            <StepStateIcon state={state} />
+                            <span>{step.label}</span>
+                            <span
+                              className={clsx(
+                                "rounded border px-1.5 py-0.5 text-xs font-semibold",
+                                state === "done"
+                                  ? "border-healed/50 bg-paper text-healed"
+                                  : state === "running"
+                                    ? "border-ink/40 bg-paper text-ink"
+                                    : "border-thread bg-paper text-ink/75"
+                              )}
+                            >
+                              {state}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : null}
+                </div>
               ) : null}
-            </div>
-          ) : null}
+            </>
+          )}
         </div>
       </header>
 
@@ -377,16 +417,16 @@ export function AppShell({ activeTab, isSandbox = true, children }: AppShellProp
         tabIndex={-1}
         className={clsx(
           "mx-auto max-w-[1380px] px-3 pb-20 outline-none sm:px-6",
-          toast ? "pt-3" : "pt-6"
+          visibleToast ? "pt-3" : "pt-6"
         )}
       >
-        {toast ? (
+        {visibleToast ? (
           <div
             aria-hidden="true"
             data-testid="app-toast"
             className="mb-3 flex justify-center sm:justify-end"
           >
-            <Toast message={toast.message} tone={toast.tone} live={false} />
+            <Toast message={visibleToast.message} tone={visibleToast.tone} live={false} />
           </div>
         ) : null}
 

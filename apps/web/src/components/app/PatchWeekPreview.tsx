@@ -7,7 +7,7 @@ import { SnagKnotMark } from "@/components/RisoIllustrations";
 import { Button } from "@/components/ui/Button";
 import type { SampledPatchPreviewResponse } from "@/lib/api";
 import { buildWeekLayout, DISPLAY_TZ, formatTimeHHMM, getZonedParts } from "@/lib/loom-layout";
-import { formatFixNumberList, orderPatchesInPlanOrder } from "@/lib/patch-text";
+import { formatFixNumberList, formatZonedWindow, orderPatchesInPlanOrder } from "@/lib/patch-text";
 
 function formatEventWindow(startIso: string, endIso: string): string {
   const startMs = Date.parse(startIso);
@@ -16,14 +16,9 @@ function formatEventWindow(startIso: string, endIso: string): string {
   const startParts = getZonedParts(startMs, DISPLAY_TZ);
   const startTime = formatTimeHHMM(startMs, DISPLAY_TZ);
   if (Number.isNaN(endMs) || endMs === startMs) {
-    return `${startParts.weekdayShort} ${startParts.day} ${startParts.monthShort} ${startTime}`;
+    return `${startParts.weekdayShort} ${startParts.day} ${startParts.monthShort}, ${startTime}`;
   }
-  const endParts = getZonedParts(endMs, DISPLAY_TZ);
-  const endTime = formatTimeHHMM(endMs, DISPLAY_TZ);
-  if (startParts.dayKey === endParts.dayKey) {
-    return `${startParts.weekdayShort} ${startParts.day} ${startParts.monthShort} ${startTime} to ${endTime}`;
-  }
-  return `${startParts.weekdayShort} ${startParts.day} ${startParts.monthShort} ${startTime} to ${endParts.weekdayShort} ${endParts.day} ${endParts.monthShort} ${endTime}`;
+  return formatZonedWindow(startMs, endMs, DISPLAY_TZ);
 }
 
 interface PatchWeekPreviewProps {

@@ -115,7 +115,7 @@ export function AppPatchView({ patchId }: { patchId: string }) {
   }, [orderedSnags, patch, violations]);
 
   return (
-    <AppShell activeTab="loom">
+    <AppShell activeTab="loom" headerVariant="compact">
       <div className="space-y-5">
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-[15px]">
           <Link href="/app" className="stitched-link font-medium">

@@ -90,6 +90,7 @@ Roles: **extractor** (model `LLM_MODEL_EXTRACTOR`, no tools, JSON-schema output)
 - `POST /api/patches/plan` body `{violationIds?}` -> `ChangeSet[]` (plans and cumulatively shadow-verifies all open violations if none given)
 - `GET /api/patches` -> `ChangeSet[]`
 - `GET /api/patches/{id}` -> `ChangeSet`
+- `GET /api/patches/{id}/preview` -> `PatchPreviewResponse` (read-only before/after week projection evaluated independently against a shadow copy of the current world)
 - `GET /api/patches/{id}/settle` -> `SettleSendStatus[]` (`{sendId, draftId, dueAt, state, remainingSeconds}`; currently untyped dict list in backend, to be typed in E7)
 - `POST /api/patches/{id}/merge` body `{approvedActionIds, edits?}` -> `{status, actions, audit}` (`MergePatchResponse`). Rejected with `409` if `graphVersion` drifted (re-plan) or patch state invalid, `403` on policy denial, `400` if explicit approval is missing.
 - `POST /api/patches/{id}/revert` -> `{status}` (`RevertPatchResponse`; rejected with `409` if state is invalid or an irreversible action has settled)

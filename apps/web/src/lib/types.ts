@@ -5,6 +5,8 @@ import type {
   EvalSummary,
   LoomResponse,
   MergePatchResponse,
+  PatchPreviewResponse,
+  PreviewWorldState,
   ScanResponse,
   Violation,
 } from "@contracts/types";
@@ -33,6 +35,16 @@ export type SampledDevAttackResponse = Omit<DevAttackResponse, "audit"> & {
 
 export type SampledAuditListResponse = Omit<AuditListResponse, "entries"> & {
   entries: Sampled<AuditEntry>[];
+  isSample: boolean;
+};
+
+export type SampledPreviewWorldState = Omit<PreviewWorldState, "violations"> & {
+  violations: Sampled<Violation>[];
+};
+
+export type SampledPatchPreviewResponse = Omit<PatchPreviewResponse, "before" | "after"> & {
+  before: SampledPreviewWorldState;
+  after: SampledPreviewWorldState;
   isSample: boolean;
 };
 

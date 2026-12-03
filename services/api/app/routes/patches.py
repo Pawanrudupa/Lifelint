@@ -18,13 +18,20 @@ from app.executor.saga import (
 )
 from app.executor.settle import get_patch_settle_status
 from app.fixer.grouping import plan_patches
-from app.graph.queries import list_patches, load_patch, load_world_snapshot
+from app.fixer.shadow import build_patch_preview
+from app.graph.queries import (
+    list_patches,
+    list_persisted_violations,
+    load_patch,
+    load_world_snapshot,
+)
 from app.models import (
     ChangeSet,
     MergePatchRequest,
     MergePatchResponse,
     PatchCreateRequest,
     PatchPlanRequest,
+    PatchPreviewResponse,
     RevertPatchResponse,
 )
 
@@ -109,6 +116,39 @@ def get_patch(patch_id: str, settings: SettingsDep) -> ChangeSet:
     if patch is None:
         raise HTTPException(status_code=404, detail=f"Patch not found: {patch_id}")
     return patch
+
+
+@router.get("/patches/{patch_id}/preview", response_model=PatchPreviewResponse)
+async def preview_patch(patch_id: str, settings: SettingsDep) -> PatchPreviewResponse:
+    """Compute a read-only shadow-world before/after preview for patch_id."""
+    patch = load_patch(settings.lifelint_db, patch_id)
+    if patch is None:
+        raise HTTPException(status_code=404, detail=f"Patch not found: {patch_id}")
+
+    gateway = get_mcp_gateway(settings)
+    world = await load_world_snapshot(
+        workspace_db=settings.workspace_db,
+        lifelint_db=settings.lifelint_db,
+        now_iso=settings.demo_now,
+        gateway=gateway,
+    )
+    if world is None:
+        raise HTTPException(status_code=400, detail="Run POST /api/scan before previewing a patch.")
+    if patch.status != "proposed" or patch.graph_version != world.graph_version:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Patch {patch_id} is stale or no longer proposed; re-plan before previewing.",
+        )
+
+    all_patches = list_patches(settings.lifelint_db)
+    persisted_violations = list_persisted_violations(settings.lifelint_db, scan_id=world.scan_id)
+    return build_patch_preview(
+        world=world,
+        patch=patch,
+        all_patches=all_patches,
+        persisted_violations=persisted_violations,
+        include_focus_floor=settings.focus_floor_enabled,
+    )
 
 
 @router.post("/patches/{patch_id}/merge", response_model=MergePatchResponse)

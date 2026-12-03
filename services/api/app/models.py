@@ -239,6 +239,32 @@ class RevertPatchResponse(CamelModel):
     status: PatchStatus
 
 
+class PreviewWorldState(CamelModel):
+    days: list[str]
+    events: list[CalEvent]
+    score: int
+    violations: list[Violation]
+
+
+class PatchPreviewDiff(CamelModel):
+    added_event_ids: list[str]
+    moved_event_ids: list[str]
+    removed_event_ids: list[str]
+    draft_count_added: int
+
+
+class PatchPreviewResponse(CamelModel):
+    patch_id: str
+    now: str
+    graph_version: int
+    assumes_independent_world: bool
+    prior_proposed_patch_ids: list[str]
+    before: PreviewWorldState
+    after: PreviewWorldState
+    verification: VerificationResult
+    diff: PatchPreviewDiff
+
+
 class AuditListResponse(CamelModel):
     entries: list[AuditEntry]
     chain_valid: bool

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
@@ -14,6 +14,7 @@ from app.graph.queries import (
     load_world_snapshot,
     to_cal_events,
     to_commitments,
+    week_days_for,
 )
 from app.graph.world import EventRecord
 from app.invariants.severity import compute_score, count_by_severity
@@ -27,12 +28,6 @@ from app.models import (
 
 router = APIRouter(prefix="/api", tags=["loom"])
 SettingsDep = Annotated[Settings, Depends(get_settings)]
-
-
-def _week_days(now_iso: str) -> list[str]:
-    now_dt = datetime.fromisoformat(now_iso).date()
-    monday = now_dt - timedelta(days=now_dt.weekday())
-    return [(monday + timedelta(days=i)).isoformat() for i in range(7)]
 
 
 @router.get("/loom", response_model=LoomResponse)
@@ -70,7 +65,7 @@ async def get_loom(
         ]
         return LoomResponse(
             now=settings.demo_now,
-            days=_week_days(settings.demo_now),
+            days=week_days_for(settings.demo_now),
             events=cal_events,
             commitments=[],
             violations=[],
@@ -90,7 +85,7 @@ async def get_loom(
 
     return LoomResponse(
         now=settings.demo_now,
-        days=_week_days(settings.demo_now),
+        days=week_days_for(settings.demo_now),
         events=to_cal_events(events),
         commitments=to_commitments(world.facts),
         violations=violations,

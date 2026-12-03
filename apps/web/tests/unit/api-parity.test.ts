@@ -150,6 +150,83 @@ function createStatefulMockFetch(): typeof fetch {
       return jsonResponse(200, settleFixture);
     }
 
+    if (method === "GET" && pathname.endsWith("/preview")) {
+      const id = decodeURIComponent(pathname.split("/")[3] ?? "");
+      const patch = patches.find((p) => p.id === id);
+      if (!patch) return errorResponse(404, `Patch not found: ${id}`);
+      if (patch.status !== "proposed" || patch.graphVersion !== graphVersion) {
+        return errorResponse(409, `Patch ${id} is stale or no longer proposed.`);
+      }
+      const beforeViolations = structuredClone(loom.violations);
+      const beforeScore = computeScore(beforeViolations).score;
+      const resolved = new Set(patch.verification.resolves);
+      const afterViolations = beforeViolations.filter((v) => !resolved.has(v.id));
+      const afterScore = computeScore(afterViolations).score;
+      const afterEvents = structuredClone(loom.events);
+      const addedEventIds: string[] = [];
+      const movedEventIds: string[] = [];
+      let draftCountAdded = 0;
+      patch.actions.forEach((act, idx) => {
+        if (act.tool === "calendar_create_event") {
+          const evId = `preview_${patch.id}_ev_${idx + 1}`;
+          addedEventIds.push(evId);
+          afterEvents.push({
+            id: evId,
+            title: String(act.args.title ?? "Focus block"),
+            start: String(act.args.start ?? loom.now),
+            end: String(act.args.end ?? loom.now),
+            location: null,
+            movable: true,
+            kind: "work",
+          });
+        } else if (act.tool === "calendar_move_event") {
+          const ev = afterEvents.find((e) => e.id === act.args.event_id);
+          if (ev) {
+            movedEventIds.push(ev.id);
+            ev.start = String(act.args.start);
+            ev.end = String(act.args.end);
+          }
+        } else if (act.tool === "mail_create_draft") {
+          draftCountAdded += 1;
+        }
+      });
+      return jsonResponse(200, {
+        patchId: patch.id,
+        now: loom.now,
+        graphVersion,
+        assumesIndependentWorld: true,
+        priorProposedPatchIds: patches
+          .filter(
+            (p) => p.status === "proposed" && p.graphVersion === graphVersion && p.id < patch.id
+          )
+          .map((p) => p.id),
+        before: {
+          days: loom.days,
+          events: loom.events,
+          score: beforeScore,
+          violations: beforeViolations,
+        },
+        after: {
+          days: loom.days,
+          events: afterEvents,
+          score: afterScore,
+          violations: afterViolations,
+        },
+        verification: {
+          resolves: [...patch.verification.resolves].sort(),
+          introduces: [],
+          scoreBefore: beforeScore,
+          scoreAfter: afterScore,
+        },
+        diff: {
+          addedEventIds,
+          movedEventIds,
+          removedEventIds: [],
+          draftCountAdded,
+        },
+      });
+    }
+
     if (method === "GET" && pathname.startsWith("/api/patches/")) {
       const id = decodeURIComponent(pathname.slice("/api/patches/".length));
       const found = patches.find((p) => p.id === id);
@@ -256,6 +333,26 @@ function runParitySuite(modeLabel: string, expectedIsSample: boolean, makeClient
       expect(patches).toHaveLength(5);
       expect(patches[0]?.id).toBe("p_001");
 
+      const preview1 = await client.getPatchPreview("p_001");
+      expect(preview1.isSample).toBe(expectedIsSample);
+      expect(preview1.assumesIndependentWorld).toBe(true);
+      expect(preview1.priorProposedPatchIds).toEqual([]);
+      expect(preview1.before.score).toBe(43);
+      expect(preview1.after.score).toBe(67);
+      expect(preview1.diff.addedEventIds).toEqual(["preview_p_001_ev_1", "preview_p_001_ev_2"]);
+      expect(preview1.before.violations.every((v) => v.isSample === expectedIsSample)).toBe(true);
+      expect(preview1.after.violations.every((v) => v.isSample === expectedIsSample)).toBe(true);
+
+      const preview3 = await client.getPatchPreview("p_003");
+      expect(preview3.priorProposedPatchIds).toEqual(["p_001", "p_002"]);
+      expect(preview3.before.score).toBe(43);
+      expect(preview3.after.score).toBe(49);
+      expect(preview3.diff.movedEventIds).toEqual(["e07"]);
+
+      // Previewing is read-only: loom events, score, and violations stay untouched
+      expect((await client.getScore()).score).toBe(43);
+      expect((await client.getLoom()).events).toHaveLength(10);
+
       const merged = await client.mergePatch("p_001", { approvedActionIds: [] });
       expect(merged.status).toBe("merged");
       expect(merged.isSample).toBe(expectedIsSample);
@@ -305,6 +402,17 @@ function runParitySuite(modeLabel: string, expectedIsSample: boolean, makeClient
       await expect(client.getPatch("p_missing")).rejects.toMatchObject({
         status: 404,
         code: "NOT_FOUND",
+      });
+
+      await expect(client.getPatchPreview("p_missing")).rejects.toMatchObject({
+        status: 404,
+        code: "NOT_FOUND",
+      });
+
+      await expect(client.getPatchPreview("p_002")).rejects.toMatchObject({
+        status: 409,
+        code: "STALE_PATCH",
+        message: "This plan is out of date. Review it again.",
       });
     });
 
@@ -474,5 +582,27 @@ describe("Error mapping and factory edge cases", () => {
       expect(pair.from).not.toContain("Z");
       expect(pair.to).not.toContain("Z");
     }
+  });
+
+  it("FixtureClient.getPatchPreview preserves +05:30 reminder offsets and mutates zero workspace state", async () => {
+    const client = new FixtureClient({ latencyMs: 0, initialScanned: true });
+    const beforeAudit = await client.getAudit();
+    const beforeLoom = await client.getLoom();
+
+    const preview4 = await client.getPatchPreview("p_004");
+    expect(preview4.diff.addedEventIds).toEqual(["preview_p_004_rem_1", "preview_p_004_ev_2"]);
+    const reminder = preview4.after.events.find((e) => e.id === "preview_p_004_rem_1");
+    expect(reminder).toMatchObject({
+      kind: "reminder",
+      start: "2026-12-02T09:00:00+05:30",
+      end: "2026-12-02T09:15:00+05:30",
+    });
+
+    const preview5 = await client.getPatchPreview("p_005");
+    expect(preview5.diff.draftCountAdded).toBe(1);
+    expect(preview5.after.score).toBe(46);
+
+    expect(await client.getAudit()).toEqual(beforeAudit);
+    expect(await client.getLoom()).toEqual(beforeLoom);
   });
 });

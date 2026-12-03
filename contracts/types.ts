@@ -58,6 +58,29 @@ export interface PatchPlanRequest { violationIds?: string[] | null }
 export interface MergePatchRequest { approvedActionIds: string[]; edits?: Record<string, Record<string, unknown>> | null }
 export interface MergePatchResponse { status: PatchStatus; actions: PatchAction[]; audit: AuditEntry[] }
 export interface RevertPatchResponse { status: PatchStatus }
+export interface PreviewWorldState {
+  days: string[];
+  events: CalEvent[];
+  score: number;
+  violations: Violation[];
+}
+export interface PatchPreviewDiff {
+  addedEventIds: string[];
+  movedEventIds: string[];
+  removedEventIds: string[];
+  draftCountAdded: number;
+}
+export interface PatchPreviewResponse {
+  patchId: string;
+  now: string;
+  graphVersion: number;
+  assumesIndependentWorld: boolean;
+  priorProposedPatchIds: string[];
+  before: PreviewWorldState;
+  after: PreviewWorldState;
+  verification: VerificationResult;
+  diff: PatchPreviewDiff;
+}
 export interface SettleSendStatus {
   sendId: string; draftId: string; dueAt: string;
   state: SettleSendState; remainingSeconds: number;

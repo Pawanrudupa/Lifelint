@@ -3,11 +3,15 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
+import pytest
+from app.db import connect, get_graph_version, workspace_state_hash
 from app.fixer.shadow import apply_actions_to_shadow, verify_actions
 from app.graph.queries import load_world_snapshot
 from app.invariants.registry import run_invariants
 from app.main import create_app
+from app.mcp_gateway import McpGateway
 from app.models import PatchAction, PolicyResult
 from app.safety.policy import evaluate_action
 from fastapi.testclient import TestClient
@@ -161,3 +165,162 @@ def test_loom_violations_score_and_patch_routes(isolated_env: tuple[Path, Path])
     missing = client.get("/api/patches/p_missing")
     assert missing.status_code == 404
     assert "error" in missing.json()
+
+
+def _dump_lifelint_tables(lifelint_db: Path) -> dict[str, list[dict[str, object]]]:
+    tables = (
+        "people",
+        "scans",
+        "facts",
+        "edges",
+        "violations",
+        "patches",
+        "patch_actions",
+        "audit_log",
+    )
+    snapshot: dict[str, list[dict[str, object]]] = {}
+    with connect(lifelint_db) as conn:
+        for table in tables:
+            rows = conn.execute(f"SELECT * FROM {table}").fetchall()
+            snapshot[table] = [dict(r) for r in rows]
+    return snapshot
+
+
+def test_preview_endpoint_is_read_only_and_projects_independent_shadow_world(
+    isolated_env: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace_db, lifelint_db = isolated_env
+    client = TestClient(create_app())
+    assert client.post("/api/seed/reset").status_code == 200
+    assert client.post("/api/scan").status_code == 200
+    planned = client.post("/api/patches/plan").json()
+    assert [p["id"] for p in planned] == ["p_001", "p_002", "p_003", "p_004", "p_005"]
+
+    ws_hash_before = workspace_state_hash(workspace_db)
+    ll_dump_before = _dump_lifelint_tables(lifelint_db)
+    audit_before = client.get("/api/audit").json()
+    graph_version_before = get_graph_version(lifelint_db)
+
+    write_calls: list[str] = []
+
+    async def forbid_write(
+        self: McpGateway,
+        tool_name: str,
+        arguments: dict[str, object],
+        *,
+        token: object,
+    ) -> dict[str, object]:
+        write_calls.append(tool_name)
+        raise AssertionError(f"Preview attempted forbidden write tool: {tool_name}")
+
+    monkeypatch.setattr(McpGateway, "call_write_tool", forbid_write)
+
+    previews: dict[str, dict[str, Any]] = {}
+    for pid in ("p_001", "p_002", "p_003", "p_004", "p_005"):
+        res = client.get(f"/api/patches/{pid}/preview")
+        assert res.status_code == 200
+        previews[pid] = res.json()
+
+    # Deterministic repeat call on p_003
+    assert client.get("/api/patches/p_003/preview").json() == previews["p_003"]
+
+    # Zero side effects across workspace.db, lifelint.db, audit log, graph version, and MCP writes
+    assert write_calls == []
+    assert workspace_state_hash(workspace_db) == ws_hash_before
+    assert _dump_lifelint_tables(lifelint_db) == ll_dump_before
+    assert client.get("/api/audit").json() == audit_before
+    assert get_graph_version(lifelint_db) == graph_version_before
+    assert client.get("/api/loom").json()["score"] == 43
+
+    # p_001: matches initial cumulative baseline (43 -> 67, adds 2 focus blocks)
+    p1 = previews["p_001"]
+    assert p1["assumesIndependentWorld"] is True
+    assert p1["priorProposedPatchIds"] == []
+    assert p1["before"]["score"] == 43
+    assert p1["after"]["score"] == 67
+    assert len(p1["before"]["events"]) == 10
+    assert len(p1["after"]["events"]) == 12
+    assert p1["diff"] == {
+        "addedEventIds": ["preview_p_001_ev_1", "preview_p_001_ev_2"],
+        "movedEventIds": [],
+        "removedEventIds": [],
+        "draftCountAdded": 0,
+    }
+    assert p1["verification"] == {
+        "resolves": ["v_002", "v_003"],
+        "introduces": [],
+        "scoreBefore": 43,
+        "scoreAfter": 67,
+    }
+
+    # p_002: independent projection resolves v_001 & v_004 (43 -> 61)
+    p2 = previews["p_002"]
+    assert p2["priorProposedPatchIds"] == ["p_001"]
+    assert p2["before"]["score"] == 43
+    assert p2["after"]["score"] == 61
+    assert p2["diff"] == {
+        "addedEventIds": [],
+        "movedEventIds": ["e03", "e04"],
+        "removedEventIds": [],
+        "draftCountAdded": 0,
+    }
+
+    # p_003: reflects current live world (43 -> 49, NOT cumulative 85 -> 91) and declares prior ids
+    p3 = previews["p_003"]
+    assert p3["assumesIndependentWorld"] is True
+    assert p3["priorProposedPatchIds"] == ["p_001", "p_002"]
+    assert p3["before"]["score"] == 43
+    assert p3["after"]["score"] == 49
+    assert len(p3["before"]["violations"]) == 8
+    assert len(p3["after"]["violations"]) == 7
+    assert p3["verification"] == {
+        "resolves": ["v_005"],
+        "introduces": [],
+        "scoreBefore": 43,
+        "scoreAfter": 49,
+    }
+    assert p3["diff"] == {
+        "addedEventIds": [],
+        "movedEventIds": ["e07"],
+        "removedEventIds": [],
+        "draftCountAdded": 0,
+    }
+    before_e07 = next(ev for ev in p3["before"]["events"] if ev["id"] == "e07")
+    after_e07 = next(ev for ev in p3["after"]["events"] if ev["id"] == "e07")
+    assert before_e07["start"] == "2026-12-04T11:00:00+05:30"
+    assert after_e07["start"] == "2026-12-03T11:00:00+05:30"
+    assert after_e07["end"] == "2026-12-03T12:00:00+05:30"
+
+    # p_004 and p_005 projections
+    p4 = previews["p_004"]
+    assert p4["priorProposedPatchIds"] == ["p_001", "p_002", "p_003"]
+    assert p4["before"]["score"] == 43
+    assert p4["after"]["score"] == 49
+    assert p4["diff"] == {
+        "addedEventIds": ["preview_p_004_rem_1", "preview_p_004_ev_2"],
+        "movedEventIds": [],
+        "removedEventIds": [],
+        "draftCountAdded": 0,
+    }
+
+    p5 = previews["p_005"]
+    assert p5["priorProposedPatchIds"] == ["p_001", "p_002", "p_003", "p_004"]
+    assert p5["before"]["score"] == 43
+    assert p5["after"]["score"] == 46
+    assert p5["diff"] == {
+        "addedEventIds": [],
+        "movedEventIds": [],
+        "removedEventIds": [],
+        "draftCountAdded": 1,
+    }
+
+    # 404 for unknown patch
+    assert client.get("/api/patches/p_missing/preview").status_code == 404
+
+    # Merging p_001 bumps graphVersion and marks p_001 merged -> both p_001 and p_002 preview 409
+    monkeypatch.undo()
+    merge_res = client.post("/api/patches/p_001/merge", json={"approvedActionIds": []})
+    assert merge_res.status_code == 200
+    assert client.get("/api/patches/p_001/preview").status_code == 409
+    assert client.get("/api/patches/p_002/preview").status_code == 409

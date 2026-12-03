@@ -85,7 +85,7 @@ M1 backend core, M2 lint and fix, M3 safety and saga, M4 landing journey (commit
 - [ ] E1 refactor(domain): injected Clock and UTC storage with timezone conversion at the edges
 - [ ] E2 feat(db): migration runner, baseline migration and a migration for real-world calendar and mail fields
 - [ ] E3 feat(logging): structured logs with request ids and a redaction filter; error taxonomy and uniform errors
-- [ ] E4 feat(executor): write-ahead merge journal and startup recovery for patches left merging
+- [ ] E4 feat(executor): write-ahead merge journal and startup recovery for patches left merging (patch stuck at merging, steps applied without compensation ids, crash between the workspace write and the compensation record)
 - [ ] E5 feat(settle): persistent settle queue; never send late silently (re-approval past tolerance)
 - [ ] E6 test(core): property-based saga and solver tests, policy table tests, audit tamper tests, coverage gate of 90 percent on safety and executor
 - [ ] E7 feat(contracts): generate TypeScript types from OpenAPI with a CI drift check (type GET /api/patches/{id}/settle with a Pydantic response_model; remove scoreIsStub from ScanResponse if always false; GET /api/loom should return days for the requested range, not the demo week)
@@ -106,7 +106,7 @@ M1 backend core, M2 lint and fix, M3 safety and saga, M4 landing journey (commit
 - [ ] F11 feat(sync): rate limiting, backoff and resumable sync jobs
 - [ ] F12 test(google): recorded-response fixtures, opt-in live tests and a script to seed a dedicated test Google account
 
-**Exit gate:** read-only sync works on the test account (v0.2.0); writes, undo and policy verified live (v0.3.0).
+**Exit gate:** read-only sync works on the test account (v0.2.0); E4 (merge journal and crash recovery) must be done before any real Google write; writes, undo and policy verified live (v0.3.0).
 
 ## Phase G. Extraction and invariants v2 (9)
 - [ ] G1 refactor(llm): versioned prompts, strict structured output, response cache and a per-scan cost cap (do not send sampling parameters; check each model's parameters in Anthropic's docs; read text content blocks by type (already done in call_json; add a test with a thinking block first), check stop_reason and raise a clear truncation error instead of a JSON error, disable adaptive thinking or set effort for extraction, and size max_tokens accordingly)

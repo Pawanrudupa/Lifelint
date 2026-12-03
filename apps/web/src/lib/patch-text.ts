@@ -62,6 +62,16 @@ export interface PatchSummary {
   introducedViolationIds: string[];
 }
 
+export interface PatchPlanPosition<T extends ChangeSet = ChangeSet> {
+  position: number;
+  total: number;
+  positionLabel: string;
+  priorNumbers: number[];
+  priorPatches: T[];
+  priorListText: string | null;
+  verificationSentence: string;
+}
+
 const SEVERITY_RANK: Record<Severity, number> = {
   high: 0,
   medium: 1,
@@ -537,4 +547,75 @@ export function orderPatches(
 
     return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
   });
+}
+
+function patchSequenceKey(id: string): number {
+  const match = /^p_(\d+)$/.exec(id);
+  return match ? Number.parseInt(match[1]!, 10) : Number.MAX_SAFE_INTEGER;
+}
+
+/**
+ * Order patches according to their cumulative execution plan order
+ * (`scoreBefore` ascending, then `scoreAfter` ascending, then patch id).
+ */
+export function orderPatchesInPlanOrder<T extends ChangeSet>(patches: readonly T[]): T[] {
+  return [...patches].sort((a, b) => {
+    const beforeDiff = a.verification.scoreBefore - b.verification.scoreBefore;
+    if (beforeDiff !== 0) return beforeDiff;
+    const afterDiff = a.verification.scoreAfter - b.verification.scoreAfter;
+    if (afterDiff !== 0) return afterDiff;
+    const numDiff = patchSequenceKey(a.id) - patchSequenceKey(b.id);
+    if (numDiff !== 0) return numDiff;
+    return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  });
+}
+
+/**
+ * Format 1-based fix positions in plain English, e.g. `fix 1`, `fixes 1 and 2`, `fixes 1, 2 and 3`.
+ */
+export function formatFixNumberList(numbers: readonly number[]): string | null {
+  if (numbers.length === 0) return null;
+  if (numbers.length === 1) return `fix ${numbers[0]}`;
+  if (numbers.length === 2) return `fixes ${numbers[0]} and ${numbers[1]}`;
+  return `fixes ${numbers.slice(0, -1).join(", ")} and ${numbers[numbers.length - 1]}`;
+}
+
+/**
+ * Describe a patch's 1-based position in the plan queue and build its honest verification summary.
+ */
+export function describePatchPlanPosition<T extends ChangeSet>(
+  patch: T,
+  allPatches: readonly T[]
+): PatchPlanPosition<T> {
+  const samePlan = allPatches.filter(
+    (candidate) =>
+      candidate.graphVersion === patch.graphVersion && candidate.status === patch.status
+  );
+  const pool = samePlan.some((candidate) => candidate.id === patch.id) ? samePlan : [patch];
+  const ordered = orderPatchesInPlanOrder(pool);
+  const idx = ordered.findIndex((candidate) => candidate.id === patch.id);
+  const position = idx >= 0 ? idx + 1 : 1;
+  const total = ordered.length;
+  const positionLabel = `Fix ${position} of ${total}`;
+
+  const priorPatches = idx > 0 ? ordered.slice(0, idx) : [];
+  const priorNumbers = priorPatches.map((_, priorIdx) => priorIdx + 1);
+  const priorListText = formatFixNumberList(priorNumbers);
+  const afterClause = priorListText ? ` after ${priorListText}` : "";
+  const resolvesCount = patch.verification.resolves.length;
+  const introducesCount = patch.verification.introduces.length;
+  const verificationSentence =
+    `${positionLabel}. Tested on a copy of your week${afterClause}: ` +
+    `fixes ${resolvesCount}, creates ${introducesCount} new problems. ` +
+    `Score ${patch.verification.scoreBefore} to ${patch.verification.scoreAfter}.`;
+
+  return {
+    position,
+    total,
+    positionLabel,
+    priorNumbers,
+    priorPatches,
+    priorListText,
+    verificationSentence,
+  };
 }

@@ -3,7 +3,11 @@
 import React, { useMemo } from "react";
 import Link from "next/link";
 import type { ChangeSet, Risk, Violation } from "@contracts/types";
-import { orderPatches, summarisePatch } from "@/lib/patch-text";
+import {
+  describePatchPlanPosition,
+  orderPatchesInPlanOrder,
+  summarisePatch,
+} from "@/lib/patch-text";
 
 function formatRiskSummary(riskCounts: Readonly<Record<Risk, number>>): string {
   const parts: string[] = [];
@@ -20,7 +24,8 @@ interface FixesReadySectionProps {
 }
 
 export function FixesReadySection({ patches, violations }: FixesReadySectionProps) {
-  const ordered = useMemo(() => orderPatches(patches, violations), [patches, violations]);
+  void violations;
+  const ordered = useMemo(() => orderPatchesInPlanOrder(patches), [patches]);
 
   if (ordered.length === 0) {
     return null;
@@ -42,12 +47,14 @@ export function FixesReadySection({ patches, violations }: FixesReadySectionProp
       </div>
 
       <p className="mt-1.5 text-[15px] text-ink/85">
-        Each fix was tested on a copy of your week. Open one to inspect every step before merging.
+        Ordered by plan sequence. Fix 1 starts from your current week; later fixes assume earlier
+        ones are merged first.
       </p>
 
       <ul aria-label="Fixes ready to review" className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
         {ordered.map((patch) => {
           const stats = summarisePatch(patch);
+          const planPos = describePatchPlanPosition(patch, ordered);
           const riskSummary = formatRiskSummary(stats.riskCounts);
           const href = `/app/patch/${encodeURIComponent(patch.id)}`;
 
@@ -58,6 +65,12 @@ export function FixesReadySection({ patches, violations }: FixesReadySectionProp
                 className="care-label relative flex h-full flex-col justify-between bg-cotton p-4 pl-5 text-ink has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-apricot-deep has-[a:focus-visible]:ring-offset-1 has-[a:focus-visible]:ring-offset-paper"
               >
                 <div>
+                  <span
+                    data-testid={`patch-card-position-${patch.id}`}
+                    className="mb-1 inline-block font-mono text-xs font-semibold text-apricot-deep"
+                  >
+                    {planPos.positionLabel}
+                  </span>
                   <h3 className="font-serif text-xl leading-snug text-ink">
                     <Link
                       href={href}
@@ -67,6 +80,12 @@ export function FixesReadySection({ patches, violations }: FixesReadySectionProp
                     </Link>
                   </h3>
                   <p className="mt-1.5 text-[15px] leading-snug text-ink/85">{patch.summary}</p>
+                  <p
+                    data-testid={`patch-card-verification-${patch.id}`}
+                    className="mt-2 border-l-2 border-healed/60 pl-2.5 text-[15px] leading-snug text-ink"
+                  >
+                    {planPos.verificationSentence}
+                  </p>
                 </div>
 
                 <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-dashed border-thread pt-3 font-mono text-xs">

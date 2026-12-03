@@ -7,7 +7,7 @@ import type { ChangeSet } from "@contracts/types";
 import { CareLabel } from "@/components/CareLabel";
 import { SnagKnotMark } from "@/components/RisoIllustrations";
 import { Button } from "@/components/ui/Button";
-import { patchForViolation } from "@/lib/patch-text";
+import { describePatchPlanPosition, patchForViolation } from "@/lib/patch-text";
 import { formatSnagEvidence, formatSnagLabels, type PlacedSnag } from "@/lib/snags";
 
 interface SnagRailProps {
@@ -166,6 +166,9 @@ export function SnagRail({
               const labels = formatSnagLabels(snag, snags.length);
               const evidence = formatSnagEvidence(violation);
               const matchingPatch = patchForViolation(patches, violation.id);
+              const matchingPlanPos = matchingPatch
+                ? describePatchPlanPosition(matchingPatch, patches)
+                : null;
               const threadHeightClass =
                 violation.severity === "high"
                   ? "h-[3px]"
@@ -282,7 +285,7 @@ export function SnagRail({
                       </div>
                     ) : null}
 
-                    {matchingPatch ? (
+                    {matchingPatch && matchingPlanPos ? (
                       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-dashed border-thread pt-2">
                         <Link
                           href={`/app/patch/${encodeURIComponent(matchingPatch.id)}`}
@@ -292,7 +295,8 @@ export function SnagRail({
                           See the fix
                         </Link>
                         <span className="font-mono text-xs text-ink/80">
-                          Score {matchingPatch.verification.scoreBefore} to{" "}
+                          {matchingPlanPos.positionLabel} · Score{" "}
+                          {matchingPatch.verification.scoreBefore} to{" "}
                           {matchingPatch.verification.scoreAfter}
                         </span>
                       </div>

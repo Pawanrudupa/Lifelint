@@ -7,7 +7,7 @@ import { SnagKnotMark } from "@/components/RisoIllustrations";
 import { AppShell } from "@/components/app/AppShell";
 import { StitchPlan } from "@/components/app/StitchPlan";
 import { Button } from "@/components/ui/Button";
-import { orderPatchActions } from "@/lib/patch-text";
+import { describePatchPlanPosition, orderPatchActions } from "@/lib/patch-text";
 import { orderSnags } from "@/lib/snags";
 import { weekContaining } from "@/lib/weeks";
 import { useLoomStore } from "@/store/loomStore";
@@ -88,6 +88,10 @@ export function AppPatchView({ patchId }: { patchId: string }) {
   }, [patch]);
 
   const introducesCount = patch?.verification.introduces.length ?? 0;
+  const planPosition = useMemo(
+    () => (patch ? describePatchPlanPosition(patch, patches) : null),
+    [patch, patches]
+  );
   const introducedItems = useMemo(() => {
     if (!patch) return [];
     return patch.verification.introduces.map((violationId) => {
@@ -114,20 +118,24 @@ export function AppPatchView({ patchId }: { patchId: string }) {
           </span>
         </nav>
 
-        {patch ? (
+        {patch && planPosition ? (
           <>
             <section className="rounded-xl border-2 border-ink bg-paper p-5 shadow-print sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div data-testid="patch-verification-label">
                   <CareLabel tone={introducesCount > 0 ? "snag" : "healed"}>
-                    Tested on a copy of your week: fixes {patch.verification.resolves.length},
-                    creates {introducesCount} new problems. Score {patch.verification.scoreBefore}{" "}
-                    to {patch.verification.scoreAfter}.
+                    {planPosition.verificationSentence}
                   </CareLabel>
                 </div>
-                {isSampleMode ? (
-                  <span className="font-mono text-xs text-ink/80">Sandbox</span>
-                ) : null}
+                <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-ink/80">
+                  <span
+                    data-testid="patch-page-position"
+                    className="rounded border border-ink/25 bg-cotton px-2 py-0.5 font-semibold text-ink"
+                  >
+                    {planPosition.positionLabel}
+                  </span>
+                  {isSampleMode ? <span>Sandbox</span> : null}
+                </div>
               </div>
 
               <h1

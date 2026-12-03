@@ -6,10 +6,13 @@ import violationsFixture from "@contracts/fixtures/violations.json";
 import type { ChangeSet, LoomResponse, PatchAction, Violation } from "@contracts/types";
 import {
   describeAction,
+  describePatchPlanPosition,
   describePolicy,
   describeRisk,
+  formatFixNumberList,
   orderPatchActions,
   orderPatches,
+  orderPatchesInPlanOrder,
   patchForViolation,
   summarisePatch,
 } from "@/lib/patch-text";
@@ -322,6 +325,78 @@ describe("patch-text pure descriptions, summaries, and ordering", () => {
       deniedCount: 1,
       allowedCount: 0,
       hasIrreversible: true,
+    });
+  });
+
+  it("orders patches by plan sequence and describes cumulative verification positions honestly", () => {
+    const shuffled = [
+      fixturePatches[4]!,
+      fixturePatches[2]!,
+      fixturePatches[0]!,
+      fixturePatches[3]!,
+      fixturePatches[1]!,
+    ];
+    expect(orderPatchesInPlanOrder(shuffled).map((p) => p.id)).toEqual([
+      "p_001",
+      "p_002",
+      "p_003",
+      "p_004",
+      "p_005",
+    ]);
+
+    expect(formatFixNumberList([])).toBeNull();
+    expect(formatFixNumberList([1])).toBe("fix 1");
+    expect(formatFixNumberList([1, 2])).toBe("fixes 1 and 2");
+    expect(formatFixNumberList([1, 2, 3])).toBe("fixes 1, 2 and 3");
+
+    expect(describePatchPlanPosition(fixturePatches[0]!, shuffled)).toMatchObject({
+      position: 1,
+      total: 5,
+      positionLabel: "Fix 1 of 5",
+      priorNumbers: [],
+      priorListText: null,
+      verificationSentence:
+        "Fix 1 of 5. Tested on a copy of your week: fixes 2, creates 0 new problems. Score 43 to 67.",
+    });
+
+    expect(describePatchPlanPosition(fixturePatches[1]!, shuffled)).toMatchObject({
+      position: 2,
+      total: 5,
+      positionLabel: "Fix 2 of 5",
+      priorNumbers: [1],
+      priorListText: "fix 1",
+      verificationSentence:
+        "Fix 2 of 5. Tested on a copy of your week after fix 1: fixes 2, creates 0 new problems. Score 67 to 85.",
+    });
+
+    expect(describePatchPlanPosition(fixturePatches[2]!, shuffled)).toMatchObject({
+      position: 3,
+      total: 5,
+      positionLabel: "Fix 3 of 5",
+      priorNumbers: [1, 2],
+      priorListText: "fixes 1 and 2",
+      verificationSentence:
+        "Fix 3 of 5. Tested on a copy of your week after fixes 1 and 2: fixes 1, creates 0 new problems. Score 85 to 91.",
+    });
+
+    expect(describePatchPlanPosition(fixturePatches[3]!, shuffled)).toMatchObject({
+      position: 4,
+      total: 5,
+      positionLabel: "Fix 4 of 5",
+      priorNumbers: [1, 2, 3],
+      priorListText: "fixes 1, 2 and 3",
+      verificationSentence:
+        "Fix 4 of 5. Tested on a copy of your week after fixes 1, 2 and 3: fixes 2, creates 0 new problems. Score 91 to 97.",
+    });
+
+    expect(describePatchPlanPosition(fixturePatches[4]!, shuffled)).toMatchObject({
+      position: 5,
+      total: 5,
+      positionLabel: "Fix 5 of 5",
+      priorNumbers: [1, 2, 3, 4],
+      priorListText: "fixes 1, 2, 3 and 4",
+      verificationSentence:
+        "Fix 5 of 5. Tested on a copy of your week after fixes 1, 2, 3 and 4: fixes 1, creates 0 new problems. Score 97 to 100.",
     });
   });
 });

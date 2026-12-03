@@ -55,6 +55,15 @@ export interface OpenSeverityCounts { high: number; medium: number; low: number 
 export interface ScoreResponse { score: number; open: OpenSeverityCounts }
 export interface PatchCreateRequest { violationIds: string[] }
 export interface PatchPlanRequest { violationIds?: string[] | null }
+export interface EditableFields {
+  title?: string;
+  start?: string;
+  end?: string;
+  at?: string;
+  subject?: string;
+  body?: string;
+}
+export interface PatchEditRequest { edits: Record<string, EditableFields> }
 export interface MergePatchRequest { approvedActionIds: string[]; edits?: Record<string, Record<string, unknown>> | null }
 export interface MergePatchResponse { status: PatchStatus; actions: PatchAction[]; audit: AuditEntry[] }
 export interface RevertPatchResponse { status: PatchStatus }
@@ -80,6 +89,8 @@ export interface PatchPreviewResponse {
   after: PreviewWorldState;
   verification: VerificationResult;
   diff: PatchPreviewDiff;
+  actions?: PatchAction[];
+  actionPolicies?: Record<string, PolicyResult>;
 }
 export interface SettleSendStatus {
   sendId: string; draftId: string; dueAt: string;

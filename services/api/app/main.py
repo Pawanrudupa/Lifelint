@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -41,6 +42,22 @@ def create_app() -> FastAPI:
             )
         )
         return JSONResponse(status_code=exc.status_code, content=body.model_dump(by_alias=True))
+
+    @application.exception_handler(RequestValidationError)
+    async def validation_exception_handler(_: Request, exc: RequestValidationError) -> JSONResponse:
+        errors = exc.errors()
+        first_msg = "Request contains invalid fields or values."
+        if errors:
+            raw_msg = errors[0].get("msg")
+            if isinstance(raw_msg, str) and raw_msg.strip():
+                first_msg = raw_msg.strip()
+        body = ErrorResponse(
+            error=ErrorDetail(
+                code="HTTP_422",
+                message=first_msg,
+            )
+        )
+        return JSONResponse(status_code=422, content=body.model_dump(by_alias=True))
 
     @application.exception_handler(Exception)
     async def unhandled_exception_handler(_: Request, exc: Exception) -> JSONResponse:

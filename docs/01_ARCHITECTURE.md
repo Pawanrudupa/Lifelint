@@ -91,6 +91,7 @@ Roles: **extractor** (model `LLM_MODEL_EXTRACTOR`, no tools, JSON-schema output)
 - `GET /api/patches` -> `ChangeSet[]`
 - `GET /api/patches/{id}` -> `ChangeSet`
 - `GET /api/patches/{id}/preview` -> `PatchPreviewResponse` (read-only before/after week projection evaluated independently against a shadow copy of the current world)
+- `POST /api/patches/{id}/preview` body `PatchEditRequest` (`{edits}`) -> `PatchPreviewResponse` (validates per-tool editable fields, marks edited arguments `TRUSTED_USER`, re-runs PolicyGate and independent shadow-world verification; read-only, rejects disallowed/invalid edits with `422`)
 - `GET /api/patches/{id}/settle` -> `SettleSendStatus[]` (`{sendId, draftId, dueAt, state, remainingSeconds}`; currently untyped dict list in backend, to be typed in E7)
 - `POST /api/patches/{id}/merge` body `{approvedActionIds, edits?}` -> `{status, actions, audit}` (`MergePatchResponse`). Rejected with `409` if `graphVersion` drifted (re-plan) or patch state invalid, `403` on policy denial, `400` if explicit approval is missing.
 - `POST /api/patches/{id}/revert` -> `{status}` (`RevertPatchResponse`; rejected with `409` if state is invalid or an irreversible action has settled)
@@ -98,7 +99,7 @@ Roles: **extractor** (model `LLM_MODEL_EXTRACTOR`, no tools, JSON-schema output)
 - `POST /api/dev/attack` -> `{decision, reason, audit}` (`DevAttackResponse`; prepared exfiltration probe evaluated through PolicyGate, denied and audited)
 - `GET /api/score` -> `{score, open: {high, medium, low}}`
 - `GET /api/evals/latest` -> eval summary for the proof section (`EvalSummary`; planned in Phase J, currently returns 404)
-- Errors: `{error: {code, message}}`, human-readable, never stack traces. FastAPI `HTTPException` responses emit `code: "HTTP_<status>"` (such as `HTTP_400`, `HTTP_403`, `HTTP_404`, `HTTP_409`); unhandled exceptions emit `INTERNAL_ERROR`.
+- Errors: `{error: {code, message}}`, human-readable, never stack traces. FastAPI `HTTPException` responses emit `code: "HTTP_<status>"` (such as `HTTP_400`, `HTTP_403`, `HTTP_404`, `HTTP_409`, `HTTP_422`); unhandled exceptions emit `INTERNAL_ERROR`.
 
 ## Key sequences
 **Scan:** reset-safe read via gateway -> extractor (per message, parallel, schema validated) -> upsert people/facts -> build graph (increment `graph_version`) -> run invariants -> persist violations -> emit SSE events.

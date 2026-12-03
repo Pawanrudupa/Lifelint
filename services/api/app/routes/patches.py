@@ -17,6 +17,7 @@ from app.executor.saga import (
     StaleGraphError,
 )
 from app.executor.settle import get_patch_settle_status
+from app.fixer.edits import EditValidationError, validate_and_apply_patch_edits
 from app.fixer.grouping import plan_patches
 from app.fixer.shadow import build_patch_preview
 from app.graph.queries import (
@@ -25,15 +26,19 @@ from app.graph.queries import (
     load_patch,
     load_world_snapshot,
 )
+from app.graph.world import WorldSnapshot
 from app.models import (
     ChangeSet,
     MergePatchRequest,
     MergePatchResponse,
     PatchCreateRequest,
+    PatchEditRequest,
     PatchPlanRequest,
     PatchPreviewResponse,
     RevertPatchResponse,
+    Violation,
 )
+from app.safety.policy import count_writes_today
 
 router = APIRouter(prefix="/api", tags=["patches"])
 SettingsDep = Annotated[Settings, Depends(get_settings)]
@@ -118,9 +123,10 @@ def get_patch(patch_id: str, settings: SettingsDep) -> ChangeSet:
     return patch
 
 
-@router.get("/patches/{patch_id}/preview", response_model=PatchPreviewResponse)
-async def preview_patch(patch_id: str, settings: SettingsDep) -> PatchPreviewResponse:
-    """Compute a read-only shadow-world before/after preview for patch_id."""
+async def _load_proposed_preview_context(
+    patch_id: str,
+    settings: Settings,
+) -> tuple[ChangeSet, WorldSnapshot, list[ChangeSet], list[Violation], int]:
     patch = load_patch(settings.lifelint_db, patch_id)
     if patch is None:
         raise HTTPException(status_code=404, detail=f"Patch not found: {patch_id}")
@@ -142,12 +148,60 @@ async def preview_patch(patch_id: str, settings: SettingsDep) -> PatchPreviewRes
 
     all_patches = list_patches(settings.lifelint_db)
     persisted_violations = list_persisted_violations(settings.lifelint_db, scan_id=world.scan_id)
+    used_today = count_writes_today(settings.lifelint_db, world.now)
+    return patch, world, all_patches, persisted_violations, used_today
+
+
+@router.get("/patches/{patch_id}/preview", response_model=PatchPreviewResponse)
+async def preview_patch(patch_id: str, settings: SettingsDep) -> PatchPreviewResponse:
+    """Compute a read-only shadow-world before/after preview for patch_id."""
+    (
+        patch,
+        world,
+        all_patches,
+        persisted_violations,
+        used_today,
+    ) = await _load_proposed_preview_context(patch_id, settings)
     return build_patch_preview(
         world=world,
         patch=patch,
         all_patches=all_patches,
         persisted_violations=persisted_violations,
         include_focus_floor=settings.focus_floor_enabled,
+        daily_write_budget=settings.daily_write_budget,
+        writes_used_today=used_today,
+    )
+
+
+@router.post("/patches/{patch_id}/preview", response_model=PatchPreviewResponse)
+async def preview_patch_with_edits(
+    patch_id: str,
+    req: PatchEditRequest,
+    settings: SettingsDep,
+) -> PatchPreviewResponse:
+    """Validate user edits, re-check policy, and compute a read-only shadow preview."""
+    (
+        patch,
+        world,
+        all_patches,
+        persisted_violations,
+        used_today,
+    ) = await _load_proposed_preview_context(patch_id, settings)
+    try:
+        edited_actions, provenance_by_action = validate_and_apply_patch_edits(patch, req.edits)
+    except EditValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    return build_patch_preview(
+        world=world,
+        patch=patch,
+        all_patches=all_patches,
+        persisted_violations=persisted_violations,
+        include_focus_floor=settings.focus_floor_enabled,
+        edited_actions=edited_actions,
+        provenance_by_action=provenance_by_action,
+        daily_write_budget=settings.daily_write_budget,
+        writes_used_today=used_today,
     )
 
 

@@ -196,6 +196,7 @@ const PAIRS = [
   { name: "healed (#237857) on paper (verified stitch label)", fg: C.healed, bg: C.paper, min: 4.5, where: "CareLabel healed, Proof bar, PolicyBadge allow, FixesReady score" },
   { name: "healed (#237857) on apricot-wash/75 over paper (attached)", fg: C.healed, bg: blend(C["apricot-wash"], C.paper, 0.75), min: 4.5, where: "PatchWorkbench attached" },
   { name: "snag (#B3123F) on apricot-wash/60 over paper (denied & introduces alert)", fg: C.snag, bg: blend(C["apricot-wash"], C.paper, 0.60), min: 4.5, where: "StitchPlan denied alert, AppPatchView introduces warning" },
+  { name: "snag (#B3123F) on apricot-wash/60 over cotton (removed preview item)", fg: C.snag, bg: blend(C["apricot-wash"], C.cotton, 0.60), min: 4.5, where: "PatchWeekPreview removed event badge" },
   { name: "ink on apricot-wash/80 over paper (stitch approval checkbox)", fg: C.ink, bg: blend(C["apricot-wash"], C.paper, 0.80), min: 4.5, where: "StitchPlan ask approval checkbox" },
   { name: "paper on healed (approved stitch knot)", fg: C.paper, bg: C.healed, min: 4.5, where: "StitchPlan approved action knot" },
   { name: "paper on ink (TopAtelierBar ticker)", fg: C.paper, bg: C.ink, min: 4.5, where: "TopAtelierBar ticker" },

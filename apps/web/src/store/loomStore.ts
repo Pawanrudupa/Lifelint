@@ -21,6 +21,7 @@ import {
   type Sampled,
   type SampledDevAttackResponse,
   type SampledLoomResponse,
+  type SampledPatchPreviewResponse,
 } from "@/lib/api";
 import { orderPatches } from "@/lib/patch-text";
 import { addWeeks, parseWeekKey, weekContaining, weekRange, type WeekKey } from "@/lib/weeks";
@@ -81,6 +82,9 @@ export interface LoomStoreState {
   patchNotFoundId: string | null;
   patchError: string | null;
   approvedActionIdsByPatchId: Record<string, string[]>;
+  previewByPatchId: Record<string, SampledPatchPreviewResponse>;
+  loadingPreviewId: string | null;
+  previewError: string | null;
   settleByPatchId: Record<string, Sampled<SettleSendStatus>[]>;
   selectedEventId: string | null;
   selectedViolationId: string | null;
@@ -123,6 +127,10 @@ export interface LoomStoreState {
   planFixes: (violationIds?: string[]) => Promise<Sampled<ChangeSet>[] | null>;
   planPatches: (violationIds?: string[]) => Promise<Sampled<ChangeSet>[] | null>;
   fetchPatch: (patchId: string) => Promise<Sampled<ChangeSet> | null>;
+  fetchPatchPreview: (
+    patchId: string,
+    options?: { force?: boolean }
+  ) => Promise<SampledPatchPreviewResponse | null>;
   toggleActionApproval: (patchId: string, actionId: string, approved?: boolean) => void;
   mergePatch: (patchId: string, req?: MergePatchRequest) => Promise<boolean>;
   revertPatch: (patchId: string) => Promise<boolean>;
@@ -235,6 +243,9 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
       patchNotFoundId: null,
       patchError: null,
       approvedActionIdsByPatchId: {},
+      previewByPatchId: {},
+      loadingPreviewId: null,
+      previewError: null,
       settleByPatchId: {},
       selectedEventId: null,
       selectedViolationId: null,
@@ -434,6 +445,9 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             patchNotFoundId: null,
             patchError: null,
             approvedActionIdsByPatchId: {},
+            previewByPatchId: {},
+            loadingPreviewId: null,
+            previewError: null,
             scanStatus: "idle",
             scanStepIndex: null,
             scanSummary: null,
@@ -604,6 +618,9 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             patchNotFoundId: null,
             patchError: null,
             approvedActionIdsByPatchId: {},
+            previewByPatchId: {},
+            loadingPreviewId: null,
+            previewError: null,
             auditEntries: audit.entries,
             chainValid: audit.chainValid,
             auditIsSample: audit.isSample,
@@ -669,6 +686,9 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           set({
             patches: ordered,
             approvedActionIdsByPatchId: nextApprovals,
+            previewByPatchId: {},
+            loadingPreviewId: null,
+            previewError: null,
             auditEntries: audit.entries,
             chainValid: audit.chainValid,
             auditIsSample: audit.isSample,
@@ -768,6 +788,35 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
         }
       },
 
+      fetchPatchPreview: async (patchId, previewOpts) => {
+        const api = getClient();
+        const cached = get().previewByPatchId[patchId];
+        if (!previewOpts?.force && cached) {
+          set({ loadingPreviewId: null, previewError: null });
+          return cached;
+        }
+        set({ loadingPreviewId: patchId, previewError: null });
+        try {
+          const preview = await api.getPatchPreview(patchId);
+          set((state) => ({
+            previewByPatchId: {
+              ...state.previewByPatchId,
+              [patchId]: preview,
+            },
+            loadingPreviewId: state.loadingPreviewId === patchId ? null : state.loadingPreviewId,
+            previewError: null,
+          }));
+          return preview;
+        } catch (error) {
+          const msg = toUserErrorMessage(error);
+          set((state) => ({
+            loadingPreviewId: state.loadingPreviewId === patchId ? null : state.loadingPreviewId,
+            previewError: msg,
+          }));
+          return null;
+        }
+      },
+
       toggleActionApproval: (patchId, actionId, approved) => {
         set((state) => {
           const current = state.approvedActionIdsByPatchId[patchId] ?? [];
@@ -806,7 +855,12 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             },
           }));
           await syncWorkspaceState(api);
-          set({ mergingPatchId: null });
+          set({
+            mergingPatchId: null,
+            previewByPatchId: {},
+            loadingPreviewId: null,
+            previewError: null,
+          });
           get().showToast("Patch stitched into your week.", "healed");
           return true;
         } catch (error) {
@@ -831,7 +885,12 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             };
           });
           await syncWorkspaceState(api);
-          set({ revertingPatchId: null });
+          set({
+            revertingPatchId: null,
+            previewByPatchId: {},
+            loadingPreviewId: null,
+            previewError: null,
+          });
           get().showToast("Changes undone with the seam ripper.", "apricot");
           return true;
         } catch (error) {

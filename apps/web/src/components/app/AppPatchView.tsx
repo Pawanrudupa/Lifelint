@@ -5,6 +5,7 @@ import Link from "next/link";
 import { CareLabel } from "@/components/CareLabel";
 import { SnagKnotMark } from "@/components/RisoIllustrations";
 import { AppShell } from "@/components/app/AppShell";
+import { PatchWeekPreview } from "@/components/app/PatchWeekPreview";
 import { StitchPlan } from "@/components/app/StitchPlan";
 import { Button } from "@/components/ui/Button";
 import { describePatchPlanPosition, orderPatchActions } from "@/lib/patch-text";
@@ -21,11 +22,15 @@ export function AppPatchView({ patchId }: { patchId: string }) {
   const loadingPatchId = useLoomStore((s) => s.loadingPatchId);
   const patchNotFoundId = useLoomStore((s) => s.patchNotFoundId);
   const patchError = useLoomStore((s) => s.patchError);
+  const preview = useLoomStore((s) => s.previewByPatchId[patchId] ?? null);
+  const loadingPreview = useLoomStore((s) => s.loadingPreviewId === patchId);
+  const previewError = useLoomStore((s) => s.previewError);
   const isSampleMode = useLoomStore((s) => s.isSampleMode);
   const approvedActionIds = useLoomStore(
     (s) => s.approvedActionIdsByPatchId[patchId] ?? EMPTY_APPROVALS
   );
   const fetchPatch = useLoomStore((s) => s.fetchPatch);
+  const fetchPatchPreview = useLoomStore((s) => s.fetchPatchPreview);
   const toggleActionApproval = useLoomStore((s) => s.toggleActionApproval);
 
   const headingRef = useRef<HTMLHeadingElement | null>(null);
@@ -38,6 +43,12 @@ export function AppPatchView({ patchId }: { patchId: string }) {
   useEffect(() => {
     void fetchPatch(patchId);
   }, [fetchPatch, patchId]);
+
+  useEffect(() => {
+    if (patch && patch.status === "proposed") {
+      void fetchPatchPreview(patch.id);
+    }
+  }, [fetchPatchPreview, patch]);
 
   const isNotFound = patch === null && patchNotFoundId === patchId;
   const isError = patch === null && patchError !== null && !isNotFound;
@@ -172,6 +183,18 @@ export function AppPatchView({ patchId }: { patchId: string }) {
               />
 
               <aside aria-label="Fix context and solved snags" className="space-y-5">
+                <div data-testid="patch-preview-slot">
+                  <PatchWeekPreview
+                    key={patch.id}
+                    patch={patch}
+                    patches={patches}
+                    preview={preview}
+                    loading={loadingPreview}
+                    error={previewError}
+                    onRetry={() => void fetchPatchPreview(patch.id, { force: true })}
+                  />
+                </div>
+
                 <section
                   aria-labelledby="problems-this-fixes-heading"
                   className="rounded-xl border-2 border-ink bg-paper p-5 shadow-print"
@@ -230,9 +253,6 @@ export function AppPatchView({ patchId }: { patchId: string }) {
                     </ul>
                   ) : null}
                 </section>
-
-                {/* Reserved slot for B8 server-computed before/after week preview */}
-                <div data-testid="patch-preview-slot" />
               </aside>
             </div>
           </>

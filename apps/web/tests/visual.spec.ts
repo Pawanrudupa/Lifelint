@@ -191,6 +191,7 @@ test.describe("Lifelint visual regression snapshots", () => {
     await page.locator('[data-patch-card="p_001"] a').click();
     await expect(page).toHaveURL(/\/app\/patch\/p_001$/);
     await expect(page.getByTestId("stitch-plan")).toBeVisible();
+    await expect(page.getByTestId("patch-week-preview")).toBeVisible();
     await page.evaluate(() => {
       window.scrollTo(0, 0);
       return document.fonts?.ready;

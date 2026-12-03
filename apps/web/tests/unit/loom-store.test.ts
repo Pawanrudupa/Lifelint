@@ -645,5 +645,33 @@ describe("loomStore", () => {
     expect(broken).toBeNull();
     expect(store.getState().patchNotFoundId).toBeNull();
     expect(store.getState().patchError).toBe("Could not read fix from store.");
+
+    // Fetch read-only shadow preview for p_001 & p_003, verify caching and reset clearing
+    const previewSpy = vi.spyOn(client, "getPatchPreview");
+    const preview1 = await store.getState().fetchPatchPreview("p_001");
+    expect(preview1?.before.score).toBe(43);
+    expect(preview1?.after.score).toBe(67);
+    expect(preview1?.priorProposedPatchIds).toEqual([]);
+    expect(store.getState().previewByPatchId["p_001"]).toEqual(preview1);
+    expect(store.getState().loadingPreviewId).toBeNull();
+
+    // Cached repeat call skips API round-trip unless force: true
+    await store.getState().fetchPatchPreview("p_001");
+    expect(previewSpy).toHaveBeenCalledTimes(1);
+
+    const preview3 = await store.getState().fetchPatchPreview("p_003");
+    expect(preview3?.before.score).toBe(43);
+    expect(preview3?.after.score).toBe(49);
+    expect(preview3?.priorProposedPatchIds).toEqual(["p_001", "p_002"]);
+
+    previewSpy.mockRejectedValueOnce(new ApiError(502, "patch-preview", "Preview failed."));
+    const failedPreview = await store.getState().fetchPatchPreview("p_002");
+    expect(failedPreview).toBeNull();
+    expect(store.getState().previewError).toBe("Preview failed.");
+    expect(store.getState().loadingPreviewId).toBeNull();
+
+    await store.getState().resetWorkspace();
+    expect(store.getState().previewByPatchId).toEqual({});
+    expect(store.getState().previewError).toBeNull();
   });
 });

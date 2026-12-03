@@ -181,7 +181,23 @@ test.describe("Patch planning and review flow (/app and /app/patch/[id])", () =>
 
     await expect(page.getByRole("button", { name: /merge/i })).toHaveCount(0);
     await expect(page.getByTestId("patch-preview-slot")).toBeAttached();
-    await expect(page.getByTestId("patch-preview-slot")).toBeEmpty();
+    const preview1 = page.getByTestId("patch-week-preview");
+    await expect(preview1).toBeVisible();
+    await expect(page.getByTestId("preview-score-headline")).toHaveText(
+      "On your current week, this fix alone: score 43 to 67."
+    );
+    await expect(page.getByTestId("preview-plan-assumption")).toHaveCount(0);
+    await expect(page.getByTestId("preview-view-status")).toContainText("Score 67 · 6 open snags");
+    await expect(page.getByTestId("patch-preview-changes")).toContainText(
+      "Focus: Review Dev's PR and reply"
+    );
+    await expect(page.getByTestId("patch-preview-changes")).toContainText(
+      "Focus: Send the revised logo pack to Rohan"
+    );
+    await page.getByTestId("preview-toggle-before").click();
+    await expect(page.getByTestId("preview-view-status")).toContainText("Score 43 · 8 open snags");
+    await page.getByTestId("preview-toggle-after").click();
+    await expect(page.getByTestId("preview-view-status")).toContainText("Score 67 · 6 open snags");
 
     await runAxeAndAssertNoSerious(page);
     await assertNoTextUnder12pxAndNoOverflow(page);
@@ -204,6 +220,35 @@ test.describe("Patch planning and review flow (/app and /app/patch/[id])", () =>
       "Fix 3 of 5. Tested on a copy of your week after fixes 1 and 2: fixes 1, creates 0 new problems. Score 85 to 91."
     );
     await expect(page.locator("main")).not.toContainText(/Tested on a copy of your week:/i);
+
+    await expect(page.getByTestId("preview-score-headline")).toHaveText(
+      "On your current week, this fix alone: score 43 to 49."
+    );
+    const assumptionBox = page.getByTestId("preview-plan-assumption");
+    await expect(assumptionBox).toBeVisible();
+    await expect(assumptionBox).toContainText(
+      "In the full plan it comes after fixes 1 and 2, which are merged first. Then the score goes 85 to 91."
+    );
+    await expect(assumptionBox).toContainText("Fix 1: Block time for promised deliverables");
+    await expect(assumptionBox).toContainText(
+      "Fix 2: Resolve Wednesday schedule and travel collisions"
+    );
+    await expect(assumptionBox).not.toContainText(/p_001|p_002/);
+    await expect(page.getByTestId("patch-preview-changes")).toContainText("Moved");
+    await expect(page.getByTestId("patch-preview-changes")).toContainText(
+      "Project review, Prof. Mehta"
+    );
+    await expect(
+      page.locator('[data-preview-day="2026-12-03"] [data-preview-event="e07"]')
+    ).toBeVisible();
+    await page.getByTestId("preview-toggle-before").click();
+    await expect(page.getByTestId("preview-view-status")).toContainText("Score 43 · 8 open snags");
+    await expect(
+      page.locator('[data-preview-day="2026-12-04"] [data-preview-event="e07"]')
+    ).toBeVisible();
+    await page.getByTestId("preview-toggle-after").click();
+    await expect(page.getByTestId("preview-view-status")).toContainText("Score 49 · 7 open snags");
+
     await expect(page.getByTestId("stitch-approvals-summary")).toContainText(
       "1 approval still needed before merging."
     );
@@ -228,6 +273,15 @@ test.describe("Patch planning and review flow (/app and /app/patch/[id])", () =>
     await expect(page).toHaveURL(/\/app$/);
     await page.locator('[data-patch-card="p_005"] a').click();
     await expect(page).toHaveURL(/\/app\/patch\/p_005$/);
+    await expect(page.getByTestId("patch-page-position")).toHaveText("Fix 5 of 5");
+    await expect(page.getByTestId("patch-verification-label")).toContainText(
+      "Fix 5 of 5. Tested on a copy of your week after fixes 1, 2, 3 and 4: fixes 1, creates 0 new problems. Score 97 to 100."
+    );
+    await expect(page.locator("main")).not.toContainText(/Tested on a copy of your week:/i);
+    await expect(page.getByTestId("preview-score-headline")).toHaveText(
+      "On your current week, this fix alone: score 43 to 46."
+    );
+    await expect(page.getByTestId("patch-preview-changes")).toContainText("1 email draft saved");
     await expect(page.getByTestId("draft-text-block-p_005_a_1")).toContainText(
       "Draft text. Nothing is sent."
     );

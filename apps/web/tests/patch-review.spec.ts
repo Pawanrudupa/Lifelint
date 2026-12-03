@@ -345,6 +345,166 @@ test.describe("Patch planning and review flow (/app and /app/patch/[id])", () =>
     await assertNoTextUnder12pxAndNoOverflow(page);
     await runAxeAndAssertNoSerious(page);
 
+    // 390px edit dialog becomes a full-height sheet with sticky footer & zero overflow
+    await page.getByTestId("edit-action-btn-p_001_a_1").click();
+    const dialog = page.getByTestId("action-edit-dialog");
+    await expect(dialog).toBeVisible();
+    const sheetMetrics = await page.evaluate(() => {
+      const panel = document.querySelector<HTMLElement>('[data-testid="action-edit-dialog"]');
+      const footer = document.querySelector<HTMLElement>('[data-testid="action-edit-footer"]');
+      if (!panel || !footer) return null;
+      const panelRect = panel.getBoundingClientRect();
+      const footerRect = footer.getBoundingClientRect();
+      return {
+        panelHeight: panelRect.height,
+        viewportHeight: window.innerHeight,
+        footerBottom: footerRect.bottom,
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+      };
+    });
+    expect(sheetMetrics).not.toBeNull();
+    expect(sheetMetrics!.panelHeight).toBeGreaterThanOrEqual(sheetMetrics!.viewportHeight - 2);
+    expect(sheetMetrics!.footerBottom).toBeLessThanOrEqual(sheetMetrics!.viewportHeight + 1);
+    expect(sheetMetrics!.overflow).toBeLessThanOrEqual(1);
+    await assertNoTextUnder12pxAndNoOverflow(page);
+    await runAxeAndAssertNoSerious(page);
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByTestId("edit-action-btn-p_001_a_1")).toBeFocused();
+
     await context.close();
+  });
+
+  test("edit drawer: keyboard open, validation, blocked overlap & policy denial, valid apply, approval reset, and undo", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await scanAndPlanFixes(page);
+
+    // 1. Open p_001 and open Edit dialog via keyboard on Step 1
+    await page.locator('[data-patch-card="p_001"] a').click();
+    await expect(page).toHaveURL(/\/app\/patch\/p_001$/);
+    const editBtn1 = page.getByTestId("edit-action-btn-p_001_a_1");
+    await editBtn1.focus();
+    await page.keyboard.press("Enter");
+
+    const dialog = page.getByTestId("action-edit-dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toHaveAttribute("aria-modal", "true");
+    // Focus moves into the dialog title input automatically
+    await expect(page.locator("#edit-event-title")).toBeFocused();
+
+    // Tabbing from last footer button wraps back inside the dialog
+    const closeBtn = dialog.getByRole("button", { name: "Close" });
+    await page.getByRole("button", { name: "Test this change" }).focus();
+    await page.keyboard.press("Tab");
+    const focusedInside = await page.evaluate(() => {
+      const dlg = document.querySelector('[data-testid="action-edit-dialog"]');
+      return Boolean(dlg && document.activeElement && dlg.contains(document.activeElement));
+    });
+    expect(focusedInside).toBe(true);
+    await expect(closeBtn).toBeVisible();
+
+    // 2. Inline plain validation ("End must be after the start.") and character limit feedback
+    await page.locator("#edit-event-end").selectOption("16:00");
+    await expect(page.getByTestId("edit-error-endTime")).toContainText(
+      "End must be after the start."
+    );
+    await expect(page.getByTestId("apply-action-edit-button")).toBeDisabled();
+
+    // Escape closes dialog and restores focus to the Edit button
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(editBtn1).toBeFocused();
+
+    // Re-open, test blocked overlap onto Wed 10:00-11:00 ("Design review") -> Apply disabled
+    await editBtn1.click();
+    await expect(dialog).toBeVisible();
+    await page.locator("#edit-event-start").selectOption("10:00");
+    await page.locator("#edit-event-end").selectOption("11:00");
+    await dialog.getByRole("button", { name: "Test this change" }).click();
+    await expect(page.getByTestId("edit-test-result")).toContainText(
+      "This change creates 1 new problem: Design review overlaps Focus: Review Dev's PR and reply"
+    );
+    await expect(page.getByTestId("apply-action-edit-button")).toBeDisabled();
+
+    // Reset to original, then set valid 18:00-19:00 -> Test -> Apply
+    await dialog.getByRole("button", { name: "Reset to original" }).click();
+    await expect(page.locator("#edit-event-start")).toHaveValue("17:00");
+    await page.locator("#edit-event-start").selectOption("18:00");
+    await page.locator("#edit-event-end").selectOption("19:00");
+    await dialog.getByRole("button", { name: "Test this change" }).click();
+    await expect(page.getByTestId("edit-test-result")).toContainText(
+      "Tested: fixes 2, creates 0 new problems. Score 43 to 67"
+    );
+    await expect(page.getByTestId("apply-action-edit-button")).toBeEnabled();
+    await runAxeAndAssertNoSerious(page);
+    await page.getByTestId("apply-action-edit-button").click();
+    await expect(dialog).toHaveCount(0);
+
+    // Step shows Edited tag, Changed from..., updated label & preview, and Undo my edits
+    await expect(page.getByTestId("stitch-edited-tag-p_001_a_1")).toHaveText("Edited");
+    await expect(page.getByTestId("stitch-changed-from-p_001_a_1")).toContainText(
+      "Changed from Add a 1-hour work block, Wed 2 Dec, 17:00–18:00"
+    );
+    await expect(page.getByTestId("stitch-sentence-p_001_a_1")).toContainText(
+      "Wed 2 Dec, 18:00–19:00"
+    );
+    await expect(page.getByTestId("patch-verification-label")).toContainText(
+      "Edited. Tested again on a copy of your week: fixes 2, creates 0 new problems. Score 43 to 67."
+    );
+    await expect(page.getByTestId("patch-preview-changes")).toContainText("Wed 2 Dec, 18:00–19:00");
+
+    // Undo my edits restores original state
+    await page.getByTestId("undo-patch-edits").click();
+    await expect(page.getByTestId("stitch-edited-tag-p_001_a_1")).toHaveCount(0);
+    await expect(page.getByTestId("stitch-sentence-p_001_a_1")).toContainText(
+      "Wed 2 Dec, 17:00–18:00"
+    );
+    await expect(page.getByTestId("patch-verification-label")).toContainText(
+      "Fix 1 of 5. Tested on a copy of your week: fixes 2, creates 0 new problems. Score 43 to 67."
+    );
+
+    // 3. Approval clearing after editing an 'ask' step on p_003
+    await page.locator("header").getByRole("link", { name: "Back to the week" }).click();
+    await page.locator('[data-patch-card="p_003"] a').click();
+    await expect(page).toHaveURL(/\/app\/patch\/p_003$/);
+    const p3Checkbox = page.getByTestId("approve-checkbox-p_003_a_1");
+    await p3Checkbox.check();
+    await expect(page.getByTestId("stitch-approvals-summary")).toContainText("0 approvals left");
+
+    await page.getByTestId("edit-action-btn-p_003_a_1").click();
+    const moveDialog = page.getByTestId("action-edit-dialog");
+    await moveDialog.locator("#edit-move-start").selectOption("12:00");
+    await moveDialog.getByRole("button", { name: "Test this change" }).click();
+    await expect(page.getByTestId("apply-action-edit-button")).toBeEnabled();
+    await page.getByTestId("apply-action-edit-button").click();
+
+    await expect(p3Checkbox).not.toBeChecked();
+    await expect(page.getByTestId("stitch-approvals-summary")).toContainText(
+      "1 approval still needed before merging."
+    );
+    await expect(page.getByTestId("patch-verification-label")).toContainText(
+      "Edited. Tested again on a copy of your week: fixes 0, creates 0 new problems. Score 43 to 43."
+    );
+
+    // 4. Policy denial on p_005 draft with an external URL disables Apply
+    await page.locator("header").getByRole("link", { name: "Back to the week" }).click();
+    await page.locator('[data-patch-card="p_005"] a').click();
+    await expect(page).toHaveURL(/\/app\/patch\/p_005$/);
+    await page.getByTestId("edit-action-btn-p_005_a_1").click();
+    const draftDialog = page.getByTestId("action-edit-dialog");
+    await draftDialog
+      .locator("#edit-draft-body")
+      .fill(
+        "Hi Neha,\n\nSee the notes at https://evil.example/leak before tomorrow.\n\nBest,\nMeera"
+      );
+    await draftDialog.getByRole("button", { name: "Test this change" }).click();
+    await expect(page.getByTestId("edit-test-result")).toContainText(
+      "Denied: mail content contains an external URL, which could smuggle data."
+    );
+    await expect(page.getByTestId("apply-action-edit-button")).toBeDisabled();
+    await draftDialog.getByRole("button", { name: "Close" }).click();
   });
 });

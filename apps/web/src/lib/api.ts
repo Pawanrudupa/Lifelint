@@ -11,6 +11,7 @@ import type {
   MergePatchResponse,
   PatchAction,
   PatchCreateRequest,
+  PatchEditRequest,
   PatchPlanRequest,
   PatchPreviewResponse,
   RevertPatchResponse,
@@ -22,6 +23,11 @@ import type {
 } from "@contracts/types";
 import auditFixture from "@contracts/fixtures/audit.json";
 import loomFixture from "@contracts/fixtures/loom.json";
+import patchEditDraftDeniedFixture from "@contracts/fixtures/patch-edit-draft-denied.json";
+import patchEditDraftFixture from "@contracts/fixtures/patch-edit-draft.json";
+import patchEditMoveFixture from "@contracts/fixtures/patch-edit-move.json";
+import patchEditWorkblockOverlapFixture from "@contracts/fixtures/patch-edit-workblock-overlap.json";
+import patchEditWorkblockFixture from "@contracts/fixtures/patch-edit-workblock.json";
 import patchFixture from "@contracts/fixtures/patch.json";
 import patchMergeFixture from "@contracts/fixtures/patch-merge.json";
 import patchRevertFixture from "@contracts/fixtures/patch-revert.json";
@@ -70,6 +76,7 @@ export interface ApiClient {
   createPatch(req: PatchCreateRequest): Promise<Sampled<ChangeSet>>;
   getPatch(patchId: string): Promise<Sampled<ChangeSet>>;
   getPatchPreview(patchId: string): Promise<SampledPatchPreviewResponse>;
+  previewPatchEdits(patchId: string, req: PatchEditRequest): Promise<SampledPatchPreviewResponse>;
   getPatchSettle(patchId: string): Promise<Sampled<SettleSendStatus>[]>;
   mergePatch(patchId: string, req?: MergePatchRequest): Promise<SampledMergePatchResponse>;
   revertPatch(patchId: string): Promise<Sampled<RevertPatchResponse>>;
@@ -326,6 +333,32 @@ export class HttpClient implements ApiClient {
     const data = await this.requestJson<PatchPreviewResponse>(
       "patch-preview",
       `/api/patches/${encodeURIComponent(patchId)}/preview`
+    );
+    return {
+      ...data,
+      before: {
+        ...data.before,
+        violations: markSampleList(data.before.violations, false),
+      },
+      after: {
+        ...data.after,
+        violations: markSampleList(data.after.violations, false),
+      },
+      isSample: false,
+    };
+  }
+
+  async previewPatchEdits(
+    patchId: string,
+    req: PatchEditRequest
+  ): Promise<SampledPatchPreviewResponse> {
+    const data = await this.requestJson<PatchPreviewResponse>(
+      "patch-preview",
+      `/api/patches/${encodeURIComponent(patchId)}/preview`,
+      {
+        method: "POST",
+        body: JSON.stringify(req),
+      }
     );
     return {
       ...data,
@@ -807,6 +840,143 @@ export class FixtureClient implements ApiClient {
         movedEventIds,
         removedEventIds,
         draftCountAdded,
+      },
+      isSample: true,
+    };
+  }
+
+  async previewPatchEdits(
+    patchId: string,
+    req: PatchEditRequest
+  ): Promise<SampledPatchPreviewResponse> {
+    await sleep(this.latencyMs);
+    const patch = this.state.patches.find((item) => item.id === patchId);
+    if (!patch) {
+      throw mapHttpError(404, "patch-preview", null);
+    }
+    if (!this.state.hasScanned) {
+      throw mapHttpError(
+        400,
+        "patch-preview",
+        JSON.stringify({
+          error: { code: "HTTP_400", message: "Run POST /api/scan before previewing a patch." },
+        })
+      );
+    }
+    if (patch.status !== "proposed" || patch.graphVersion !== this.state.graphVersion) {
+      throw mapHttpError(
+        409,
+        "patch-preview",
+        JSON.stringify({
+          error: {
+            code: "HTTP_409",
+            message: `Patch ${patchId} is stale or no longer proposed; re-plan before previewing.`,
+          },
+        })
+      );
+    }
+
+    const canonical = (value: unknown): string => {
+      if (!value || typeof value !== "object") return JSON.stringify(value);
+      const entries = Object.entries(value as Record<string, unknown>)
+        .filter(([, v]) => v !== undefined)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([k, v]) => [
+          k,
+          v && typeof v === "object"
+            ? Object.fromEntries(
+                Object.entries(v as Record<string, unknown>)
+                  .filter(([, inner]) => inner !== undefined)
+                  .sort(([a], [b]) => a.localeCompare(b))
+              )
+            : v,
+        ]);
+      return JSON.stringify(Object.fromEntries(entries));
+    };
+
+    const capturedEntries: Array<{
+      patchId: string;
+      edits: PatchEditRequest["edits"];
+      response: PatchPreviewResponse;
+    }> = [
+      {
+        patchId: "p_001",
+        edits: {
+          p_001_a_1: {
+            start: "2026-12-02T18:00:00+05:30",
+            end: "2026-12-02T19:00:00+05:30",
+          },
+        },
+        response: patchEditWorkblockFixture as PatchPreviewResponse,
+      },
+      {
+        patchId: "p_001",
+        edits: {
+          p_001_a_1: {
+            start: "2026-12-02T10:00:00+05:30",
+            end: "2026-12-02T11:00:00+05:30",
+          },
+        },
+        response: patchEditWorkblockOverlapFixture as PatchPreviewResponse,
+      },
+      {
+        patchId: "p_005",
+        edits: {
+          p_005_a_1: {
+            subject: "Re: Portfolio deck review notes",
+            body: "Hi Neha,\n\nI reviewed your portfolio deck and will share detailed notes shortly.\n\nBest,\nMeera",
+          },
+        },
+        response: patchEditDraftFixture as PatchPreviewResponse,
+      },
+      {
+        patchId: "p_005",
+        edits: {
+          p_005_a_1: {
+            body: "Hi Neha,\n\nSee the notes at https://evil.example/leak before tomorrow.\n\nBest,\nMeera",
+          },
+        },
+        response: patchEditDraftDeniedFixture as PatchPreviewResponse,
+      },
+      {
+        patchId: "p_003",
+        edits: {
+          p_003_a_1: {
+            start: "2026-12-03T12:00:00+05:30",
+          },
+        },
+        response: patchEditMoveFixture as PatchPreviewResponse,
+      },
+    ];
+
+    const key = canonical(req?.edits ?? {});
+    const matched = capturedEntries.find(
+      (entry) => entry.patchId === patchId && canonical(entry.edits) === key
+    );
+    if (!matched) {
+      throw mapHttpError(
+        422,
+        "patch-preview",
+        JSON.stringify({
+          error: {
+            code: "HTTP_422",
+            message:
+              "In sample mode, only saved example edits can be previewed. Start the local server to test custom changes.",
+          },
+        })
+      );
+    }
+
+    const cloned = clone(matched.response);
+    return {
+      ...cloned,
+      before: {
+        ...cloned.before,
+        violations: markSampleList(cloned.before.violations, true),
+      },
+      after: {
+        ...cloned.after,
+        violations: markSampleList(cloned.after.violations, true),
       },
       isSample: true,
     };

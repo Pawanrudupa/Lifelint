@@ -2,18 +2,29 @@
 
 import React from "react";
 import clsx from "clsx";
-import type { CalEvent, ChangeSet } from "@contracts/types";
+import type {
+  CalEvent,
+  ChangeSet,
+  EditableFields,
+  PatchAction,
+  PolicyResult,
+} from "@contracts/types";
 import { CareLabel } from "@/components/CareLabel";
 import { SnagKnotMark } from "@/components/RisoIllustrations";
 import { PolicyBadge, RiskBadge } from "@/components/app/PatchBadges";
+import { applyEditsToAction, describeActionEditDiff, isActionEditable } from "@/lib/patch-edits";
 import { describeAction, describePolicy, orderPatchActions } from "@/lib/patch-text";
 
 interface StitchPlanProps {
   patch: ChangeSet;
   events?: readonly Pick<CalEvent, "id" | "title" | "start" | "end">[];
   peopleById?: Readonly<Record<string, string>>;
+  actionEdits?: Readonly<Record<string, EditableFields>>;
+  editedActions?: readonly PatchAction[];
+  actionPolicies?: Readonly<Record<string, PolicyResult>>;
   approvedActionIds: readonly string[];
   onToggleActionApproval: (actionId: string, approved: boolean) => void;
+  onEditAction?: (action: PatchAction, triggerEl: HTMLElement | null) => void;
 }
 
 function formatUntrustedTitleLabel(label: string): string {
@@ -27,13 +38,28 @@ export function StitchPlan({
   patch,
   events,
   peopleById,
+  actionEdits,
+  editedActions,
+  actionPolicies,
   approvedActionIds,
   onToggleActionApproval,
+  onEditAction,
 }: StitchPlanProps) {
   const orderedActions = orderPatchActions(patch.actions);
+  const editedActionById = new Map<string, PatchAction>(
+    (editedActions ?? []).map((item) => [item.id, item])
+  );
   const approvedSet = new Set(approvedActionIds);
-  const askActions = orderedActions.filter((action) => action.policy.decision === "ask");
-  const remainingApprovals = askActions.filter((action) => !approvedSet.has(action.id)).length;
+  const effectivePairs = orderedActions.map((orig) => {
+    const appliedFields = actionEdits?.[orig.id];
+    const isEdited = Boolean(appliedFields && Object.keys(appliedFields).length > 0);
+    const effective = editedActionById.get(orig.id) ?? applyEditsToAction(orig, appliedFields);
+    const effectivePolicy = actionPolicies?.[orig.id] ?? effective.policy;
+    return { orig, appliedFields, isEdited, effective, effectivePolicy };
+  });
+
+  const askActions = effectivePairs.filter((pair) => pair.effectivePolicy.decision === "ask");
+  const remainingApprovals = askActions.filter((pair) => !approvedSet.has(pair.orig.id)).length;
 
   const approvalsSummaryText =
     askActions.length === 0
@@ -77,26 +103,25 @@ export function StitchPlan({
         />
 
         <ol aria-label="Stitch plan" data-testid="stitch-plan-list" className="relative space-y-4">
-          {orderedActions.map((action) => {
-            const described = describeAction(action, { events, peopleById });
-            const policyInfo = describePolicy(action.policy);
+          {effectivePairs.map(({ orig, appliedFields, isEdited, effective, effectivePolicy }) => {
+            const described = describeAction(effective, { events, peopleById });
+            const policyInfo = describePolicy(effectivePolicy);
             const isDenied = policyInfo.decision === "deny";
             const needsApproval = policyInfo.decision === "ask";
-            const isApproved = approvedSet.has(action.id);
+            const isApproved = approvedSet.has(orig.id);
             const denialText = policyInfo.reason.startsWith("Denied:")
               ? policyInfo.reason
               : `Denied: ${policyInfo.reason}`;
+            const changedFromText = isEdited
+              ? describeActionEditDiff(orig, appliedFields, { events, peopleById })
+              : null;
 
             return (
-              <li
-                key={action.id}
-                data-stitch-action={action.id}
-                className="relative pl-10 text-[15px]"
-              >
+              <li key={orig.id} data-stitch-action={orig.id} className="relative pl-10 text-[15px]">
                 {/* Single stitch knot per action anchored along the continuous apricot-deep thread */}
                 <span
                   aria-hidden="true"
-                  data-stitch-knot={action.id}
+                  data-stitch-knot={orig.id}
                   className={clsx(
                     "absolute left-[3px] top-4 flex h-6 w-6 items-center justify-center rounded-full border-2",
                     isDenied
@@ -123,18 +148,46 @@ export function StitchPlan({
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="rounded border border-ink/30 bg-cotton px-2 py-0.5 font-mono text-xs font-semibold text-ink">
-                      Step {action.seq}
+                      Step {orig.seq}
                     </span>
-                    <RiskBadge risk={action.risk} />
-                    <PolicyBadge policy={action.policy} />
+                    <RiskBadge risk={orig.risk} />
+                    <PolicyBadge policy={effectivePolicy} />
+                    {isEdited ? (
+                      <span
+                        data-testid={`stitch-edited-tag-${orig.id}`}
+                        className="rounded border border-ink bg-apricot-wash px-2 py-0.5 font-mono text-xs font-semibold text-ink"
+                      >
+                        Edited
+                      </span>
+                    ) : null}
+                    {patch.status === "proposed" && isActionEditable(orig.tool) && onEditAction ? (
+                      <button
+                        type="button"
+                        data-testid={`edit-action-btn-${orig.id}`}
+                        aria-label={`Edit step ${orig.seq}`}
+                        onClick={(e) => onEditAction(orig, e.currentTarget)}
+                        className="ml-auto inline-flex min-h-[36px] cursor-pointer items-center rounded-lg border-2 border-ink bg-paper px-3 py-1 font-mono text-xs font-semibold text-ink transition-colors hover:bg-apricot-wash"
+                      >
+                        Edit
+                      </button>
+                    ) : null}
                   </div>
 
                   <p
-                    data-testid={`stitch-sentence-${action.id}`}
+                    data-testid={`stitch-sentence-${orig.id}`}
                     className="mt-2.5 text-base font-semibold leading-snug text-ink"
                   >
                     {described.summary}
                   </p>
+
+                  {changedFromText ? (
+                    <p
+                      data-testid={`stitch-changed-from-${orig.id}`}
+                      className="mt-1 font-mono text-xs text-ink/75"
+                    >
+                      {changedFromText}
+                    </p>
+                  ) : null}
 
                   {described.untrustedTitle ? (
                     <p className="mt-1.5 text-[15px] leading-snug text-ink/85">
@@ -147,7 +200,7 @@ export function StitchPlan({
 
                   {described.untrustedSubject || described.untrustedBody ? (
                     <div
-                      data-testid={`draft-text-block-${action.id}`}
+                      data-testid={`draft-text-block-${orig.id}`}
                       className="mt-3 rounded-lg border-2 border-dashed border-ink/35 bg-cotton p-3"
                     >
                       <span className="block font-mono text-xs font-semibold text-ink">
@@ -166,16 +219,16 @@ export function StitchPlan({
                     </div>
                   ) : null}
 
-                  {action.rationale ? (
+                  {orig.rationale ? (
                     <blockquote
-                      data-testid={`stitch-rationale-${action.id}`}
+                      data-testid={`stitch-rationale-${orig.id}`}
                       className="mt-2.5 border-l-2 border-thread pl-3 text-[15px] italic leading-snug text-ink/85"
                     >
-                      {action.rationale}
+                      {orig.rationale}
                     </blockquote>
                   ) : null}
 
-                  {action.risk === "irreversible" ? (
+                  {orig.risk === "irreversible" ? (
                     <CareLabel tone="snag" className="mt-3">
                       Cannot be undone after the 20-second window
                     </CareLabel>
@@ -183,7 +236,7 @@ export function StitchPlan({
 
                   {isDenied ? (
                     <div
-                      data-testid={`stitch-denied-${action.id}`}
+                      data-testid={`stitch-denied-${orig.id}`}
                       className="mt-3 flex items-start gap-2 rounded-lg border-2 border-snag bg-apricot-wash/60 px-3 py-2 text-snag"
                     >
                       <SnagKnotMark className="mt-0.5 h-4 w-4 shrink-0" />
@@ -195,9 +248,9 @@ export function StitchPlan({
                       <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-lg border-2 border-ink/45 bg-apricot-wash/80 px-3 py-2 text-[15px] font-medium text-ink has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-apricot-deep has-[:focus-visible]:ring-offset-1 has-[:focus-visible]:ring-offset-paper">
                         <input
                           type="checkbox"
-                          data-testid={`approve-checkbox-${action.id}`}
+                          data-testid={`approve-checkbox-${orig.id}`}
                           checked={isApproved}
-                          onChange={(e) => onToggleActionApproval(action.id, e.target.checked)}
+                          onChange={(e) => onToggleActionApproval(orig.id, e.target.checked)}
                           className="h-4 w-4 accent-apricot-deep"
                         />
                         <span>I have checked this change</span>

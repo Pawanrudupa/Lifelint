@@ -25,6 +25,7 @@ interface PatchWeekPreviewProps {
   patch: ChangeSet;
   patches: readonly ChangeSet[];
   preview: SampledPatchPreviewResponse | null;
+  isEdited?: boolean;
   loading: boolean;
   error: string | null;
   onRetry: () => void;
@@ -34,6 +35,7 @@ export function PatchWeekPreview({
   patch,
   patches,
   preview,
+  isEdited = false,
   loading,
   error,
   onRetry,
@@ -41,7 +43,7 @@ export function PatchWeekPreview({
   const [viewMode, setViewMode] = useState<"before" | "after">("after");
 
   const priorPlanFixes = useMemo(() => {
-    if (!preview || preview.priorProposedPatchIds.length === 0) return [];
+    if (isEdited || !preview || preview.priorProposedPatchIds.length === 0) return [];
     const orderedPlan = orderPatchesInPlanOrder(
       patches.filter(
         (candidate) =>
@@ -61,7 +63,7 @@ export function PatchWeekPreview({
         title: matched?.title ?? `Earlier fix ${fallbackIdx + 1}`,
       };
     });
-  }, [patches, preview]);
+  }, [isEdited, patches, preview]);
 
   const priorListText = useMemo(
     () => formatFixNumberList(priorPlanFixes.map((item) => item.position)),

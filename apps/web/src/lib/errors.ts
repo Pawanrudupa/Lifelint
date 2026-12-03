@@ -155,6 +155,14 @@ export function mapHttpError(
     );
   }
 
+  if (status === 422) {
+    return new ApiError(
+      422,
+      "VALIDATION_ERROR",
+      serverMessage ?? "Please check the fields you entered and try again."
+    );
+  }
+
   if (status >= 500) {
     return new ApiError(
       status,

@@ -10,13 +10,25 @@ from typing import Any, cast
 from app.db import bump_graph_version, connect, get_graph_version
 from app.executor.guard import issue_write_token
 from app.executor.settle import finalize_due_sends
-from app.graph.queries import load_patch, load_world_snapshot
+from app.fixer.edits import EditValidationError, validate_and_apply_patch_edits
+from app.fixer.shadow import (
+    map_violations_to_persisted_ids,
+    verify_actions_detailed,
+    violation_signature,
+)
+from app.graph.queries import list_persisted_violations, load_patch, load_world_snapshot
+from app.graph.world import WorldSnapshot
 from app.mcp_gateway import McpGateway, McpToolError
-from app.models import AuditEntry, CompensationRef, PatchAction
+from app.models import (
+    AuditEntry,
+    ChangeSet,
+    CompensationRef,
+    PatchAction,
+    VerificationResult,
+    Violation,
+)
 from app.safety import audit
 from app.safety.policy import count_writes_today, evaluate_action
-
-SAFE_EDIT_FIELDS = frozenset({"subject", "body", "title", "start", "end", "location", "at"})
 
 
 class PatchNotFoundError(LookupError):
@@ -39,6 +51,10 @@ class ApprovalRequiredError(PermissionError):
     """Raised when an action marked 'ask' lacks explicit user approval."""
 
 
+class MergeVerificationError(RuntimeError):
+    """Raised when shadow-world re-verification fails before merge execution."""
+
+
 class IrreversibleSettledError(RuntimeError):
     """Raised when attempting to revert a send that already finalized past its settle window."""
 
@@ -56,23 +72,21 @@ def _resolve_placeholders(value: Any, result: dict[str, Any]) -> Any:
     return value
 
 
-def _apply_safe_edits(
-    action: PatchAction,
-    edits: dict[str, dict[str, Any]] | None,
-) -> tuple[PatchAction, dict[str, Any] | None]:
-    if not edits or action.id not in edits:
-        return action, None
-    raw_patch = edits[action.id]
-    applied: dict[str, Any] = {}
-    new_args = dict(action.args)
-    for key, val in raw_patch.items():
-        if key not in SAFE_EDIT_FIELDS:
-            raise PolicyBlockedError(
-                f"Denied: field '{key}' cannot be edited on action {action.id}."
-            )
-        new_args[key] = val
-        applied[key] = val
-    return action.model_copy(update={"args": new_args}), applied
+def _record_merge_rejected(
+    lifelint_db: Path,
+    *,
+    patch_id: str,
+    stage: str,
+    reason: str,
+    ts: str,
+) -> None:
+    audit.append(
+        lifelint_db,
+        actor="executor",
+        event="merge.rejected",
+        payload={"patch_id": patch_id, "stage": stage, "reason": reason},
+        ts=ts,
+    )
 
 
 def _max_audit_seq(lifelint_db: Path) -> int:
@@ -102,6 +116,38 @@ def _audit_since(lifelint_db: Path, min_seq: int) -> list[AuditEntry]:
     ]
 
 
+def _state_rejection_message(patch_id: str, status: str) -> str:
+    if status == "superseded":
+        return f"Patch {patch_id} has been superseded by a new plan and cannot be merged."
+    if status == "merged":
+        return f"Patch {patch_id} has already been merged and cannot be merged twice."
+    return f"Patch {patch_id} is '{status}' and cannot be merged."
+
+
+def _format_verification_failure(
+    patch: ChangeSet,
+    verification: VerificationResult,
+    before_violations: list[Violation],
+    after_violations: list[Violation],
+) -> str | None:
+    before_sigs = {violation_signature(item) for item in before_violations}
+    introduced = [item for item in after_violations if violation_signature(item) not in before_sigs]
+    if introduced:
+        noun = "problem" if len(introduced) == 1 else "problems"
+        titles = "; ".join(item.title for item in introduced[:2])
+        return (
+            f"Edited fix creates {len(introduced)} new schedule {noun}: "
+            f"{titles}. Adjust and test again before merging."
+        )
+    missing = [vid for vid in patch.violation_ids if vid not in verification.resolves]
+    if missing:
+        return (
+            f"Edited fix no longer resolves the original snag ({len(missing)} unresolved). "
+            "Adjust and test again before merging."
+        )
+    return None
+
+
 class SagaExecutor:
     """Executes policy-cleared patches sequentially and unwinds via LIFO compensations."""
 
@@ -113,12 +159,14 @@ class SagaExecutor:
         gateway: McpGateway,
         now_iso: str,
         daily_write_budget: int = 12,
+        include_focus_floor: bool = False,
     ) -> None:
         self._workspace_db = workspace_db
         self._lifelint_db = lifelint_db
         self._gateway = gateway
         self._now_iso = now_iso
         self._daily_write_budget = daily_write_budget
+        self._include_focus_floor = include_focus_floor
         self._token = issue_write_token("saga_executor")
 
     async def merge_patch(
@@ -128,17 +176,31 @@ class SagaExecutor:
         approved_action_ids: list[str] | None = None,
         edits: dict[str, dict[str, Any]] | None = None,
     ) -> tuple[str, list[PatchAction], list[AuditEntry]]:
-        """Validate policy & approvals, execute patch actions in order, or compensate LIFO."""
+        """Validate edits/policy/shadow/approvals, then execute or compensate LIFO."""
         approved_set = set(approved_action_ids or [])
         start_seq = _max_audit_seq(self._lifelint_db)
 
         patch = load_patch(self._lifelint_db, patch_id)
         if patch is None:
-            raise PatchNotFoundError(f"Patch not found: {patch_id}")
-        if patch.status != "proposed":
-            raise InvalidPatchStateError(
-                f"Patch {patch_id} is '{patch.status}' and cannot be merged."
+            reason = f"Patch not found: {patch_id}"
+            _record_merge_rejected(
+                self._lifelint_db,
+                patch_id=patch_id,
+                stage="lookup",
+                reason=reason,
+                ts=self._now_iso,
             )
+            raise PatchNotFoundError(reason)
+        if patch.status != "proposed":
+            reason = _state_rejection_message(patch_id, patch.status)
+            _record_merge_rejected(
+                self._lifelint_db,
+                patch_id=patch_id,
+                stage="status",
+                reason=reason,
+                ts=self._now_iso,
+            )
+            raise InvalidPatchStateError(reason)
 
         current_gv = get_graph_version(self._lifelint_db)
         if patch.graph_version != current_gv:
@@ -154,38 +216,61 @@ class SagaExecutor:
                 },
                 ts=self._now_iso,
             )
-            raise StaleGraphError(
+            reason = (
                 f"Patch {patch_id} is stale (graphVersion {patch.graph_version} != {current_gv}). "
                 "Re-plan before merging."
             )
+            _record_merge_rejected(
+                self._lifelint_db,
+                patch_id=patch_id,
+                stage="policy_p7",
+                reason=reason,
+                ts=self._now_iso,
+            )
+            raise StaleGraphError(reason)
 
-        world = await load_world_snapshot(
+        world: WorldSnapshot | None = await load_world_snapshot(
             workspace_db=self._workspace_db,
             lifelint_db=self._lifelint_db,
             now_iso=self._now_iso,
             gateway=self._gateway,
         )
         if world is None:
-            raise InvalidPatchStateError("Cannot merge patch before running a scan.")
+            reason = "Cannot merge patch before running a scan."
+            _record_merge_rejected(
+                self._lifelint_db,
+                patch_id=patch_id,
+                stage="world",
+                reason=reason,
+                ts=self._now_iso,
+            )
+            raise InvalidPatchStateError(reason)
 
-        # Pre-flight edits + full PolicyGate evaluation (P1-P8) before any mutation.
+        # Step 1: validate every edit with the shared per-tool preview validator.
+        try:
+            edited_actions, provenance_by_action = validate_and_apply_patch_edits(patch, edits)
+        except EditValidationError as exc:
+            _record_merge_rejected(
+                self._lifelint_db,
+                patch_id=patch_id,
+                stage="validation",
+                reason=str(exc),
+                ts=self._now_iso,
+            )
+            raise
+
+        edited_fields_by_action: dict[str, list[str]] = {}
+        if edits:
+            for act in patch.actions:
+                raw_patch = edits.get(act.id)
+                if raw_patch:
+                    edited_fields_by_action[act.id] = list(raw_patch.keys())
+        has_edits = bool(edited_fields_by_action)
+
+        # Step 2: run PolicyGate (P1-P8) on every action using TRUSTED_USER provenance for edits.
         used_today = count_writes_today(self._lifelint_db, self._now_iso)
         prepared_actions: list[PatchAction] = []
-        for idx, raw_action in enumerate(patch.actions):
-            edited_action, applied_edit = _apply_safe_edits(raw_action, edits)
-            if applied_edit:
-                audit.append(
-                    self._lifelint_db,
-                    actor="user",
-                    event="user.edit",
-                    payload={
-                        "patch_id": patch_id,
-                        "action_id": edited_action.id,
-                        "fields": list(applied_edit.keys()),
-                    },
-                    ts=self._now_iso,
-                )
-
+        for idx, edited_action in enumerate(edited_actions):
             policy_res = evaluate_action(
                 edited_action,
                 world,
@@ -193,31 +278,125 @@ class SagaExecutor:
                 current_graph_version=current_gv,
                 daily_write_budget=self._daily_write_budget,
                 writes_used_today=used_today + idx,
+                arg_provenance=provenance_by_action.get(edited_action.id),
                 prior_actions=prepared_actions,
                 lifelint_db=self._lifelint_db,
             )
             checked = edited_action.model_copy(update={"policy": policy_res})
             prepared_actions.append(checked)
+            if policy_res.decision == "deny":
+                audit.append(
+                    self._lifelint_db,
+                    actor="policy",
+                    event="policy.deny",
+                    payload={
+                        "patch_id": patch_id,
+                        "action_id": checked.id,
+                        "tool": checked.tool,
+                        "reason": policy_res.reason,
+                    },
+                    ts=self._now_iso,
+                )
+                _record_merge_rejected(
+                    self._lifelint_db,
+                    patch_id=patch_id,
+                    stage="policy",
+                    reason=policy_res.reason,
+                    ts=self._now_iso,
+                )
+                raise PolicyBlockedError(policy_res.reason)
 
+        # Step 3: re-verify on a fresh shadow world (Safety Rule 6).
+        persisted_violations = list_persisted_violations(self._lifelint_db, scan_id=world.scan_id)
+        _, id_by_sig = map_violations_to_persisted_ids([], persisted_violations)
+        verification, _, before_violations, after_violations = verify_actions_detailed(
+            world,
+            prepared_actions,
+            include_focus_floor=self._include_focus_floor,
+            patch_prefix=f"merge_{patch_id}",
+            id_by_signature=id_by_sig,
+        )
+        verify_err = _format_verification_failure(
+            patch, verification, before_violations, after_violations
+        )
+        if verify_err is not None:
+            _record_merge_rejected(
+                self._lifelint_db,
+                patch_id=patch_id,
+                stage="verification",
+                reason=verify_err,
+                ts=self._now_iso,
+            )
+            raise MergeVerificationError(verify_err)
+
+        # Step 4: verify explicit approval for every 'ask' action.
+        for act in prepared_actions:
+            if act.policy.decision == "ask" and act.id not in approved_set:
+                reason = f"Approval required for step {act.seq} ({act.id}): {act.policy.reason}"
+                _record_merge_rejected(
+                    self._lifelint_db,
+                    patch_id=patch_id,
+                    stage="approval",
+                    reason=reason,
+                    ts=self._now_iso,
+                )
+                raise ApprovalRequiredError(reason)
+
+        # Step 5: atomic state claim ('proposed' -> 'merging') and persist edited action state.
+        claimed = False
+        with connect(self._lifelint_db) as conn:
+            cur = conn.execute(
+                "UPDATE patches SET status = 'merging' WHERE id = ? AND status = 'proposed'",
+                (patch_id,),
+            )
+            claimed = cur.rowcount == 1
+            if claimed:
+                for act in prepared_actions:
+                    conn.execute(
+                        "UPDATE patch_actions SET args = ?, policy = ? WHERE id = ?",
+                        (
+                            json.dumps(act.args),
+                            json.dumps(act.policy.model_dump(by_alias=True)),
+                            act.id,
+                        ),
+                    )
+        if not claimed:
+            reason = f"Patch {patch_id} is no longer proposed and cannot be merged twice."
+            _record_merge_rejected(
+                self._lifelint_db,
+                patch_id=patch_id,
+                stage="concurrency",
+                reason=reason,
+                ts=self._now_iso,
+            )
+            raise InvalidPatchStateError(reason)
+
+        for act in prepared_actions:
+            edited_fields = edited_fields_by_action.get(act.id)
+            if edited_fields:
+                audit.append(
+                    self._lifelint_db,
+                    actor="user",
+                    event="user.edit",
+                    payload={
+                        "patch_id": patch_id,
+                        "action_id": act.id,
+                        "fields": edited_fields,
+                    },
+                    ts=self._now_iso,
+                )
             audit.append(
                 self._lifelint_db,
                 actor="policy",
-                event=f"policy.{policy_res.decision}",
+                event=f"policy.{act.policy.decision}",
                 payload={
                     "patch_id": patch_id,
-                    "action_id": checked.id,
-                    "tool": checked.tool,
-                    "reason": policy_res.reason,
+                    "action_id": act.id,
+                    "tool": act.tool,
+                    "reason": act.policy.reason,
                 },
                 ts=self._now_iso,
             )
-
-            if policy_res.decision == "deny":
-                raise PolicyBlockedError(policy_res.reason)
-            if policy_res.decision == "ask" and checked.id not in approved_set:
-                raise ApprovalRequiredError(policy_res.reason)
-
-        for act in prepared_actions:
             if act.policy.decision == "ask" or act.id in approved_set:
                 audit.append(
                     self._lifelint_db,
@@ -227,22 +406,17 @@ class SagaExecutor:
                     ts=self._now_iso,
                 )
 
-        # Persist any user edits and transition patch to 'merging'.
-        with connect(self._lifelint_db) as conn:
-            conn.execute(
-                "UPDATE patches SET status = 'merging' WHERE id = ?",
-                (patch_id,),
-            )
-            for act in prepared_actions:
-                conn.execute(
-                    "UPDATE patch_actions SET args = ?, policy = ? WHERE id = ?",
-                    (
-                        json.dumps(act.args),
-                        json.dumps(act.policy.model_dump(by_alias=True)),
-                        act.id,
-                    ),
-                )
-
+        audit.append(
+            self._lifelint_db,
+            actor="executor",
+            event="merge.started",
+            payload={
+                "patch_id": patch_id,
+                "action_count": len(prepared_actions),
+                "edited": has_edits,
+            },
+            ts=self._now_iso,
+        )
         audit.append(
             self._lifelint_db,
             actor="executor",
@@ -369,10 +543,21 @@ class SagaExecutor:
             return "failed", updated_actions, _audit_since(self._lifelint_db, start_seq)
 
         with connect(self._lifelint_db) as conn:
-            conn.execute(
-                "UPDATE patches SET status = 'merged', merged_at = ? WHERE id = ?",
-                (self._now_iso, patch_id),
-            )
+            if has_edits:
+                conn.execute(
+                    "UPDATE patches SET status = 'merged', merged_at = ?, verification = ? "
+                    "WHERE id = ?",
+                    (
+                        self._now_iso,
+                        json.dumps(verification.model_dump(by_alias=True)),
+                        patch_id,
+                    ),
+                )
+            else:
+                conn.execute(
+                    "UPDATE patches SET status = 'merged', merged_at = ? WHERE id = ?",
+                    (self._now_iso, patch_id),
+                )
             for vid in patch.violation_ids:
                 conn.execute(
                     "UPDATE violations SET status = 'merged' WHERE id = ? AND scan_id = ?",

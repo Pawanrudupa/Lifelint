@@ -88,12 +88,13 @@ Roles: **extractor** (model `LLM_MODEL_EXTRACTOR`, no tools, JSON-schema output)
 - `GET /api/violations` -> `Violation[]`
 - `POST /api/patches` body `{violationIds}` -> `ChangeSet` (verified, status proposed)
 - `POST /api/patches/plan` body `{violationIds?}` -> `ChangeSet[]` (plans and cumulatively shadow-verifies all open violations if none given)
+- `POST /api/patches/replan` body `{violationIds?}` -> `ChangeSet[]` (marks stale `proposed` patches as `superseded`, re-plans currently open violations on the live world continuing from its score, and audits `patches.replanned`)
 - `GET /api/patches` -> `ChangeSet[]`
 - `GET /api/patches/{id}` -> `ChangeSet`
 - `GET /api/patches/{id}/preview` -> `PatchPreviewResponse` (read-only before/after week projection evaluated independently against a shadow copy of the current world)
 - `POST /api/patches/{id}/preview` body `PatchEditRequest` (`{edits}`) -> `PatchPreviewResponse` (validates per-tool editable fields, marks edited arguments `TRUSTED_USER`, re-runs PolicyGate and independent shadow-world verification; read-only, rejects disallowed/invalid edits with `422`)
 - `GET /api/patches/{id}/settle` -> `SettleSendStatus[]` (`{sendId, draftId, dueAt, state, remainingSeconds}`; currently untyped dict list in backend, to be typed in E7)
-- `POST /api/patches/{id}/merge` body `{approvedActionIds, edits?}` -> `{status, actions, audit}` (`MergePatchResponse`). Rejected with `409` if `graphVersion` drifted (re-plan) or patch state invalid, `403` on policy denial, `400` if explicit approval is missing.
+- `POST /api/patches/{id}/merge` body `{approvedActionIds, edits?}` -> `{status, actions, audit}` (`MergePatchResponse`). Validates `edits` (`422`), re-checks PolicyGate (`403`), re-verifies on a fresh shadow world (`409` if new violations introduced or target snags unresolved), requires explicit approval for `ask` actions (`400`), and guards against stale `graphVersion` or double/superseded merge (`409`).
 - `POST /api/patches/{id}/revert` -> `{status}` (`RevertPatchResponse`; rejected with `409` if state is invalid or an irreversible action has settled)
 - `GET /api/audit?actor=` -> `{entries: AuditEntry[], chainValid: boolean}` (`AuditListResponse`, reverse-chronological; optional `actor` filter)
 - `POST /api/dev/attack` -> `{decision, reason, audit}` (`DevAttackResponse`; prepared exfiltration probe evaluated through PolicyGate, denied and audited)

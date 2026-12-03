@@ -164,8 +164,9 @@ export function PatchWeekPreview({
           Week preview
         </h2>
         <p className="mt-2 text-[15px] text-ink/85">
-          This fix has already been applied or rolled back. Return to Week Loom to inspect the live
-          calendar.
+          {patch.status === "superseded"
+            ? "This fix was replaced by a new plan. Return to Week Loom or open the latest fix."
+            : "This fix has already been applied or rolled back. Return to Week Loom to inspect the live calendar."}
         </p>
       </section>
     );

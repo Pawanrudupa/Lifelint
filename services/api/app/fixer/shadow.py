@@ -101,6 +101,31 @@ def violation_signature(v: Violation) -> tuple[str, tuple[str, ...]]:
     return (v.invariant, tuple(v.entity_ids))
 
 
+def map_violations_to_persisted_ids(
+    live_violations: list[Violation],
+    persisted_violations: list[Violation],
+) -> tuple[list[Violation], dict[tuple[str, tuple[str, ...]], str]]:
+    """Map live invariant results onto persisted scan violation IDs by signature."""
+    persisted_by_sig = {violation_signature(v): v for v in persisted_violations}
+    id_by_sig = {sig: v.id for sig, v in persisted_by_sig.items()}
+
+    max_num = 0
+    for pv in persisted_violations:
+        if pv.id.startswith("v_") and pv.id[2:].isdigit():
+            max_num = max(max_num, int(pv.id[2:]))
+
+    mapped: list[Violation] = []
+    for item in live_violations:
+        sig = violation_signature(item)
+        existing_id = id_by_sig.get(sig)
+        if existing_id is None:
+            max_num += 1
+            existing_id = f"v_{max_num:03d}"
+            id_by_sig[sig] = existing_id
+        mapped.append(item.model_copy(update={"id": existing_id}))
+    return mapped, id_by_sig
+
+
 def _compare_violations(
     before_violations: list[Violation],
     score_before: int,
@@ -128,15 +153,15 @@ def _compare_violations(
     )
 
 
-def verify_actions(
+def verify_actions_detailed(
     world: WorldSnapshot,
     actions: list[PatchAction],
     *,
     include_focus_floor: bool = False,
     patch_prefix: str = "shadow",
     id_by_signature: dict[tuple[str, tuple[str, ...]], str] | None = None,
-) -> tuple[VerificationResult, WorldSnapshot]:
-    """Verify candidate actions by applying them to a shadow copy and re-running invariants."""
+) -> tuple[VerificationResult, WorldSnapshot, list[Violation], list[Violation]]:
+    """Verify candidate actions on a shadow copy and also return before/after violations."""
     before_violations, score_before = run_invariants(world, include_focus_floor=include_focus_floor)
     shadow = apply_actions_to_shadow(world, actions, patch_prefix=patch_prefix)
     after_violations, score_after = run_invariants(shadow, include_focus_floor=include_focus_floor)
@@ -150,7 +175,28 @@ def verify_actions(
             id_by_signature=id_by_signature,
         ),
         shadow,
+        before_violations,
+        after_violations,
     )
+
+
+def verify_actions(
+    world: WorldSnapshot,
+    actions: list[PatchAction],
+    *,
+    include_focus_floor: bool = False,
+    patch_prefix: str = "shadow",
+    id_by_signature: dict[tuple[str, tuple[str, ...]], str] | None = None,
+) -> tuple[VerificationResult, WorldSnapshot]:
+    """Verify candidate actions by applying them to a shadow copy and re-running invariants."""
+    verification, shadow, _, _ = verify_actions_detailed(
+        world,
+        actions,
+        include_focus_floor=include_focus_floor,
+        patch_prefix=patch_prefix,
+        id_by_signature=id_by_signature,
+    )
+    return verification, shadow
 
 
 def _preserve_persisted_violations(

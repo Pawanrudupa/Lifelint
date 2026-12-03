@@ -10,6 +10,7 @@ export type ApiEndpointKind =
   | "patches-list"
   | "patches-create"
   | "patch-get"
+  | "patch-preview"
   | "patch-settle"
   | "merge"
   | "revert"
@@ -86,7 +87,7 @@ export function mapHttpError(
   const { code: serverCode, message: serverMessage } = parseServerErrorBody(rawBody);
 
   if (status === 409) {
-    if (endpoint === "merge") {
+    if (endpoint === "merge" || endpoint === "patch-preview") {
       return new ApiError(409, "STALE_PATCH", "This plan is out of date. Review it again.");
     }
     if (endpoint === "revert") {
@@ -132,7 +133,11 @@ export function mapHttpError(
         serverMessage ?? "Couldn't run the safety check right now."
       );
     }
-    if (endpoint === "patches-plan" || endpoint === "patches-create") {
+    if (
+      endpoint === "patches-plan" ||
+      endpoint === "patches-create" ||
+      endpoint === "patch-preview"
+    ) {
       return new ApiError(400, "SCAN_REQUIRED", "Run an inspection first before planning patches.");
     }
     return new ApiError(

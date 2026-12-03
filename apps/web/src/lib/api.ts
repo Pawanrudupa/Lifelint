@@ -12,6 +12,7 @@ import type {
   PatchAction,
   PatchCreateRequest,
   PatchPlanRequest,
+  PatchPreviewResponse,
   RevertPatchResponse,
   ScanResponse,
   ScoreResponse,
@@ -41,6 +42,7 @@ import {
   type SampledEvalSummary,
   type SampledLoomResponse,
   type SampledMergePatchResponse,
+  type SampledPatchPreviewResponse,
   type SampledScanResponse,
 } from "@/lib/types";
 
@@ -52,6 +54,7 @@ export type {
   SampledEvalSummary,
   SampledLoomResponse,
   SampledMergePatchResponse,
+  SampledPatchPreviewResponse,
   SampledScanResponse,
 } from "@/lib/types";
 
@@ -66,6 +69,7 @@ export interface ApiClient {
   getPatches(): Promise<Sampled<ChangeSet>[]>;
   createPatch(req: PatchCreateRequest): Promise<Sampled<ChangeSet>>;
   getPatch(patchId: string): Promise<Sampled<ChangeSet>>;
+  getPatchPreview(patchId: string): Promise<SampledPatchPreviewResponse>;
   getPatchSettle(patchId: string): Promise<Sampled<SettleSendStatus>[]>;
   mergePatch(patchId: string, req?: MergePatchRequest): Promise<SampledMergePatchResponse>;
   revertPatch(patchId: string): Promise<Sampled<RevertPatchResponse>>;
@@ -144,6 +148,22 @@ function computeHealthScore(violations: readonly Violation[]): number {
     open.medium * SEVERITY_WEIGHTS.medium +
     open.low * SEVERITY_WEIGHTS.low;
   return Math.max(0, 100 - penalty);
+}
+
+function addMinutesPreservingOffset(iso: string, minutes: number): string {
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return iso;
+  const suffixMatch = iso.match(/(Z|[+-]\d{2}:\d{2})$/i);
+  const suffix = suffixMatch ? suffixMatch[1]! : "";
+  let offsetMinutes = 0;
+  if (suffix && suffix.toUpperCase() !== "Z") {
+    const sign = suffix.startsWith("-") ? -1 : 1;
+    const [hh, mm] = suffix.slice(1).split(":").map(Number);
+    offsetMinutes = sign * ((hh || 0) * 60 + (mm || 0));
+  }
+  const shifted = new Date(ms + minutes * 60_000 + offsetMinutes * 60_000);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${shifted.getUTCFullYear()}-${pad(shifted.getUTCMonth() + 1)}-${pad(shifted.getUTCDate())}T${pad(shifted.getUTCHours())}:${pad(shifted.getUTCMinutes())}:${pad(shifted.getUTCSeconds())}${suffix}`;
 }
 
 function normalizeEvalSummary(raw: Partial<EvalSummary> & { status?: string }): SampledEvalSummary {
@@ -300,6 +320,25 @@ export class HttpClient implements ApiClient {
       `/api/patches/${encodeURIComponent(patchId)}`
     );
     return markSample(data, false);
+  }
+
+  async getPatchPreview(patchId: string): Promise<SampledPatchPreviewResponse> {
+    const data = await this.requestJson<PatchPreviewResponse>(
+      "patch-preview",
+      `/api/patches/${encodeURIComponent(patchId)}/preview`
+    );
+    return {
+      ...data,
+      before: {
+        ...data.before,
+        violations: markSampleList(data.before.violations, false),
+      },
+      after: {
+        ...data.after,
+        violations: markSampleList(data.after.violations, false),
+      },
+      isSample: false,
+    };
   }
 
   async getPatchSettle(patchId: string): Promise<Sampled<SettleSendStatus>[]> {
@@ -624,6 +663,153 @@ export class FixtureClient implements ApiClient {
       throw mapHttpError(404, "patch-get", null);
     }
     return markSample(clone(patch), true);
+  }
+
+  async getPatchPreview(patchId: string): Promise<SampledPatchPreviewResponse> {
+    await sleep(this.latencyMs);
+    const patch = this.state.patches.find((item) => item.id === patchId);
+    if (!patch) {
+      throw mapHttpError(404, "patch-preview", null);
+    }
+    if (!this.state.hasScanned) {
+      throw mapHttpError(
+        400,
+        "patch-preview",
+        JSON.stringify({
+          error: { code: "HTTP_400", message: "Run POST /api/scan before previewing a patch." },
+        })
+      );
+    }
+    if (patch.status !== "proposed" || patch.graphVersion !== this.state.graphVersion) {
+      throw mapHttpError(
+        409,
+        "patch-preview",
+        JSON.stringify({
+          error: {
+            code: "HTTP_409",
+            message: `Patch ${patchId} is stale or no longer proposed; re-plan before previewing.`,
+          },
+        })
+      );
+    }
+
+    const beforeEvents = clone(this.state.loom.events);
+    const afterEvents = clone(this.state.loom.events);
+    const orderedActions = [...patch.actions].sort((a, b) => a.seq - b.seq);
+    const addedEventIds: string[] = [];
+    const movedEventIds: string[] = [];
+    const removedEventIds: string[] = [];
+    let draftCountAdded = 0;
+
+    orderedActions.forEach((action, index) => {
+      const seqNum = index + 1;
+      const args = action.args;
+      if (action.tool === "calendar_create_event") {
+        const createdId = `preview_${patch.id}_ev_${seqNum}`;
+        addedEventIds.push(createdId);
+        afterEvents.push({
+          id: createdId,
+          title: String(args.title ?? "Focus block"),
+          start: String(args.start ?? this.state.loom.now),
+          end: String(args.end ?? this.state.loom.now),
+          location: typeof args.location === "string" ? args.location : null,
+          movable: true,
+          kind: (args.kind as CalEvent["kind"]) ?? "work",
+          linkedFactId: typeof args.linked_fact_id === "string" ? args.linked_fact_id : null,
+        });
+      } else if (action.tool === "calendar_create_reminder") {
+        const createdId = `preview_${patch.id}_rem_${seqNum}`;
+        const at = String(args.at ?? this.state.loom.now);
+        addedEventIds.push(createdId);
+        afterEvents.push({
+          id: createdId,
+          title: String(args.title ?? "Reminder"),
+          start: at,
+          end: addMinutesPreservingOffset(at, 15),
+          location: null,
+          movable: true,
+          kind: "reminder",
+          linkedFactId: typeof args.linked_fact_id === "string" ? args.linked_fact_id : null,
+        });
+      } else if (action.tool === "calendar_move_event") {
+        const targetId = String(args.event_id ?? "");
+        const ev = afterEvents.find((item) => item.id === targetId);
+        if (ev) {
+          const nextStart = String(args.start ?? ev.start);
+          const nextEnd = String(args.end ?? ev.end);
+          if (ev.start !== nextStart || ev.end !== nextEnd) {
+            movedEventIds.push(ev.id);
+          }
+          ev.start = nextStart;
+          ev.end = nextEnd;
+        }
+      } else if (action.tool === "calendar_delete_event") {
+        const targetId = String(args.event_id ?? "");
+        const idx = afterEvents.findIndex((item) => item.id === targetId);
+        if (idx !== -1) {
+          removedEventIds.push(targetId);
+          afterEvents.splice(idx, 1);
+        }
+      } else if (action.tool === "mail_create_draft") {
+        draftCountAdded += 1;
+      }
+    });
+
+    const beforeViolations = clone(this.state.loom.violations).filter(
+      (v) => v.status === "open" || v.status === "patched"
+    );
+    const beforeScore = computeHealthScore(beforeViolations);
+    const resolvedSet = new Set(
+      patch.verification.resolves.length > 0 ? patch.verification.resolves : patch.violationIds
+    );
+    const resolves = beforeViolations
+      .map((v) => v.id)
+      .filter((id) => resolvedSet.has(id))
+      .sort();
+    const afterViolations = beforeViolations.filter((v) => !resolvedSet.has(v.id));
+    const afterScore = computeHealthScore(afterViolations);
+    const days = [...this.state.loom.days];
+    const priorProposedPatchIds = this.state.patches
+      .filter(
+        (candidate) =>
+          candidate.status === "proposed" &&
+          candidate.graphVersion === this.state.graphVersion &&
+          candidate.id < patch.id
+      )
+      .map((candidate) => candidate.id);
+
+    return {
+      patchId: patch.id,
+      now: this.state.loom.now,
+      graphVersion: this.state.graphVersion,
+      assumesIndependentWorld: true,
+      priorProposedPatchIds,
+      before: {
+        days,
+        events: beforeEvents,
+        score: beforeScore,
+        violations: markSampleList(beforeViolations, true),
+      },
+      after: {
+        days,
+        events: afterEvents,
+        score: afterScore,
+        violations: markSampleList(afterViolations, true),
+      },
+      verification: {
+        resolves,
+        introduces: [...patch.verification.introduces],
+        scoreBefore: beforeScore,
+        scoreAfter: afterScore,
+      },
+      diff: {
+        addedEventIds,
+        movedEventIds,
+        removedEventIds,
+        draftCountAdded,
+      },
+      isSample: true,
+    };
   }
 
   async getPatchSettle(patchId: string): Promise<Sampled<SettleSendStatus>[]> {

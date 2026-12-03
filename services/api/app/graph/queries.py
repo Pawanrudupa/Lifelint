@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -316,6 +317,13 @@ def load_patch(lifelint_db: Path, patch_id: str) -> ChangeSet | None:
         graph_version=int(row["graph_version"]),
         status=row["status"],
     )
+
+
+def week_days_for(now_iso: str) -> list[str]:
+    """Return the seven ISO date strings (Monday..Sunday) containing `now_iso`."""
+    now_dt = datetime.fromisoformat(now_iso).date()
+    monday = now_dt - timedelta(days=now_dt.weekday())
+    return [(monday + timedelta(days=i)).isoformat() for i in range(7)]
 
 
 def list_patches(lifelint_db: Path) -> list[ChangeSet]:

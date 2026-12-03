@@ -6,9 +6,18 @@ import copy
 from datetime import datetime, timedelta
 
 from app.graph.builder import compute_edges
+from app.graph.queries import to_cal_events, week_days_for
 from app.graph.world import DraftRecord, EventRecord, WorldSnapshot
 from app.invariants.registry import run_invariants
-from app.models import PatchAction, VerificationResult, Violation
+from app.models import (
+    ChangeSet,
+    PatchAction,
+    PatchPreviewDiff,
+    PatchPreviewResponse,
+    PreviewWorldState,
+    VerificationResult,
+    Violation,
+)
 
 
 def apply_actions_to_shadow(
@@ -88,6 +97,33 @@ def violation_signature(v: Violation) -> tuple[str, tuple[str, ...]]:
     return (v.invariant, tuple(v.entity_ids))
 
 
+def _compare_violations(
+    before_violations: list[Violation],
+    score_before: int,
+    after_violations: list[Violation],
+    score_after: int,
+    id_by_signature: dict[tuple[str, tuple[str, ...]], str] | None = None,
+) -> VerificationResult:
+    sig_to_id = id_by_signature or {violation_signature(v): v.id for v in before_violations}
+    before_sigs = {violation_signature(v) for v in before_violations}
+    after_sigs = {violation_signature(v) for v in after_violations}
+
+    resolves = [sig_to_id.get(sig, sig[0]) for sig in before_sigs if sig not in after_sigs]
+    resolves.sort()
+    introduces = [
+        f"{v.invariant}:{','.join(v.entity_ids)}"
+        for v in after_violations
+        if violation_signature(v) not in before_sigs
+    ]
+
+    return VerificationResult(
+        resolves=resolves,
+        introduces=introduces,
+        score_before=score_before,
+        score_after=score_after,
+    )
+
+
 def verify_actions(
     world: WorldSnapshot,
     actions: list[PatchAction],
@@ -101,24 +137,124 @@ def verify_actions(
     shadow = apply_actions_to_shadow(world, actions, patch_prefix=patch_prefix)
     after_violations, score_after = run_invariants(shadow, include_focus_floor=include_focus_floor)
 
-    sig_to_id = id_by_signature or {violation_signature(v): v.id for v in before_violations}
-    before_sigs = {violation_signature(v) for v in before_violations}
-    after_sigs = {violation_signature(v) for v in after_violations}
-
-    resolves = [sig_to_id.get(sig, sig[0]) for sig in before_sigs if sig not in after_sigs]
-    resolves.sort()
-    introduces = [
-        f"{v.invariant}:{','.join(v.entity_ids)}"
-        for v in after_violations
-        if violation_signature(v) not in before_sigs
-    ]
-
     return (
-        VerificationResult(
-            resolves=resolves,
-            introduces=introduces,
-            score_before=score_before,
-            score_after=score_after,
+        _compare_violations(
+            before_violations,
+            score_before,
+            after_violations,
+            score_after,
+            id_by_signature=id_by_signature,
         ),
         shadow,
+    )
+
+
+def _preserve_persisted_violations(
+    violations: list[Violation],
+    persisted_by_sig: dict[tuple[str, tuple[str, ...]], Violation],
+    *,
+    synthetic_prefix: str,
+) -> list[Violation]:
+    mapped: list[Violation] = []
+    extra_idx = 1
+    for item in violations:
+        sig = violation_signature(item)
+        matched = persisted_by_sig.get(sig)
+        if matched is not None:
+            mapped.append(matched.model_copy(update={"status": "open"}))
+        else:
+            mapped.append(item.model_copy(update={"id": f"{synthetic_prefix}_{extra_idx}"}))
+            extra_idx += 1
+    return mapped
+
+
+def build_patch_preview(
+    *,
+    world: WorldSnapshot,
+    patch: ChangeSet,
+    all_patches: list[ChangeSet],
+    persisted_violations: list[Violation],
+    include_focus_floor: bool = False,
+) -> PatchPreviewResponse:
+    """Compute a read-only before/after week projection for `patch` on `world`."""
+    persisted_by_sig = {violation_signature(v): v for v in persisted_violations}
+    id_by_sig = {sig: v.id for sig, v in persisted_by_sig.items()}
+
+    raw_before_violations, score_before = run_invariants(
+        world, include_focus_floor=include_focus_floor
+    )
+    shadow = apply_actions_to_shadow(world, patch.actions, patch_prefix=f"preview_{patch.id}")
+    raw_after_violations, score_after = run_invariants(
+        shadow, include_focus_floor=include_focus_floor
+    )
+
+    verification = _compare_violations(
+        raw_before_violations,
+        score_before,
+        raw_after_violations,
+        score_after,
+        id_by_signature=id_by_sig,
+    )
+
+    before_violations = _preserve_persisted_violations(
+        raw_before_violations,
+        persisted_by_sig,
+        synthetic_prefix=f"before_{patch.id}",
+    )
+    after_violations = _preserve_persisted_violations(
+        raw_after_violations,
+        persisted_by_sig,
+        synthetic_prefix=f"preview_{patch.id}_v",
+    )
+
+    before_by_id = {ev.id: ev for ev in world.events}
+    after_by_id = {ev.id: ev for ev in shadow.events}
+    added_event_ids = [ev.id for ev in shadow.events if ev.id not in before_by_id]
+    removed_event_ids = [ev.id for ev in world.events if ev.id not in after_by_id]
+    moved_event_ids = [
+        ev.id
+        for ev in shadow.events
+        if ev.id in before_by_id
+        and (
+            ev.start != before_by_id[ev.id].start
+            or ev.end != before_by_id[ev.id].end
+            or ev.location != before_by_id[ev.id].location
+        )
+    ]
+    draft_count_added = max(0, len(shadow.drafts) - len(world.drafts))
+
+    prior_proposed_patch_ids = [
+        candidate.id
+        for candidate in all_patches
+        if candidate.status == "proposed"
+        and candidate.graph_version == world.graph_version
+        and candidate.id < patch.id
+    ]
+    days = week_days_for(world.now)
+
+    return PatchPreviewResponse(
+        patch_id=patch.id,
+        now=world.now,
+        graph_version=world.graph_version,
+        assumes_independent_world=True,
+        prior_proposed_patch_ids=prior_proposed_patch_ids,
+        before=PreviewWorldState(
+            days=days,
+            events=to_cal_events(world.events),
+            score=score_before,
+            violations=before_violations,
+        ),
+        after=PreviewWorldState(
+            days=days,
+            events=to_cal_events(shadow.events),
+            score=score_after,
+            violations=after_violations,
+        ),
+        verification=verification,
+        diff=PatchPreviewDiff(
+            added_event_ids=added_event_ids,
+            moved_event_ids=moved_event_ids,
+            removed_event_ids=removed_event_ids,
+            draft_count_added=draft_count_added,
+        ),
     )

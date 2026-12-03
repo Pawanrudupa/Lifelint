@@ -199,6 +199,8 @@ const PAIRS = [
   { name: "snag (#B3123F) on apricot-wash/60 over cotton (removed preview item)", fg: C.snag, bg: blend(C["apricot-wash"], C.cotton, 0.60), min: 4.5, where: "PatchWeekPreview removed event badge" },
   { name: "ink on apricot-wash/80 over paper (stitch approval checkbox)", fg: C.ink, bg: blend(C["apricot-wash"], C.paper, 0.80), min: 4.5, where: "StitchPlan ask approval checkbox" },
   { name: "paper on healed (approved stitch knot)", fg: C.paper, bg: C.healed, min: 4.5, where: "StitchPlan approved action knot" },
+  { name: "snag (#B3123F) on cotton (dialog validation & input error)", fg: C.snag, bg: C.cotton, min: 4.5, where: "ActionEditDialog inline error" },
+  { name: "ink/75 on paper (dialog hints & counters)", fg: blend(C.ink, C.paper, 0.75), bg: C.paper, min: 4.5, where: "ActionEditDialog hints & counters, StitchPlan Changed from" },
   { name: "paper on ink (TopAtelierBar ticker)", fg: C.paper, bg: C.ink, min: 4.5, where: "TopAtelierBar ticker" },
   { name: "ink/70 on cotton (disabled button text)", fg: blend(C.ink, C.cotton, 0.70), bg: C.cotton, min: 4.5, where: ".tactile-btn:disabled" },
   { name: "ink/70 on paper (unlit snag card & meta keys)", fg: blend(C.ink, C.paper, 0.70), bg: C.paper, min: 4.5, where: "InspectionWorkbench unlit, FlatlayCard, error.tsx" },

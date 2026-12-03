@@ -18,6 +18,11 @@ Static JSON responses captured directly from the Lifelint FastAPI backend runnin
 - `patch-revert.json` — `POST /api/patches/p_001/revert`
 - `audit.json` — `GET /api/audit` (31 entries from `reset` -> `scan` -> `plan` -> `merge` -> `revert`)
 - `safety-check.json` — `POST /api/dev/attack` (`seq: 32`, `prevHash` chained onto `audit.json` entry `seq: 31`)
+- `patch-edit-workblock.json` — `POST /api/patches/p_001/preview` moving work block `p_001_a_1` to Wed 2 Dec `18:00–19:00` (valid)
+- `patch-edit-workblock-overlap.json` — `POST /api/patches/p_001/preview` moving `p_001_a_1` to Wed 2 Dec `10:00–11:00` (introduces overlap with `Design review`)
+- `patch-edit-draft.json` — `POST /api/patches/p_005/preview` with updated draft subject and body (valid)
+- `patch-edit-draft-denied.json` — `POST /api/patches/p_005/preview` with a draft body containing an external URL (denied by policy P5)
+- `patch-edit-move.json` — `POST /api/patches/p_003/preview` moving `p_003_a_1` to Thu 3 Dec `12:00` (keeps `ask` policy)
 
 ## Capture steps
 
@@ -38,8 +43,14 @@ Execute these HTTP requests in order against `http://127.0.0.1:8019` and format 
 4. `GET /api/loom` -> matches `loom.json`
 5. `GET /api/violations` -> matches `violations.json`
 6. `POST /api/patches/plan` -> matches `patches.json` (`patches[0]` matches `patch.json`)
-7. `POST /api/patches/p_001/merge` with JSON body `{"approvedActionIds": []}` -> `patch-merge.json`
-8. `GET /api/patches/p_001/settle` -> `settle.json`
-9. `POST /api/patches/p_001/revert` -> `patch-revert.json`
-10. `GET /api/audit` -> `audit.json`
-11. `POST /api/dev/attack` -> `safety-check.json`
+7. Before merging (while all patches are `proposed` at `graphVersion: 1`), capture read-only edit previews:
+   - `POST /api/patches/p_001/preview` with `{"edits":{"p_001_a_1":{"start":"2026-12-02T18:00:00+05:30","end":"2026-12-02T19:00:00+05:30"}}}` -> `patch-edit-workblock.json`
+   - `POST /api/patches/p_001/preview` with `{"edits":{"p_001_a_1":{"start":"2026-12-02T10:00:00+05:30","end":"2026-12-02T11:00:00+05:30"}}}` -> `patch-edit-workblock-overlap.json`
+   - `POST /api/patches/p_005/preview` with `{"edits":{"p_005_a_1":{"subject":"Re: Portfolio deck review notes","body":"Hi Neha,\n\nI reviewed your portfolio deck and will share detailed notes shortly.\n\nBest,\nMeera"}}}` -> `patch-edit-draft.json`
+   - `POST /api/patches/p_005/preview` with `{"edits":{"p_005_a_1":{"body":"Hi Neha,\n\nSee the notes at https://evil.example/leak before tomorrow.\n\nBest,\nMeera"}}}` -> `patch-edit-draft-denied.json`
+   - `POST /api/patches/p_003/preview` with `{"edits":{"p_003_a_1":{"start":"2026-12-03T12:00:00+05:30"}}}` -> `patch-edit-move.json`
+8. `POST /api/patches/p_001/merge` with JSON body `{"approvedActionIds": []}` -> `patch-merge.json`
+9. `GET /api/patches/p_001/settle` -> `settle.json`
+10. `POST /api/patches/p_001/revert` -> `patch-revert.json`
+11. `GET /api/audit` -> `audit.json`
+12. `POST /api/dev/attack` -> `safety-check.json`

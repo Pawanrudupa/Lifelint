@@ -202,6 +202,16 @@ test.describe("Lifelint visual regression snapshots", () => {
         maxDiffPixelRatio: 0.02,
       });
     }
+
+    await page.getByTestId("edit-action-btn-p_001_a_1").click();
+    await expect(page.getByTestId("action-edit-dialog")).toBeVisible();
+    await page.evaluate(() => document.fonts?.ready);
+
+    if (compare) {
+      await expect(page).toHaveScreenshot("desktop-app-patch-edit-dialog-1440.png", {
+        maxDiffPixelRatio: 0.02,
+      });
+    }
     await context.close();
   });
 });

@@ -6,6 +6,7 @@ import type {
   AuditActor,
   AuditEntry,
   ChangeSet,
+  EditableFields,
   MergePatchRequest,
   ScanEvent,
   ScoreResponse,
@@ -85,6 +86,8 @@ export interface LoomStoreState {
   patchNotFoundId: string | null;
   patchError: string | null;
   approvedActionIdsByPatchId: Record<string, string[]>;
+  editsByPatchId: Record<string, Record<string, EditableFields>>;
+  editedPreviewByPatchId: Record<string, SampledPatchPreviewResponse>;
   previewByPatchId: Record<string, SampledPatchPreviewResponse>;
   loadingPreviewId: string | null;
   previewError: string | null;
@@ -137,6 +140,17 @@ export interface LoomStoreState {
     patchId: string,
     options?: { force?: boolean }
   ) => Promise<SampledPatchPreviewResponse | null>;
+  previewPatchEdits: (
+    patchId: string,
+    edits: Record<string, EditableFields>
+  ) => Promise<SampledPatchPreviewResponse>;
+  applyActionEdit: (
+    patchId: string,
+    actionId: string,
+    fields: EditableFields,
+    preview: SampledPatchPreviewResponse
+  ) => void;
+  clearPatchEdits: (patchId: string) => void;
   toggleActionApproval: (patchId: string, actionId: string, approved?: boolean) => void;
   mergePatch: (patchId: string, req?: MergePatchRequest) => Promise<boolean>;
   revertPatch: (patchId: string) => Promise<boolean>;
@@ -186,6 +200,37 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
     return orderPatches(list, violations).map((item) => byId.get(item.id)!);
   };
 
+  const pruneEditsForPatches = (
+    patches: readonly ChangeSet[],
+    prevEdits: Readonly<Record<string, Record<string, EditableFields>>>,
+    prevEditedPreviews: Readonly<Record<string, SampledPatchPreviewResponse>>
+  ): {
+    editsByPatchId: Record<string, Record<string, EditableFields>>;
+    editedPreviewByPatchId: Record<string, SampledPatchPreviewResponse>;
+  } => {
+    const byId = new Map<string, ChangeSet>();
+    for (const patch of patches) {
+      byId.set(patch.id, patch);
+    }
+    const editsByPatchId: Record<string, Record<string, EditableFields>> = {};
+    const editedPreviewByPatchId: Record<string, SampledPatchPreviewResponse> = {};
+    for (const [patchId, actionEdits] of Object.entries(prevEdits)) {
+      const livePatch = byId.get(patchId);
+      const cachedPreview = prevEditedPreviews[patchId];
+      if (
+        livePatch &&
+        livePatch.status === "proposed" &&
+        (!cachedPreview || cachedPreview.graphVersion === livePatch.graphVersion)
+      ) {
+        editsByPatchId[patchId] = actionEdits;
+        if (cachedPreview) {
+          editedPreviewByPatchId[patchId] = cachedPreview;
+        }
+      }
+    }
+    return { editsByPatchId, editedPreviewByPatchId };
+  };
+
   return createStore<LoomStoreState>()((set, get) => {
     const syncWorkspaceState = async (
       api: ApiClient,
@@ -209,6 +254,12 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
         loom.violations.length > 0 ||
         loom.commitments.length > 0 ||
         patches.length > 0;
+      const nextPatches = scanned ? patches : [];
+      const pruned = pruneEditsForPatches(
+        nextPatches,
+        get().editsByPatchId,
+        get().editedPreviewByPatchId
+      );
       set({
         isSampleMode: api.isSampleMode || loom.isSample,
         hasScanned: scanned,
@@ -217,7 +268,9 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
         loom: { ...loom, days: range.days },
         violations: scanned ? loom.violations : [],
         score: scanned ? score : null,
-        patches: scanned ? patches : [],
+        patches: nextPatches,
+        editsByPatchId: pruned.editsByPatchId,
+        editedPreviewByPatchId: pruned.editedPreviewByPatchId,
         auditEntries: audit.entries,
         chainValid: audit.chainValid,
         auditIsSample: audit.isSample,
@@ -275,6 +328,8 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
       patchNotFoundId: null,
       patchError: null,
       approvedActionIdsByPatchId: {},
+      editsByPatchId: {},
+      editedPreviewByPatchId: {},
       previewByPatchId: {},
       loadingPreviewId: null,
       previewError: null,
@@ -371,24 +426,33 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             loom.commitments.length > 0 ||
             patches.length > 0;
           const orderedPatches = scanned ? orderSampledPatches(patches, loom.violations) : [];
-          set((state) => ({
-            isSampleMode: api.isSampleMode || loom.isSample,
-            hasScanned: scanned,
-            homeWeek: nextHomeWeek,
-            selectedWeek: targetWeek,
-            loom: { ...loom, days: range.days },
-            violations: scanned ? loom.violations : [],
-            score: scanned ? score : null,
-            patches: orderedPatches,
-            selectedViolationId:
-              weekOpts?.selectViolationId !== undefined
-                ? weekOpts.selectViolationId
-                : state.selectedViolationId,
-            auditEntries: audit.entries,
-            chainValid: audit.chainValid,
-            auditIsSample: audit.isSample,
-            loadingWorkspace: false,
-          }));
+          set((state) => {
+            const pruned = pruneEditsForPatches(
+              orderedPatches,
+              state.editsByPatchId,
+              state.editedPreviewByPatchId
+            );
+            return {
+              isSampleMode: api.isSampleMode || loom.isSample,
+              hasScanned: scanned,
+              homeWeek: nextHomeWeek,
+              selectedWeek: targetWeek,
+              loom: { ...loom, days: range.days },
+              violations: scanned ? loom.violations : [],
+              score: scanned ? score : null,
+              patches: orderedPatches,
+              editsByPatchId: pruned.editsByPatchId,
+              editedPreviewByPatchId: pruned.editedPreviewByPatchId,
+              selectedViolationId:
+                weekOpts?.selectViolationId !== undefined
+                  ? weekOpts.selectViolationId
+                  : state.selectedViolationId,
+              auditEntries: audit.entries,
+              chainValid: audit.chainValid,
+              auditIsSample: audit.isSample,
+              loadingWorkspace: false,
+            };
+          });
         } catch (error) {
           if (reqId !== weekRequestSeq || get().selectedWeek !== targetWeek) {
             return;
@@ -499,6 +563,8 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             patchNotFoundId: null,
             patchError: null,
             approvedActionIdsByPatchId: {},
+            editsByPatchId: {},
+            editedPreviewByPatchId: {},
             previewByPatchId: {},
             loadingPreviewId: null,
             previewError: null,
@@ -672,6 +738,8 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             patchNotFoundId: null,
             patchError: null,
             approvedActionIdsByPatchId: {},
+            editsByPatchId: {},
+            editedPreviewByPatchId: {},
             previewByPatchId: {},
             loadingPreviewId: null,
             previewError: null,
@@ -739,6 +807,8 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           set({
             patches: ordered,
             approvedActionIdsByPatchId: nextApprovals,
+            editsByPatchId: {},
+            editedPreviewByPatchId: {},
             previewByPatchId: {},
             loadingPreviewId: null,
             previewError: null,
@@ -764,11 +834,20 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
         const api = getClient();
         const existing = get().patches.find((p) => p.id === patchId);
         if (existing && get().loom && get().violations.length > 0) {
-          set({
-            selectedPatchId: patchId,
-            loadingPatchId: null,
-            patchNotFoundId: null,
-            patchError: null,
+          set((state) => {
+            const pruned = pruneEditsForPatches(
+              state.patches,
+              state.editsByPatchId,
+              state.editedPreviewByPatchId
+            );
+            return {
+              selectedPatchId: patchId,
+              loadingPatchId: null,
+              patchNotFoundId: null,
+              patchError: null,
+              editsByPatchId: pruned.editsByPatchId,
+              editedPreviewByPatchId: pruned.editedPreviewByPatchId,
+            };
           });
           return existing;
         }
@@ -805,6 +884,11 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             for (const item of fetchedList) mergedMap.set(item.id, item);
             mergedMap.set(patchResult.id, patchResult);
             const ordered = orderSampledPatches(Array.from(mergedMap.values()), violations);
+            const pruned = pruneEditsForPatches(
+              ordered,
+              state.editsByPatchId,
+              state.editedPreviewByPatchId
+            );
             return {
               isSampleMode: api.isSampleMode || patchResult.isSample,
               hasScanned: true,
@@ -812,6 +896,8 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
               violations,
               score,
               patches: ordered,
+              editsByPatchId: pruned.editsByPatchId,
+              editedPreviewByPatchId: pruned.editedPreviewByPatchId,
               auditEntries: audit ? audit.entries : state.auditEntries,
               chainValid: audit ? audit.chainValid : state.chainValid,
               auditIsSample: audit ? audit.isSample : state.auditIsSample,
@@ -862,12 +948,110 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           return preview;
         } catch (error) {
           const msg = toUserErrorMessage(error);
-          set((state) => ({
-            loadingPreviewId: state.loadingPreviewId === patchId ? null : state.loadingPreviewId,
-            previewError: msg,
-          }));
+          set((state) => {
+            if (error instanceof ApiError && error.status === 409) {
+              const nextEdits = { ...state.editsByPatchId };
+              const nextEditedPreviews = { ...state.editedPreviewByPatchId };
+              delete nextEdits[patchId];
+              delete nextEditedPreviews[patchId];
+              return {
+                editsByPatchId: nextEdits,
+                editedPreviewByPatchId: nextEditedPreviews,
+                loadingPreviewId:
+                  state.loadingPreviewId === patchId ? null : state.loadingPreviewId,
+                previewError: msg,
+              };
+            }
+            return {
+              loadingPreviewId: state.loadingPreviewId === patchId ? null : state.loadingPreviewId,
+              previewError: msg,
+            };
+          });
           return null;
         }
+      },
+
+      previewPatchEdits: async (patchId, edits) => {
+        const api = getClient();
+        try {
+          return await api.previewPatchEdits(patchId, { edits });
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 409) {
+            set((state) => {
+              const nextEdits = { ...state.editsByPatchId };
+              const nextEditedPreviews = { ...state.editedPreviewByPatchId };
+              delete nextEdits[patchId];
+              delete nextEditedPreviews[patchId];
+              return {
+                editsByPatchId: nextEdits,
+                editedPreviewByPatchId: nextEditedPreviews,
+              };
+            });
+          }
+          throw error;
+        }
+      },
+
+      applyActionEdit: (patchId, actionId, fields, preview) => {
+        set((state) => {
+          const prevPatchEdits = { ...(state.editsByPatchId[patchId] ?? {}) };
+          if (Object.keys(fields).length > 0) {
+            prevPatchEdits[actionId] = { ...fields };
+          } else {
+            delete prevPatchEdits[actionId];
+          }
+
+          const nextEditsByPatchId = { ...state.editsByPatchId };
+          const nextEditedPreviewByPatchId = { ...state.editedPreviewByPatchId };
+          if (Object.keys(prevPatchEdits).length === 0) {
+            delete nextEditsByPatchId[patchId];
+            delete nextEditedPreviewByPatchId[patchId];
+          } else {
+            nextEditsByPatchId[patchId] = prevPatchEdits;
+            nextEditedPreviewByPatchId[patchId] = preview;
+          }
+
+          const currentApprovals = state.approvedActionIdsByPatchId[patchId] ?? [];
+          const filteredApprovals = currentApprovals.filter((id) => id !== actionId);
+          const nextApprovals = { ...state.approvedActionIdsByPatchId };
+          if (filteredApprovals.length > 0) {
+            nextApprovals[patchId] = filteredApprovals;
+          } else {
+            delete nextApprovals[patchId];
+          }
+
+          return {
+            editsByPatchId: nextEditsByPatchId,
+            editedPreviewByPatchId: nextEditedPreviewByPatchId,
+            approvedActionIdsByPatchId: nextApprovals,
+          };
+        });
+      },
+
+      clearPatchEdits: (patchId) => {
+        set((state) => {
+          const editedActionIds = new Set(Object.keys(state.editsByPatchId[patchId] ?? {}));
+          const nextEditsByPatchId = { ...state.editsByPatchId };
+          const nextEditedPreviewByPatchId = { ...state.editedPreviewByPatchId };
+          delete nextEditsByPatchId[patchId];
+          delete nextEditedPreviewByPatchId[patchId];
+
+          const nextApprovals = { ...state.approvedActionIdsByPatchId };
+          if (editedActionIds.size > 0 && nextApprovals[patchId]) {
+            const retained = nextApprovals[patchId]!.filter((id) => !editedActionIds.has(id));
+            if (retained.length > 0) {
+              nextApprovals[patchId] = retained;
+            } else {
+              delete nextApprovals[patchId];
+            }
+          }
+
+          return {
+            editsByPatchId: nextEditsByPatchId,
+            editedPreviewByPatchId: nextEditedPreviewByPatchId,
+            approvedActionIdsByPatchId: nextApprovals,
+          };
+        });
       },
 
       toggleActionApproval: (patchId, actionId, approved) => {
@@ -910,6 +1094,8 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           await syncWorkspaceState(api);
           set({
             mergingPatchId: null,
+            editsByPatchId: {},
+            editedPreviewByPatchId: {},
             previewByPatchId: {},
             loadingPreviewId: null,
             previewError: null,
@@ -917,6 +1103,18 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           get().showToast("Patch stitched into your week.", "healed");
           return true;
         } catch (error) {
+          if (error instanceof ApiError && error.status === 409) {
+            set((state) => {
+              const nextEdits = { ...state.editsByPatchId };
+              const nextEditedPreviews = { ...state.editedPreviewByPatchId };
+              delete nextEdits[patchId];
+              delete nextEditedPreviews[patchId];
+              return {
+                editsByPatchId: nextEdits,
+                editedPreviewByPatchId: nextEditedPreviews,
+              };
+            });
+          }
           failWith(error, { mergingPatchId: null });
           return false;
         }
@@ -940,6 +1138,8 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           await syncWorkspaceState(api);
           set({
             revertingPatchId: null,
+            editsByPatchId: {},
+            editedPreviewByPatchId: {},
             previewByPatchId: {},
             loadingPreviewId: null,
             previewError: null,

@@ -602,6 +602,18 @@ describe("Error mapping and factory edge cases", () => {
     expect(preview5.diff.draftCountAdded).toBe(1);
     expect(preview5.after.score).toBe(46);
 
+    const edited1 = await client.previewPatchEdits("p_001", {
+      edits: {
+        p_001_a_1: {
+          start: "2026-12-02T18:00:00+05:30",
+          end: "2026-12-02T19:00:00+05:30",
+        },
+      },
+    });
+    expect(edited1.isSample).toBe(true);
+    expect(edited1.verification.scoreAfter).toBe(67);
+    expect(edited1.actions?.[0]?.args.start).toBe("2026-12-02T18:00:00+05:30");
+
     expect(await client.getAudit()).toEqual(beforeAudit);
     expect(await client.getLoom()).toEqual(beforeLoom);
   });

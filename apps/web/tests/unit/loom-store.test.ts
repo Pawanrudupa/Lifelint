@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import auditFixture from "@contracts/fixtures/audit.json";
 import loomFixture from "@contracts/fixtures/loom.json";
+import patchEditMoveFixture from "@contracts/fixtures/patch-edit-move.json";
+import patchEditWorkblockFixture from "@contracts/fixtures/patch-edit-workblock.json";
 import patchMergeFixture from "@contracts/fixtures/patch-merge.json";
 import patchesFixture from "@contracts/fixtures/patches.json";
 import scanFixture from "@contracts/fixtures/scan.json";
@@ -697,5 +699,55 @@ describe("loomStore", () => {
     expect(store.getState().toast).toBeNull();
     store.getState().setActiveRoute("/app");
     expect(store.getState().toast).toBeNull();
+  });
+
+  it("tracks action edits, clears approvals on edit, supports undo, and clears on stale/re-plan/reset", async () => {
+    const client = new FixtureClient({ latencyMs: 0, initialScanned: true });
+    const store = createLoomStore({ client });
+    await store.getState().loadWorkspace();
+
+    // Approve p_003_a_1, then apply a tested edit -> approval for p_003_a_1 is cleared
+    store.getState().toggleActionApproval("p_003", "p_003_a_1", true);
+    expect(store.getState().approvedActionIdsByPatchId["p_003"]).toEqual(["p_003_a_1"]);
+
+    const moveEdit = { start: "2026-12-03T12:00:00+05:30" };
+    const movePreview = await store.getState().previewPatchEdits("p_003", { p_003_a_1: moveEdit });
+    expect(movePreview.verification).toEqual(patchEditMoveFixture.verification);
+    store.getState().applyActionEdit("p_003", "p_003_a_1", moveEdit, movePreview);
+
+    expect(store.getState().editsByPatchId["p_003"]).toEqual({ p_003_a_1: moveEdit });
+    expect(store.getState().editedPreviewByPatchId["p_003"]).toEqual(movePreview);
+    expect(store.getState().approvedActionIdsByPatchId["p_003"]).toBeUndefined();
+
+    // Undo my edits clears edits and edited preview cleanly
+    store.getState().clearPatchEdits("p_003");
+    expect(store.getState().editsByPatchId["p_003"]).toBeUndefined();
+    expect(store.getState().editedPreviewByPatchId["p_003"]).toBeUndefined();
+
+    // Apply edit to p_001, then re-plan clears all pending edits
+    const wbEdit = { start: "2026-12-02T18:00:00+05:30", end: "2026-12-02T19:00:00+05:30" };
+    const wbPreview = await store.getState().previewPatchEdits("p_001", { p_001_a_1: wbEdit });
+    expect(wbPreview.verification).toEqual(patchEditWorkblockFixture.verification);
+    store.getState().applyActionEdit("p_001", "p_001_a_1", wbEdit, wbPreview);
+    expect(store.getState().editsByPatchId["p_001"]).toEqual({ p_001_a_1: wbEdit });
+
+    await store.getState().planFixes();
+    expect(store.getState().editsByPatchId).toEqual({});
+    expect(store.getState().editedPreviewByPatchId).toEqual({});
+
+    // Apply edit again, then simulate stale 409 on preview -> edits cleared automatically
+    store.getState().applyActionEdit("p_001", "p_001_a_1", wbEdit, wbPreview);
+    vi.spyOn(client, "getPatchPreview").mockRejectedValueOnce(
+      new ApiError(409, "STALE_PATCH", "This plan is out of date. Review it again.")
+    );
+    await store.getState().fetchPatchPreview("p_001", { force: true });
+    expect(store.getState().editsByPatchId["p_001"]).toBeUndefined();
+    expect(store.getState().editedPreviewByPatchId["p_001"]).toBeUndefined();
+
+    // Reset workspace also clears edits cleanly
+    store.getState().applyActionEdit("p_001", "p_001_a_1", wbEdit, wbPreview);
+    await store.getState().resetWorkspace();
+    expect(store.getState().editsByPatchId).toEqual({});
+    expect(store.getState().editedPreviewByPatchId).toEqual({});
   });
 });

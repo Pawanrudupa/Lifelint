@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import type { EditableFields, PatchAction } from "@contracts/types";
 import { CareLabel } from "@/components/CareLabel";
 import { SnagKnotMark } from "@/components/RisoIllustrations";
+import { ActionEditDialog } from "@/components/app/ActionEditDialog";
 import { AppShell } from "@/components/app/AppShell";
 import { PatchWeekPreview } from "@/components/app/PatchWeekPreview";
 import { StitchPlan } from "@/components/app/StitchPlan";
@@ -14,6 +16,7 @@ import { weekContaining } from "@/lib/weeks";
 import { useLoomStore } from "@/store/loomStore";
 
 const EMPTY_APPROVALS: readonly string[] = [];
+const EMPTY_EDITS: Record<string, EditableFields> = {};
 
 export function AppPatchView({ patchId }: { patchId: string }) {
   const loom = useLoomStore((s) => s.loom);
@@ -23,6 +26,8 @@ export function AppPatchView({ patchId }: { patchId: string }) {
   const patchNotFoundId = useLoomStore((s) => s.patchNotFoundId);
   const patchError = useLoomStore((s) => s.patchError);
   const preview = useLoomStore((s) => s.previewByPatchId[patchId] ?? null);
+  const editedPreview = useLoomStore((s) => s.editedPreviewByPatchId[patchId] ?? null);
+  const patchEdits = useLoomStore((s) => s.editsByPatchId[patchId] ?? EMPTY_EDITS);
   const loadingPreview = useLoomStore((s) => s.loadingPreviewId === patchId);
   const previewError = useLoomStore((s) => s.previewError);
   const isSampleMode = useLoomStore((s) => s.isSampleMode);
@@ -31,9 +36,16 @@ export function AppPatchView({ patchId }: { patchId: string }) {
   );
   const fetchPatch = useLoomStore((s) => s.fetchPatch);
   const fetchPatchPreview = useLoomStore((s) => s.fetchPatchPreview);
+  const previewPatchEdits = useLoomStore((s) => s.previewPatchEdits);
+  const applyActionEdit = useLoomStore((s) => s.applyActionEdit);
+  const clearPatchEdits = useLoomStore((s) => s.clearPatchEdits);
   const toggleActionApproval = useLoomStore((s) => s.toggleActionApproval);
 
   const headingRef = useRef<HTMLHeadingElement | null>(null);
+  const [editingTarget, setEditingTarget] = useState<{
+    action: PatchAction;
+    triggerEl: HTMLElement | null;
+  } | null>(null);
 
   const patch = useMemo(
     () => patches.find((item) => item.id === patchId) ?? null,
@@ -72,10 +84,15 @@ export function AppPatchView({ patchId }: { patchId: string }) {
     }
   }, [isNotFound, patch]);
 
+  const hasEdits = Boolean(editedPreview && Object.keys(patchEdits).length > 0);
+  const activePreview = hasEdits ? editedPreview : preview;
+  const effectiveVerification =
+    hasEdits && editedPreview ? editedPreview.verification : (patch?.verification ?? null);
+
   const orderedSnags = useMemo(() => orderSnags(violations), [violations]);
   const resolvedItems = useMemo(() => {
-    if (!patch) return [];
-    return patch.verification.resolves.map((violationId) => {
+    if (!patch || !effectiveVerification) return [];
+    return effectiveVerification.resolves.map((violationId) => {
       const matched = orderedSnags.find((s) => s.violation.id === violationId) ?? null;
       const snagWeek = matched?.violation.dueAt ? weekContaining(matched.violation.dueAt) : null;
       const params = new URLSearchParams();
@@ -89,7 +106,7 @@ export function AppPatchView({ patchId }: { patchId: string }) {
         href: `/app?${params.toString()}`,
       };
     });
-  }, [orderedSnags, patch]);
+  }, [effectiveVerification, orderedSnags, patch]);
 
   const rationales = useMemo(() => {
     if (!patch) return [];
@@ -98,21 +115,33 @@ export function AppPatchView({ patchId }: { patchId: string }) {
       .filter((r) => r.length > 0);
   }, [patch]);
 
-  const introducesCount = patch?.verification.introduces.length ?? 0;
+  const introducesCount = effectiveVerification?.introduces.length ?? 0;
   const planPosition = useMemo(
     () => (patch ? describePatchPlanPosition(patch, patches) : null),
     [patch, patches]
   );
+
+  const verificationLabelText = useMemo(() => {
+    if (!planPosition || !effectiveVerification) return "";
+    if (hasEdits) {
+      const fixes = effectiveVerification.resolves.length;
+      const creates = effectiveVerification.introduces.length;
+      const problemWord = creates === 1 ? "problem" : "problems";
+      return `Edited. Tested again on a copy of your week: fixes ${fixes}, creates ${creates} new ${problemWord}. Score ${effectiveVerification.scoreBefore} to ${effectiveVerification.scoreAfter}.`;
+    }
+    return planPosition.verificationSentence;
+  }, [effectiveVerification, hasEdits, planPosition]);
+
   const introducedItems = useMemo(() => {
-    if (!patch) return [];
-    return patch.verification.introduces.map((violationId) => {
+    if (!effectiveVerification) return [];
+    return effectiveVerification.introduces.map((violationId) => {
       const matched = orderedSnags.find((s) => s.violation.id === violationId);
       if (matched) return `${matched.number}. ${matched.violation.title}`;
       const fallback = violations.find((v) => v.id === violationId);
       if (fallback) return fallback.title;
       return "Flagged schedule conflict";
     });
-  }, [orderedSnags, patch, violations]);
+  }, [effectiveVerification, orderedSnags, violations]);
 
   return (
     <AppShell activeTab="loom" headerVariant="compact">
@@ -135,7 +164,7 @@ export function AppPatchView({ patchId }: { patchId: string }) {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div data-testid="patch-verification-label">
                   <CareLabel tone={introducesCount > 0 ? "snag" : "healed"}>
-                    {planPosition.verificationSentence}
+                    {verificationLabelText}
                   </CareLabel>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 font-mono text-xs text-ink/80">
@@ -145,6 +174,16 @@ export function AppPatchView({ patchId }: { patchId: string }) {
                   >
                     {planPosition.positionLabel}
                   </span>
+                  {hasEdits ? (
+                    <button
+                      type="button"
+                      data-testid="undo-patch-edits"
+                      onClick={() => clearPatchEdits(patch.id)}
+                      className="stitched-link cursor-pointer font-mono text-xs font-semibold text-ink"
+                    >
+                      Undo my edits
+                    </button>
+                  ) : null}
                   {isSampleMode ? <span>Sandbox</span> : null}
                 </div>
               </div>
@@ -158,6 +197,8 @@ export function AppPatchView({ patchId }: { patchId: string }) {
               </h1>
 
               <p className="mt-2 max-w-[65ch] text-base text-ink/85">{patch.summary}</p>
+
+              <div data-testid="patch-merge-slot" />
 
               {introducesCount > 0 ? (
                 <div
@@ -176,10 +217,14 @@ export function AppPatchView({ patchId }: { patchId: string }) {
               <StitchPlan
                 patch={patch}
                 events={loom?.events}
+                actionEdits={patchEdits}
+                editedActions={hasEdits ? editedPreview?.actions : undefined}
+                actionPolicies={hasEdits ? editedPreview?.actionPolicies : undefined}
                 approvedActionIds={approvedActionIds}
                 onToggleActionApproval={(actionId, approved) =>
                   toggleActionApproval(patch.id, actionId, approved)
                 }
+                onEditAction={(action, triggerEl) => setEditingTarget({ action, triggerEl })}
               />
 
               <aside aria-label="Fix context and solved snags" className="space-y-5">
@@ -188,7 +233,8 @@ export function AppPatchView({ patchId }: { patchId: string }) {
                     key={patch.id}
                     patch={patch}
                     patches={patches}
-                    preview={preview}
+                    preview={activePreview}
+                    isEdited={hasEdits}
                     loading={loadingPreview}
                     error={previewError}
                     onRetry={() => void fetchPatchPreview(patch.id, { force: true })}
@@ -318,6 +364,21 @@ export function AppPatchView({ patchId }: { patchId: string }) {
           </section>
         ) : null}
       </div>
+
+      {patch && editingTarget ? (
+        <ActionEditDialog
+          patchId={patch.id}
+          action={editingTarget.action}
+          existingPatchEdits={patchEdits}
+          returnFocusEl={editingTarget.triggerEl}
+          onTestEdits={previewPatchEdits}
+          onApply={(actionId, fields, nextPreview) => {
+            applyActionEdit(patch.id, actionId, fields, nextPreview);
+            setEditingTarget(null);
+          }}
+          onClose={() => setEditingTarget(null)}
+        />
+      ) : null}
     </AppShell>
   );
 }

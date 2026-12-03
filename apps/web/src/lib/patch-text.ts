@@ -494,16 +494,35 @@ export function summarisePatch(patch: ChangeSet): PatchSummary {
 }
 
 /**
- * Find the proposed or existing patch covering `violationId`, or `undefined` if none covers it.
+ * Find the active or existing patch covering `violationId`, or `undefined` if none covers it.
+ * Prefers `proposed` patches over superseded or historical ones after a replan.
  */
 export function patchForViolation(
   patches: readonly ChangeSet[],
   violationId: string
 ): ChangeSet | undefined {
-  return patches.find(
-    (patch) =>
-      patch.violationIds.includes(violationId) || patch.verification.resolves.includes(violationId)
+  const covers = (patch: ChangeSet) =>
+    patch.violationIds.includes(violationId) || patch.verification.resolves.includes(violationId);
+  return (
+    patches.find((patch) => patch.status === "proposed" && covers(patch)) ??
+    patches.find((patch) => patch.status !== "superseded" && covers(patch)) ??
+    patches.find(covers)
   );
+}
+
+/**
+ * When `patch` was superseded by a newer plan, return the first `proposed` fix in plan order
+ * to direct the user to, or `null` if no proposed fixes remain.
+ */
+export function getSupersededRedirectTarget<T extends ChangeSet>(
+  patch: T,
+  allPatches: readonly T[]
+): T | null {
+  if (patch.status !== "superseded") {
+    return null;
+  }
+  const proposed = allPatches.filter((candidate) => candidate.status === "proposed");
+  return orderPatchesInPlanOrder(proposed)[0] ?? null;
 }
 
 /**

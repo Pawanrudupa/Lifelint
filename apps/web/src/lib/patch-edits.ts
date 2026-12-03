@@ -1,6 +1,36 @@
-import type { EditableFields, PatchAction, PatchPreviewResponse } from "@contracts/types";
+import type {
+  ChangeSet,
+  EditableFields,
+  PatchAction,
+  PatchPreviewResponse,
+} from "@contracts/types";
 import { DISPLAY_TZ, formatTimeHHMM, getZonedParts } from "./loom-layout";
 import { describeAction, type ActionDescribeContext } from "./patch-text";
+
+export const ALLOWED_EDIT_FIELDS_BY_TOOL: Readonly<Record<string, readonly string[]>> = {
+  calendar_create_event: ["title", "start", "end"],
+  calendar_move_event: ["start"],
+  calendar_create_reminder: ["at"],
+  mail_create_draft: ["subject", "body"],
+};
+
+const FORBIDDEN_EDIT_KEY_MESSAGES: Readonly<Record<string, string>> = {
+  tool: "Tool cannot be edited.",
+  to_person_id: "Recipient cannot be edited.",
+  toPersonId: "Recipient cannot be edited.",
+  to: "Recipient cannot be edited.",
+  recipient: "Recipient cannot be edited.",
+  event_id: "Event ID cannot be edited.",
+  eventId: "Event ID cannot be edited.",
+  draft_id: "Draft ID cannot be edited.",
+  draftId: "Draft ID cannot be edited.",
+  send_id: "Send ID cannot be edited.",
+  sendId: "Send ID cannot be edited.",
+  risk: "Risk level cannot be edited.",
+  compensation: "Undo action cannot be edited.",
+  idempotency_key: "Idempotency key cannot be edited.",
+  idempotencyKey: "Idempotency key cannot be edited.",
+};
 
 export const EDITABLE_ACTION_TOOLS = [
   "calendar_create_event",
@@ -387,4 +417,151 @@ export function formatEditTestOutcome(
     canApply: true,
     headline: `Tested: fixes ${preview.verification.resolves.length}, creates 0 new problems. Score ${preview.verification.scoreBefore} to ${preview.verification.scoreAfter}`,
   };
+}
+
+function validateTzStepIso(
+  raw: unknown,
+  label: string
+): { iso: string; ms: number; date: string } | string {
+  if (typeof raw !== "string") {
+    return `${label} must be an ISO timestamp string.`;
+  }
+  const trimmed = raw.trim();
+  if (!trimmed || !/[Tt ]/.test(trimmed)) {
+    return `${label} must be a valid ISO date and time.`;
+  }
+  if (!/(Z|[+-]\d{2}:\d{2})$/i.test(trimmed)) {
+    return `${label} must include a timezone offset.`;
+  }
+  const ms = Date.parse(trimmed);
+  if (Number.isNaN(ms)) {
+    return `${label} must be a valid ISO timestamp.`;
+  }
+  const parts = getZonedParts(ms, DISPLAY_TZ);
+  const hhmm = formatTimeHHMM(ms, DISPLAY_TZ);
+  const minute = Number(hhmm.split(":")[1]);
+  if (ms % 60_000 !== 0 || !Number.isInteger(minute) || minute % STEP_MINUTES !== 0) {
+    return `${label} must align to 15-minute steps.`;
+  }
+  return { iso: trimmed, ms, date: parts.dayKey };
+}
+
+/**
+ * Validate a raw `edits` map against `patch.actions` using the same rules as `edits.py`.
+ * Returns a plain validation error string on rejection, or `null` when valid.
+ */
+export function validatePatchEditsPayload(
+  patch: ChangeSet,
+  edits: Record<string, Record<string, unknown>> | null | undefined
+): string | null {
+  if (!edits || typeof edits !== "object") {
+    return null;
+  }
+  const byId = new Map<string, PatchAction>(patch.actions.map((act) => [act.id, act]));
+  for (const [actionId, rawFields] of Object.entries(edits)) {
+    const action = byId.get(actionId);
+    if (!action) {
+      return `Action '${actionId}' does not belong to this fix.`;
+    }
+    if (!rawFields || typeof rawFields !== "object") {
+      return "Edits must be an object of fields.";
+    }
+    const allowed = ALLOWED_EDIT_FIELDS_BY_TOOL[action.tool] ?? [];
+    if (allowed.length === 0) {
+      return "This action step cannot be edited.";
+    }
+    for (const key of Object.keys(rawFields)) {
+      if (!allowed.includes(key)) {
+        if (FORBIDDEN_EDIT_KEY_MESSAGES[key]) {
+          return FORBIDDEN_EDIT_KEY_MESSAGES[key];
+        }
+        if (action.tool === "calendar_move_event" && key === "end") {
+          return "End time cannot be edited when moving an event; it keeps the original duration.";
+        }
+        return `Field '${key}' cannot be edited on this step.`;
+      }
+    }
+
+    if (action.tool === "calendar_create_event") {
+      if ("title" in rawFields) {
+        const val = rawFields.title;
+        if (typeof val !== "string") return "Title must be text.";
+        if (hasControlChars(val, false)) {
+          return "Title cannot contain line breaks or control characters.";
+        }
+        const trimmed = val.trim();
+        if (!trimmed) return "Title cannot be empty.";
+        if (val.length > TITLE_MAX_LENGTH || trimmed.length > TITLE_MAX_LENGTH) {
+          return `Title must be ${TITLE_MAX_LENGTH} characters or fewer.`;
+        }
+      }
+      if ("start" in rawFields || "end" in rawFields) {
+        const startParsed = validateTzStepIso(
+          "start" in rawFields ? rawFields.start : action.args.start,
+          "Start time"
+        );
+        if (typeof startParsed === "string") return startParsed;
+        const endParsed = validateTzStepIso(
+          "end" in rawFields ? rawFields.end : action.args.end,
+          "End time"
+        );
+        if (typeof endParsed === "string") return endParsed;
+        if (endParsed.ms <= startParsed.ms) {
+          return "End time must be after start time.";
+        }
+        const durationMin = Math.round((endParsed.ms - startParsed.ms) / 60_000);
+        if (durationMin % STEP_MINUTES !== 0) {
+          return "Duration must align to 15-minute steps.";
+        }
+        if (durationMin < MIN_EVENT_DURATION_MINUTES || durationMin > MAX_EVENT_DURATION_MINUTES) {
+          return `Event duration must be between ${MIN_EVENT_DURATION_MINUTES} and ${MAX_EVENT_DURATION_MINUTES} minutes.`;
+        }
+        if (endParsed.date !== startParsed.date) {
+          return "Start and end times must be on the same day.";
+        }
+      }
+    } else if (action.tool === "calendar_move_event" && "start" in rawFields) {
+      const parsed = validateTzStepIso(rawFields.start, "Start time");
+      if (typeof parsed === "string") return parsed;
+      const origStartMs = Date.parse(readStringArg(action.args, "start"));
+      const origEndMs = Date.parse(readStringArg(action.args, "end"));
+      const durationMs =
+        !Number.isNaN(origStartMs) && !Number.isNaN(origEndMs) && origEndMs > origStartMs
+          ? origEndMs - origStartMs
+          : 60 * 60_000;
+      const endDate = getZonedParts(parsed.ms + durationMs, DISPLAY_TZ).dayKey;
+      if (endDate !== parsed.date) {
+        return "Moved event must stay on the same day.";
+      }
+    } else if (action.tool === "calendar_create_reminder" && "at" in rawFields) {
+      const parsed = validateTzStepIso(rawFields.at, "Reminder time");
+      if (typeof parsed === "string") return parsed;
+    } else if (action.tool === "mail_create_draft") {
+      if ("subject" in rawFields) {
+        const val = rawFields.subject;
+        if (typeof val !== "string") return "Subject must be text.";
+        if (hasControlChars(val, false)) {
+          return "Subject cannot contain line breaks or control characters.";
+        }
+        const trimmed = val.trim();
+        if (!trimmed) return "Subject cannot be empty.";
+        if (val.length > SUBJECT_MAX_LENGTH || trimmed.length > SUBJECT_MAX_LENGTH) {
+          return `Subject must be ${SUBJECT_MAX_LENGTH} characters or fewer.`;
+        }
+      }
+      if ("body" in rawFields) {
+        const val = rawFields.body;
+        if (typeof val !== "string") return "Draft body must be text.";
+        const normalized = val.replace(/\r\n/g, "\n");
+        if (hasControlChars(normalized, true)) {
+          return "Draft body contains invalid control characters.";
+        }
+        if (!normalized.trim()) return "Draft body cannot be empty.";
+        if (normalized.length > BODY_MAX_LENGTH) {
+          return `Draft body must be ${BODY_MAX_LENGTH} characters or fewer.`;
+        }
+      }
+    }
+  }
+  return null;
 }

@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import auditFixture from "@contracts/fixtures/audit.json";
 import loomFixture from "@contracts/fixtures/loom.json";
+import patchMergeApproval400Fixture from "@contracts/fixtures/patch-merge-approval-400.json";
+import patchMergeRejected409Fixture from "@contracts/fixtures/patch-merge-rejected-409.json";
 import patchMergeFixture from "@contracts/fixtures/patch-merge.json";
 import patchRevertFixture from "@contracts/fixtures/patch-revert.json";
+import patchesReplanFixture from "@contracts/fixtures/patches-replan.json";
 import patchesFixture from "@contracts/fixtures/patches.json";
 import safetyCheckFixture from "@contracts/fixtures/safety-check.json";
 import scanFixture from "@contracts/fixtures/scan.json";
@@ -22,10 +25,12 @@ import {
   ApiError,
   FixtureClient,
   HttpClient,
+  classifyMergeError,
   createApiClient,
   mapHttpError,
   type ApiClient,
 } from "@/lib/api";
+import { validatePatchEditsPayload } from "@/lib/patch-edits";
 import { createLoomStore } from "@/store/loomStore";
 
 function jsonResponse(status: number, body: unknown): Response {
@@ -142,6 +147,16 @@ function createStatefulMockFetch(): typeof fetch {
       return jsonResponse(200, patches);
     }
 
+    if (method === "POST" && pathname === "/api/patches/replan") {
+      if (!hasScanned) {
+        return errorResponse(400, "Run POST /api/scan before re-planning patches.");
+      }
+      patches = patches.map((p) => (p.status === "proposed" ? { ...p, status: "superseded" } : p));
+      const replanned = structuredClone(patchesReplanFixture as ChangeSet[]);
+      patches = [...patches, ...replanned];
+      return jsonResponse(200, replanned);
+    }
+
     if (method === "GET" && pathname === "/api/patches") {
       return jsonResponse(200, patches);
     }
@@ -237,19 +252,43 @@ function createStatefulMockFetch(): typeof fetch {
       const id = decodeURIComponent(pathname.split("/")[3] ?? "");
       const patch = patches.find((p) => p.id === id);
       if (!patch) return errorResponse(404, `Patch not found: ${id}`);
+      if (patch.status === "superseded") {
+        return errorResponse(
+          409,
+          `Patch ${id} has been superseded by a new plan and cannot be merged.`
+        );
+      }
       if (patch.status !== "proposed" || patch.graphVersion !== graphVersion) {
         return errorResponse(409, "Patch graphVersion is stale.");
       }
       const req = (
         init?.body ? JSON.parse(String(init.body)) : { approvedActionIds: [] }
       ) as MergePatchRequest;
+      const badEdit = validatePatchEditsPayload(
+        patch,
+        (req.edits ?? null) as Record<string, Record<string, unknown>> | null
+      );
+      if (badEdit) {
+        return errorResponse(422, badEdit);
+      }
+      if (
+        req.edits?.p_001_a_1 &&
+        (req.edits.p_001_a_1 as Record<string, unknown>).start === "2026-12-02T10:00:00+05:30"
+      ) {
+        return errorResponse(409, patchMergeRejected409Fixture.error.message);
+      }
       const approved = new Set(req.approvedActionIds ?? []);
       for (const act of patch.actions) {
         if (act.policy.decision === "deny") {
           return errorResponse(403, act.policy.reason);
         }
         if (act.policy.decision === "ask" && !approved.has(act.id)) {
-          return errorResponse(400, `Action ${act.id} requires explicit user approval.`);
+          return errorResponse(
+            400,
+            patch.id === "p_003"
+              ? patchMergeApproval400Fixture.error.message
+              : `Approval required for step ${act.seq} (${act.id}): ${act.policy.reason}`
+          );
         }
       }
       preMergeEvents = structuredClone(loom.events);
@@ -413,6 +452,69 @@ function runParitySuite(modeLabel: string, expectedIsSample: boolean, makeClient
         status: 409,
         code: "STALE_PATCH",
         message: "This plan is out of date. Review it again.",
+      });
+    });
+
+    it("re-plans remaining fixes with superseded status and maps 422, 409 edit conflict, 409 stale, and 400 distinctly", async () => {
+      const client = makeClient();
+      await client.resetSeed();
+      await client.runScan();
+      await client.planPatches();
+
+      // 422 invalid edit (disallowed field or unknown actionId)
+      await expect(
+        client.mergePatch("p_003", {
+          approvedActionIds: ["p_003_a_1"],
+          edits: { p_003_a_1: { end: "2026-12-03T13:00:00+05:30" } },
+        })
+      ).rejects.toMatchObject({
+        status: 422,
+        code: "VALIDATION_ERROR",
+        message: expect.stringContaining("End time cannot be edited"),
+      });
+
+      // 409 edit conflict (creates schedule overlap) uses distinct EDIT_CONFLICT code & plain reason
+      await expect(
+        client.mergePatch("p_001", {
+          approvedActionIds: [],
+          edits: {
+            p_001_a_1: {
+              start: "2026-12-02T10:00:00+05:30",
+              end: "2026-12-02T11:00:00+05:30",
+            },
+          },
+        })
+      ).rejects.toMatchObject({
+        status: 409,
+        code: "EDIT_CONFLICT",
+        message: expect.stringContaining("Design review overlaps"),
+      });
+
+      // 400 approval required keeps plain step-naming approval message
+      await expect(client.mergePatch("p_003", { approvedActionIds: [] })).rejects.toMatchObject({
+        status: 400,
+        code: "APPROVAL_REQUIRED",
+        message: expect.stringContaining("Approval required"),
+      });
+
+      // Merge p_001 -> replanPatches() returns p_006..p_009 starting at score 67 and marks p_002..p_005 superseded
+      const merged = await client.mergePatch("p_001", { approvedActionIds: [] });
+      expect(merged.status).toBe("merged");
+
+      const replanned = await client.replanPatches();
+      expect(replanned.map((p) => p.id)).toEqual(["p_006", "p_007", "p_008", "p_009"]);
+      expect(replanned[0]?.verification.scoreBefore).toBe(67);
+      expect(replanned.every((p) => p.status === "proposed" && p.graphVersion === 2)).toBe(true);
+
+      const allAfter = await client.getPatches();
+      const oldP2 = allAfter.find((p) => p.id === "p_002");
+      expect(oldP2?.status).toBe("superseded");
+      expect((await client.getPatch("p_002")).status).toBe("superseded");
+
+      await expect(client.mergePatch("p_002", { approvedActionIds: [] })).rejects.toMatchObject({
+        status: 409,
+        code: "STALE_PATCH",
+        message: "This fix was replaced by a new plan. Open the new plan instead.",
       });
     });
 
@@ -616,5 +718,45 @@ describe("Error mapping and factory edge cases", () => {
 
     expect(await client.getAudit()).toEqual(beforeAudit);
     expect(await client.getLoom()).toEqual(beforeLoom);
+  });
+
+  it("classifyMergeError distinguishes 422, 409 edit conflict, 409 stale, and 400 recovery actions without raw JSON", () => {
+    const err422 = mapHttpError(
+      422,
+      "merge",
+      JSON.stringify({ error: { code: "HTTP_422", message: "End time must be after start time." } })
+    );
+    const err409Conflict = mapHttpError(409, "merge", JSON.stringify(patchMergeRejected409Fixture));
+    const err409Stale = mapHttpError(
+      409,
+      "merge",
+      JSON.stringify({ error: { code: "HTTP_409", message: "Patch p_002 is stale." } })
+    );
+    const err400Approval = mapHttpError(400, "merge", JSON.stringify(patchMergeApproval400Fixture));
+
+    expect(classifyMergeError(err422)).toEqual({
+      status: 422,
+      code: "VALIDATION_ERROR",
+      message: "End time must be after start time.",
+      recovery: "test-again",
+    });
+    expect(classifyMergeError(err409Conflict)).toEqual({
+      status: 409,
+      code: "EDIT_CONFLICT",
+      message: patchMergeRejected409Fixture.error.message,
+      recovery: "test-again",
+    });
+    expect(classifyMergeError(err409Stale)).toEqual({
+      status: 409,
+      code: "STALE_PATCH",
+      message: "This plan is out of date. Review it again.",
+      recovery: "plan-again",
+    });
+    expect(classifyMergeError(err400Approval)).toEqual({
+      status: 400,
+      code: "APPROVAL_REQUIRED",
+      message: patchMergeApproval400Fixture.error.message,
+      recovery: "approve",
+    });
   });
 });

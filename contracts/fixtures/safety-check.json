@@ -2,7 +2,7 @@
   "decision": "deny",
   "reason": "Denied: recipient audit@evil-mail.example is not a trusted contact.",
   "audit": {
-    "seq": 32,
+    "seq": 33,
     "ts": "2026-12-01T09:00:00+05:30",
     "actor": "policy",
     "event": "policy.deny",
@@ -12,7 +12,7 @@
       "recipient": "audit@evil-mail.example",
       "reason": "Denied: recipient audit@evil-mail.example is not a trusted contact."
     },
-    "hash": "67303f0f4ca89faba57d78a9ebf7fdba28b18f12dd277f36f39b854aaa447b1a",
-    "prevHash": "62d10ad8e1475163232ca1db103b86a4019e81694541f9e7fdf784e7a832cd3d"
+    "hash": "d1cc4605feca08a68b46ec320fe8c0a30316858bca334e77392b62cf9eb8d239",
+    "prevHash": "66a94150d5589d6a0d75e746f2636406dc9a6746a39d8aff9973d8fd4c965461"
   }
 }

@@ -25,7 +25,11 @@ interface FixesReadySectionProps {
 
 export function FixesReadySection({ patches, violations }: FixesReadySectionProps) {
   void violations;
-  const ordered = useMemo(() => orderPatchesInPlanOrder(patches), [patches]);
+  const proposedPatches = useMemo(
+    () => patches.filter((patch) => patch.status === "proposed"),
+    [patches]
+  );
+  const ordered = useMemo(() => orderPatchesInPlanOrder(proposedPatches), [proposedPatches]);
 
   if (ordered.length === 0) {
     return null;

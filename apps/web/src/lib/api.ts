@@ -29,8 +29,11 @@ import patchEditMoveFixture from "@contracts/fixtures/patch-edit-move.json";
 import patchEditWorkblockOverlapFixture from "@contracts/fixtures/patch-edit-workblock-overlap.json";
 import patchEditWorkblockFixture from "@contracts/fixtures/patch-edit-workblock.json";
 import patchFixture from "@contracts/fixtures/patch.json";
+import patchMergeApproval400Fixture from "@contracts/fixtures/patch-merge-approval-400.json";
+import patchMergeRejected409Fixture from "@contracts/fixtures/patch-merge-rejected-409.json";
 import patchMergeFixture from "@contracts/fixtures/patch-merge.json";
 import patchRevertFixture from "@contracts/fixtures/patch-revert.json";
+import patchesReplanFixture from "@contracts/fixtures/patches-replan.json";
 import patchesFixture from "@contracts/fixtures/patches.json";
 import safetyCheckFixture from "@contracts/fixtures/safety-check.json";
 import scanFixture from "@contracts/fixtures/scan.json";
@@ -38,6 +41,7 @@ import seedResetFixture from "@contracts/fixtures/seed-reset.json";
 import settleFixture from "@contracts/fixtures/settle.json";
 import violationsFixture from "@contracts/fixtures/violations.json";
 import { ApiError, type ApiEndpointKind, mapHttpError } from "@/lib/errors";
+import { applyEditsToAction, validatePatchEditsPayload } from "@/lib/patch-edits";
 import { getWeekDays, weekContaining } from "@/lib/weeks";
 import {
   markSample,
@@ -52,7 +56,8 @@ import {
   type SampledScanResponse,
 } from "@/lib/types";
 
-export { ApiError, mapHttpError, toUserErrorMessage } from "@/lib/errors";
+export { ApiError, classifyMergeError, mapHttpError, toUserErrorMessage } from "@/lib/errors";
+export type { ApiEndpointKind, MergeRecoveryAction } from "@/lib/errors";
 export type {
   Sampled,
   SampledAuditListResponse,
@@ -72,6 +77,7 @@ export interface ApiClient {
   getViolations(): Promise<Sampled<Violation>[]>;
   getScore(): Promise<Sampled<ScoreResponse>>;
   planPatches(req?: PatchPlanRequest): Promise<Sampled<ChangeSet>[]>;
+  replanPatches(req?: PatchPlanRequest): Promise<Sampled<ChangeSet>[]>;
   getPatches(): Promise<Sampled<ChangeSet>[]>;
   createPatch(req: PatchCreateRequest): Promise<Sampled<ChangeSet>>;
   getPatch(patchId: string): Promise<Sampled<ChangeSet>>;
@@ -116,6 +122,42 @@ const SEVERITY_WEIGHTS: Record<Violation["severity"], number> = {
   medium: 6,
   low: 3,
 };
+
+const FIXTURE_TRUSTED_EMAILS = new Set([
+  "rohan@brandlab.example",
+  "dev@devmail.example",
+  "prof.mehta@msr.example",
+  "ananya@club.example",
+  "neha@mail.example",
+]);
+const FIXTURE_URL_RE = /(?:https?:\/\/\S+|\bwww\.[A-Za-z0-9.-]+\.[A-Za-z]{2,}\S*)/i;
+const FIXTURE_EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
+
+function checkFixtureMailSmuggling(subject: string, body: string): string | null {
+  for (const text of [subject, body]) {
+    if (FIXTURE_URL_RE.test(text)) {
+      return "Denied: mail content contains an external URL, which could smuggle data.";
+    }
+    for (const match of text.matchAll(FIXTURE_EMAIL_RE)) {
+      const addr = match[0]!;
+      if (!FIXTURE_TRUSTED_EMAILS.has(addr.toLowerCase())) {
+        return `Denied: mail content references untrusted address ${addr}.`;
+      }
+    }
+  }
+  return null;
+}
+
+function nextFixturePatchNumber(patches: readonly ChangeSet[]): number {
+  let maxNum = 0;
+  for (const p of patches) {
+    const match = /^p_(\d+)$/.exec(p.id);
+    if (match) {
+      maxNum = Math.max(maxNum, Number.parseInt(match[1]!, 10));
+    }
+  }
+  return maxNum + 1;
+}
 
 export function isDevToolsEnabled(): boolean {
   return process.env.NEXT_PUBLIC_DEV_TOOLS === "1";
@@ -305,6 +347,15 @@ export class HttpClient implements ApiClient {
       init.body = JSON.stringify(req);
     }
     const data = await this.requestJson<ChangeSet[]>("patches-plan", "/api/patches/plan", init);
+    return markSampleList(data, false);
+  }
+
+  async replanPatches(req?: PatchPlanRequest): Promise<Sampled<ChangeSet>[]> {
+    const init: RequestInit = { method: "POST" };
+    if (req !== undefined) {
+      init.body = JSON.stringify(req);
+    }
+    const data = await this.requestJson<ChangeSet[]>("patches-replan", "/api/patches/replan", init);
     return markSampleList(data, false);
   }
 
@@ -655,6 +706,92 @@ export class FixtureClient implements ApiClient {
     return markSampleList(clone(selected), true);
   }
 
+  async replanPatches(req?: PatchPlanRequest): Promise<Sampled<ChangeSet>[]> {
+    await sleep(this.latencyMs);
+    if (!this.state.hasScanned) {
+      throw mapHttpError(
+        400,
+        "patches-replan",
+        JSON.stringify({
+          error: { code: "HTTP_400", message: "Run POST /api/scan before re-planning patches." },
+        })
+      );
+    }
+
+    const supersededIds: string[] = [];
+    this.state.patches = this.state.patches.map((patch) => {
+      if (patch.status === "proposed") {
+        supersededIds.push(patch.id);
+        return { ...patch, status: "superseded" };
+      }
+      return patch;
+    });
+
+    const openViolations = this.state.loom.violations.filter(
+      (v) => v.status === "open" || v.status === "patched"
+    );
+    const wantedIds = req?.violationIds?.length ? new Set(req.violationIds) : null;
+    const openSet = new Set(
+      openViolations.filter((v) => !wantedIds || wantedIds.has(v.id)).map((v) => v.id)
+    );
+
+    const canonicalPostP1Open =
+      !wantedIds &&
+      this.state.graphVersion === 2 &&
+      openSet.size === 6 &&
+      ["v_001", "v_004", "v_005", "v_006", "v_007", "v_008"].every((id) => openSet.has(id)) &&
+      !this.state.patches.some((p) => p.id === "p_006");
+
+    let replanned: ChangeSet[];
+    if (canonicalPostP1Open) {
+      replanned = clone(patchesReplanFixture as ChangeSet[]);
+    } else {
+      let counter = nextFixturePatchNumber(this.state.patches);
+      let runningViolations = clone(openViolations);
+      const templates = clone(patchesFixture as ChangeSet[]);
+      replanned = [];
+      for (const tpl of templates) {
+        const coveredOpen = tpl.violationIds.filter((vid) => openSet.has(vid));
+        if (coveredOpen.length === 0) continue;
+        const patchId = `p_${String(counter).padStart(3, "0")}`;
+        counter += 1;
+        const scoreBefore = computeHealthScore(runningViolations);
+        const coveredSet = new Set(coveredOpen);
+        runningViolations = runningViolations.map((v) =>
+          coveredSet.has(v.id) ? { ...v, status: "merged" } : v
+        );
+        const scoreAfter = computeHealthScore(runningViolations);
+        replanned.push({
+          ...tpl,
+          id: patchId,
+          violationIds: coveredOpen,
+          actions: tpl.actions.map((act, idx) => ({
+            ...act,
+            id: `${patchId}_a_${idx + 1}`,
+            seq: idx + 1,
+            status: "pending",
+          })),
+          verification: {
+            resolves: coveredOpen,
+            introduces: [],
+            scoreBefore,
+            scoreAfter,
+          },
+          graphVersion: this.state.graphVersion,
+          status: "proposed",
+        });
+      }
+    }
+
+    this.state.patches = [...this.state.patches, ...replanned];
+    this.appendSampleAudit("system", "patches.replanned", {
+      graph_version: this.state.graphVersion,
+      superseded_ids: supersededIds,
+      patch_ids: replanned.map((p) => p.id),
+    });
+    return markSampleList(clone(replanned), true);
+  }
+
   async getPatches(): Promise<Sampled<ChangeSet>[]> {
     await sleep(this.latencyMs);
     return markSampleList(clone(this.state.patches), true);
@@ -710,6 +847,19 @@ export class FixtureClient implements ApiClient {
         "patch-preview",
         JSON.stringify({
           error: { code: "HTTP_400", message: "Run POST /api/scan before previewing a patch." },
+        })
+      );
+    }
+    if (patch.status === "superseded") {
+      throw mapHttpError(
+        409,
+        "patch-preview",
+        JSON.stringify({
+          error: {
+            code: "HTTP_409",
+            message:
+              "This fix was replaced by a new plan; preview a fix from the new plan instead.",
+          },
         })
       );
     }
@@ -863,6 +1013,19 @@ export class FixtureClient implements ApiClient {
         })
       );
     }
+    if (patch.status === "superseded") {
+      throw mapHttpError(
+        409,
+        "patch-preview",
+        JSON.stringify({
+          error: {
+            code: "HTTP_409",
+            message:
+              "This fix was replaced by a new plan; preview a fix from the new plan instead.",
+          },
+        })
+      );
+    }
     if (patch.status !== "proposed" || patch.graphVersion !== this.state.graphVersion) {
       throw mapHttpError(
         409,
@@ -997,33 +1160,213 @@ export class FixtureClient implements ApiClient {
     if (!patch) {
       throw mapHttpError(404, "merge", null);
     }
-    if (patch.status !== "proposed" || patch.graphVersion !== this.state.graphVersion) {
+    if (patch.status === "superseded") {
+      const msg = `Patch ${patchId} has been superseded by a new plan and cannot be merged.`;
+      this.appendSampleAudit("executor", "merge.rejected", {
+        patch_id: patchId,
+        stage: "status",
+        reason: msg,
+      });
       throw mapHttpError(
         409,
         "merge",
-        JSON.stringify({ error: { code: "HTTP_409", message: "Patch is stale." } })
+        JSON.stringify({ error: { code: "HTTP_409", message: msg } })
+      );
+    }
+    if (patch.status === "merged") {
+      const msg = `Patch ${patchId} has already been merged and cannot be merged twice.`;
+      this.appendSampleAudit("executor", "merge.rejected", {
+        patch_id: patchId,
+        stage: "status",
+        reason: msg,
+      });
+      throw mapHttpError(
+        409,
+        "merge",
+        JSON.stringify({ error: { code: "HTTP_409", message: msg } })
+      );
+    }
+    if (patch.status !== "proposed" || patch.graphVersion !== this.state.graphVersion) {
+      const msg = "Patch is stale.";
+      this.appendSampleAudit("executor", "merge.rejected", {
+        patch_id: patchId,
+        stage: "policy_p7",
+        reason: msg,
+      });
+      throw mapHttpError(
+        409,
+        "merge",
+        JSON.stringify({ error: { code: "HTTP_409", message: msg } })
       );
     }
 
-    const approved = new Set(req.approvedActionIds ?? []);
-    for (const action of patch.actions) {
+    const rawEdits = req.edits ?? null;
+    const validationErr = validatePatchEditsPayload(
+      patch,
+      rawEdits as Record<string, Record<string, unknown>> | null
+    );
+    if (validationErr !== null) {
+      this.appendSampleAudit("executor", "merge.rejected", {
+        patch_id: patchId,
+        stage: "validation",
+        reason: validationErr,
+      });
+      throw mapHttpError(
+        422,
+        "merge",
+        JSON.stringify({ error: { code: "HTTP_422", message: validationErr } })
+      );
+    }
+
+    const edits = (rawEdits ?? {}) as Record<string, Record<string, unknown>>;
+    const editedActions = patch.actions.map((action) =>
+      edits[action.id] ? applyEditsToAction(action, edits[action.id]) : clone(action)
+    );
+
+    // P5 re-check on edited draft fields before verification/execution.
+    for (const action of editedActions) {
       if (action.policy.decision === "deny") {
+        this.appendSampleAudit("executor", "merge.rejected", {
+          patch_id: patchId,
+          stage: "policy",
+          reason: action.policy.reason,
+        });
         throw mapHttpError(
           403,
           "merge",
           JSON.stringify({ error: { code: "HTTP_403", message: action.policy.reason } })
         );
       }
+      if (action.tool === "mail_create_draft") {
+        const smuggleErr = checkFixtureMailSmuggling(
+          String(action.args.subject ?? ""),
+          String(action.args.body ?? "")
+        );
+        if (smuggleErr) {
+          this.appendSampleAudit("executor", "merge.rejected", {
+            patch_id: patchId,
+            stage: "policy",
+            reason: smuggleErr,
+          });
+          throw mapHttpError(
+            403,
+            "merge",
+            JSON.stringify({ error: { code: "HTTP_403", message: smuggleErr } })
+          );
+        }
+      }
+    }
+
+    // Shadow-world re-verification for edited calendar actions.
+    if (Object.keys(edits).length > 0) {
+      const movedIds = new Set(
+        editedActions
+          .filter((act) => act.tool === "calendar_move_event")
+          .map((act) => String(act.args.event_id ?? ""))
+      );
+      const nonReminderEvents = this.state.loom.events.filter(
+        (ev) => ev.kind !== "reminder" && !movedIds.has(ev.id)
+      );
+      for (const act of editedActions) {
+        if (act.tool === "calendar_create_event" || act.tool === "calendar_move_event") {
+          const sMs = Date.parse(String(act.args.start ?? ""));
+          const eMs = Date.parse(String(act.args.end ?? ""));
+          const actTitle = String(
+            act.args.title ??
+              this.state.loom.events.find((e) => e.id === act.args.event_id)?.title ??
+              "Event"
+          );
+          const overlap = nonReminderEvents.find((ev) => {
+            const evS = Date.parse(ev.start);
+            const evE = Date.parse(ev.end);
+            return sMs < evE && evS < eMs;
+          });
+          if (overlap) {
+            if (patch.id === "p_001" && overlap.id === "e02" && act.id === "p_001_a_1") {
+              this.appendSampleAudit("executor", "merge.rejected", {
+                patch_id: patchId,
+                stage: "verification",
+                reason: patchMergeRejected409Fixture.error.message,
+              });
+              throw mapHttpError(409, "merge", JSON.stringify(patchMergeRejected409Fixture));
+            }
+            const conflictMsg = `Edited fix creates 1 new schedule problem: ${overlap.title} overlaps ${actTitle}. Adjust and test again before merging.`;
+            this.appendSampleAudit("executor", "merge.rejected", {
+              patch_id: patchId,
+              stage: "verification",
+              reason: conflictMsg,
+            });
+            throw mapHttpError(
+              409,
+              "merge",
+              JSON.stringify({ error: { code: "HTTP_409", message: conflictMsg } })
+            );
+          }
+          if (act.tool === "calendar_create_event") {
+            const linkedFact = String(act.args.linked_fact_id ?? "");
+            const durMin = Math.round((eMs - sMs) / 60_000);
+            if (
+              (linkedFact === "f_scan_001_m03_01" &&
+                (durMin < 60 || eMs > Date.parse("2026-12-03T23:59:59+05:30"))) ||
+              (linkedFact === "f_scan_001_m02_01" &&
+                (durMin < 180 || eMs > Date.parse("2026-12-04T17:00:00+05:30")))
+            ) {
+              const unresolvedMsg =
+                "Edited fix no longer resolves the original snag (1 unresolved). Adjust and test again before merging.";
+              this.appendSampleAudit("executor", "merge.rejected", {
+                patch_id: patchId,
+                stage: "verification",
+                reason: unresolvedMsg,
+              });
+              throw mapHttpError(
+                409,
+                "merge",
+                JSON.stringify({ error: { code: "HTTP_409", message: unresolvedMsg } })
+              );
+            }
+          }
+          if (
+            act.tool === "calendar_move_event" &&
+            String(act.args.event_id ?? "") === "e07" &&
+            Date.parse(String(act.args.start ?? "")) !== Date.parse("2026-12-03T11:00:00+05:30")
+          ) {
+            const unresolvedMsg =
+              "Edited fix no longer resolves the original snag (1 unresolved). Adjust and test again before merging.";
+            this.appendSampleAudit("executor", "merge.rejected", {
+              patch_id: patchId,
+              stage: "verification",
+              reason: unresolvedMsg,
+            });
+            throw mapHttpError(
+              409,
+              "merge",
+              JSON.stringify({ error: { code: "HTTP_409", message: unresolvedMsg } })
+            );
+          }
+        }
+      }
+    }
+
+    const approved = new Set(req.approvedActionIds ?? []);
+    for (const action of editedActions) {
       if (action.policy.decision === "ask" && !approved.has(action.id)) {
+        const useCaptured = patch.id === "p_003" && action.id === "p_003_a_1";
+        const msg = useCaptured
+          ? patchMergeApproval400Fixture.error.message
+          : `Approval required for step ${action.seq} (${action.id}): ${action.policy.reason}`;
+        this.appendSampleAudit("executor", "merge.rejected", {
+          patch_id: patchId,
+          stage: "approval",
+          reason: msg,
+        });
         throw mapHttpError(
           400,
           "merge",
-          JSON.stringify({
-            error: {
-              code: "HTTP_400",
-              message: `Action ${action.id} requires explicit user approval before merging.`,
-            },
-          })
+          JSON.stringify(
+            useCaptured
+              ? patchMergeApproval400Fixture
+              : { error: { code: "HTTP_400", message: msg } }
+          )
         );
       }
     }
@@ -1038,10 +1381,9 @@ export class FixtureClient implements ApiClient {
       actions: clone(patch.actions),
     });
 
-    const edits = req.edits ?? {};
+    patch.actions = editedActions;
     for (const action of patch.actions) {
-      const mergedArgs = { ...action.args, ...(edits[action.id] ?? {}) };
-      action.args = mergedArgs;
+      const mergedArgs = action.args;
       if (action.tool === "calendar_create_event") {
         const createdId = `ev_fx_${action.id}`;
         this.state.loom.events.push({
@@ -1110,7 +1452,7 @@ export class FixtureClient implements ApiClient {
     this.state.graphVersion += 1;
 
     let audit: AuditEntry[];
-    if (patch.id === "p_001") {
+    if (patch.id === "p_001" && Object.keys(edits).length === 0) {
       audit = [];
       for (const entry of clone((patchMergeFixture as MergePatchResponse).audit)) {
         const clonedEntry: AuditEntry = { ...entry, seq: this.nextAuditSeq() };
@@ -1119,6 +1461,11 @@ export class FixtureClient implements ApiClient {
       }
     } else {
       audit = [
+        this.appendSampleAudit("executor", "merge.started", {
+          patch_id: patch.id,
+          action_count: patch.actions.length,
+          edited: Object.keys(edits).length > 0,
+        }),
         this.appendSampleAudit("executor", "patch.merged", {
           patch_id: patch.id,
           graph_version: this.state.graphVersion,

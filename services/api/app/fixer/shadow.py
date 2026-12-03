@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 from datetime import datetime, timedelta
+from typing import Any
 
 from app.graph.builder import compute_edges
 from app.graph.queries import to_cal_events, week_days_for
@@ -14,10 +15,13 @@ from app.models import (
     PatchAction,
     PatchPreviewDiff,
     PatchPreviewResponse,
+    PolicyResult,
     PreviewWorldState,
     VerificationResult,
     Violation,
 )
+from app.safety.policy import evaluate_action
+from app.safety.trust import Tagged
 
 
 def apply_actions_to_shadow(
@@ -175,15 +179,37 @@ def build_patch_preview(
     all_patches: list[ChangeSet],
     persisted_violations: list[Violation],
     include_focus_floor: bool = False,
+    edited_actions: list[PatchAction] | None = None,
+    provenance_by_action: dict[str, dict[str, Tagged[Any]]] | None = None,
+    daily_write_budget: int = 12,
+    writes_used_today: int = 0,
 ) -> PatchPreviewResponse:
     """Compute a read-only before/after week projection for `patch` on `world`."""
     persisted_by_sig = {violation_signature(v): v for v in persisted_violations}
     id_by_sig = {sig: v.id for sig, v in persisted_by_sig.items()}
 
+    source_actions = edited_actions if edited_actions is not None else patch.actions
+    evaluated_actions: list[PatchAction] = []
+    action_policies: dict[str, PolicyResult] = {}
+    for idx, raw_action in enumerate(source_actions):
+        policy_res = evaluate_action(
+            raw_action,
+            world,
+            patch_graph_version=patch.graph_version,
+            current_graph_version=world.graph_version,
+            daily_write_budget=daily_write_budget,
+            writes_used_today=writes_used_today + idx,
+            arg_provenance=(provenance_by_action or {}).get(raw_action.id),
+            prior_actions=evaluated_actions,
+        )
+        checked = raw_action.model_copy(update={"policy": policy_res})
+        evaluated_actions.append(checked)
+        action_policies[checked.id] = policy_res
+
     raw_before_violations, score_before = run_invariants(
         world, include_focus_floor=include_focus_floor
     )
-    shadow = apply_actions_to_shadow(world, patch.actions, patch_prefix=f"preview_{patch.id}")
+    shadow = apply_actions_to_shadow(world, evaluated_actions, patch_prefix=f"preview_{patch.id}")
     raw_after_violations, score_after = run_invariants(
         shadow, include_focus_floor=include_focus_floor
     )
@@ -257,4 +283,6 @@ def build_patch_preview(
             removed_event_ids=removed_event_ids,
             draft_count_added=draft_count_added,
         ),
+        actions=evaluated_actions,
+        action_policies=action_policies,
     )

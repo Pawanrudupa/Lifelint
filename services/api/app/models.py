@@ -224,6 +224,19 @@ class PatchPlanRequest(CamelModel):
     violation_ids: list[str] | None = None
 
 
+class EditableFields(CamelModel):
+    title: str | None = None
+    start: str | None = None
+    end: str | None = None
+    at: str | None = None
+    subject: str | None = None
+    body: str | None = None
+
+
+class PatchEditRequest(CamelModel):
+    edits: dict[str, dict[str, Any]]
+
+
 class MergePatchRequest(CamelModel):
     approved_action_ids: list[str] = Field(default_factory=list)
     edits: dict[str, dict[str, Any]] | None = None
@@ -263,6 +276,8 @@ class PatchPreviewResponse(CamelModel):
     after: PreviewWorldState
     verification: VerificationResult
     diff: PatchPreviewDiff
+    actions: list[PatchAction] = Field(default_factory=list)
+    action_policies: dict[str, PolicyResult] = Field(default_factory=dict)
 
 
 class AuditListResponse(CamelModel):

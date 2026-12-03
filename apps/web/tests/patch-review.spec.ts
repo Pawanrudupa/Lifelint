@@ -117,19 +117,38 @@ test.describe("Patch planning and review flow (/app and /app/patch/[id])", () =>
     await page.setViewportSize({ width: 1440, height: 900 });
     await scanAndPlanFixes(page);
 
-    // Card summary check on /app under the grid
+    // Card summary check on /app under the grid (ordered by plan sequence)
+    const cardIds = await page
+      .locator("[data-patch-card]")
+      .evaluateAll((els) => els.map((el) => el.getAttribute("data-patch-card")));
+    expect(cardIds).toEqual(["p_001", "p_002", "p_003", "p_004", "p_005"]);
+
     const p001Card = page.locator('[data-patch-card="p_001"]');
+    await expect(p001Card).toContainText("Fix 1 of 5");
     await expect(p001Card).toContainText("Block time for promised deliverables");
+    await expect(p001Card).toContainText(
+      "Fix 1 of 5. Tested on a copy of your week: fixes 2, creates 0 new problems. Score 43 to 67."
+    );
     await expect(p001Card).toContainText("2 actions");
     await expect(p001Card).toContainText("0 needs your OK");
     await expect(p001Card).toContainText("Score 43 to 67");
     await expect(p001Card).toContainText("2 reversible");
 
     const p003Card = page.locator('[data-patch-card="p_003"]');
+    await expect(p003Card).toContainText("Fix 3 of 5");
     await expect(p003Card).toContainText("Sync rescheduled project review with email");
+    await expect(p003Card).toContainText(
+      "Fix 3 of 5. Tested on a copy of your week after fixes 1 and 2: fixes 1, creates 0 new problems. Score 85 to 91."
+    );
     await expect(p003Card).toContainText("1 action");
     await expect(p003Card).toContainText("1 needs your OK");
     await expect(p003Card).toContainText("Score 85 to 91");
+
+    for (const laterId of ["p_002", "p_003", "p_004", "p_005"]) {
+      const cardText = await page.locator(`[data-patch-card="${laterId}"]`).innerText();
+      expect(cardText).not.toMatch(/Tested on a copy of your week:/i);
+      expect(cardText).toMatch(/Tested on a copy of your week after fix/i);
+    }
 
     // Open p_001 via card link
     await p001Card.getByRole("link").click();
@@ -142,8 +161,9 @@ test.describe("Patch planning and review flow (/app and /app/patch/[id])", () =>
     await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText(
       /Week Loom\s*\/\s*Fix: Block time for promised deliverables/
     );
+    await expect(page.getByTestId("patch-page-position")).toHaveText("Fix 1 of 5");
     await expect(page.getByTestId("patch-verification-label")).toContainText(
-      "Tested on a copy of your week: fixes 2, creates 0 new problems. Score 43 to 67."
+      "Fix 1 of 5. Tested on a copy of your week: fixes 2, creates 0 new problems. Score 43 to 67."
     );
 
     const mainText = await page.locator("main").innerText();
@@ -179,6 +199,11 @@ test.describe("Patch planning and review flow (/app and /app/patch/[id])", () =>
     await expect(page).toHaveURL(/\/app\/patch\/p_003$/);
 
     await expect(page.locator("main h1")).toBeFocused();
+    await expect(page.getByTestId("patch-page-position")).toHaveText("Fix 3 of 5");
+    await expect(page.getByTestId("patch-verification-label")).toContainText(
+      "Fix 3 of 5. Tested on a copy of your week after fixes 1 and 2: fixes 1, creates 0 new problems. Score 85 to 91."
+    );
+    await expect(page.locator("main")).not.toContainText(/Tested on a copy of your week:/i);
     await expect(page.getByTestId("stitch-approvals-summary")).toContainText(
       "1 approval still needed before merging."
     );

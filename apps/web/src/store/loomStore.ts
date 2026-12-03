@@ -59,6 +59,9 @@ export interface RunScanOptions {
 /** Sandbox default week matching seeded `demo_now` (`2026-12-01`). */
 export const DEFAULT_SANDBOX_WEEK: WeekKey = "2026-11-30";
 
+/** Visual notification auto-dismiss duration (ms). */
+export const TOAST_AUTO_DISMISS_MS = 6000;
+
 export interface LoomStoreState {
   isSampleMode: boolean;
   hasScanned: boolean;
@@ -98,11 +101,14 @@ export interface LoomStoreState {
   auditActorFilter: AuditActor | null;
   safetyCheckResult: SampledDevAttackResponse | null;
   toast: ToastMessage | null;
+  activeRoute: string | null;
+  toastRoute: string | null;
   errorMessage: string | null;
 
   selectEvent: (eventId: string | null) => void;
   selectViolation: (violationId: string | null) => void;
   selectPatch: (patchId: string | null) => void;
+  setActiveRoute: (pathname: string) => void;
   showToast: (message: string, tone?: ToastTone) => void;
   dismissToast: () => void;
   clearError: () => void;
@@ -148,11 +154,19 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
   let clientOverride = options.client;
   const subscribeSse = options.subscribeSse ?? subscribeScanEvents;
   let toastSeq = 0;
+  let toastTimer: ReturnType<typeof setTimeout> | null = null;
   let scanRunSeq = 0;
   let weekRequestSeq = 0;
   let lastCommittedWeek: WeekKey = DEFAULT_SANDBOX_WEEK;
   let scanDoneObserved = false;
   let activeScanUnsubscribe: (() => void) | null = null;
+
+  const clearToastTimer = () => {
+    if (toastTimer !== null) {
+      clearTimeout(toastTimer);
+      toastTimer = null;
+    }
+  };
 
   const getClient = (): ApiClient => {
     if (!clientOverride) {
@@ -210,13 +224,31 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
       });
     };
 
+    const buildToastFields = (
+      message: string,
+      tone: ToastTone
+    ): { toast: ToastMessage; toastRoute: string | null } => {
+      clearToastTimer();
+      toastSeq += 1;
+      const currentId = toastSeq;
+      toastTimer = setTimeout(() => {
+        toastTimer = null;
+        if (get().toast?.id === currentId) {
+          set({ toast: null, toastRoute: null });
+        }
+      }, TOAST_AUTO_DISMISS_MS);
+      return {
+        toast: { id: currentId, message, tone },
+        toastRoute: get().activeRoute,
+      };
+    };
+
     const failWith = (error: unknown, patchState: Partial<LoomStoreState> = {}) => {
       const msg = toUserErrorMessage(error);
-      toastSeq += 1;
       set({
         ...patchState,
         errorMessage: msg,
-        toast: { id: toastSeq, message: msg, tone: "snag" },
+        ...buildToastFields(msg, "snag"),
       });
     };
 
@@ -259,18 +291,40 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
       auditActorFilter: null,
       safetyCheckResult: null,
       toast: null,
+      activeRoute: null,
+      toastRoute: null,
       errorMessage: null,
 
       selectEvent: (eventId) => set({ selectedEventId: eventId }),
       selectViolation: (violationId) => set({ selectedViolationId: violationId }),
       selectPatch: (patchId) => set({ selectedPatchId: patchId }),
 
-      showToast: (message, tone = "apricot") => {
-        toastSeq += 1;
-        set({ toast: { id: toastSeq, message, tone } });
+      setActiveRoute: (pathname) => {
+        const prev = get().activeRoute;
+        const currentToast = get().toast;
+        if (
+          prev !== null &&
+          prev !== pathname &&
+          currentToast !== null &&
+          get().toastRoute !== pathname
+        ) {
+          clearToastTimer();
+          set({ activeRoute: pathname, toast: null, toastRoute: null });
+          return;
+        }
+        if (prev !== pathname) {
+          set({ activeRoute: pathname });
+        }
       },
 
-      dismissToast: () => set({ toast: null }),
+      showToast: (message, tone = "apricot") => {
+        set(buildToastFields(message, tone));
+      },
+
+      dismissToast: () => {
+        clearToastTimer();
+        set({ toast: null, toastRoute: null });
+      },
       clearError: () => set({ errorMessage: null }),
 
       cancelScanStream: () => {
@@ -644,14 +698,13 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           const msg = toUserErrorMessage(error);
           // Evaluate error state explicitly, then return to idle so user can retry without losing old data.
           failScanMachine(msg);
-          toastSeq += 1;
           set({
             scanStatus: "idle",
             scanStepIndex: null,
             scanProgressLabel: null,
             scanMachine: createIdleScanMachine(),
             errorMessage: msg,
-            toast: { id: toastSeq, message: msg, tone: "snag" },
+            ...buildToastFields(msg, "snag"),
           });
           return false;
         }

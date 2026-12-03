@@ -109,16 +109,16 @@ function formatZonedDayTime(ms: number, timeZone: string): string {
   return `${parts.weekdayShort} ${parts.day} ${parts.monthShort} ${formatTimeHHMM(ms, timeZone)}`;
 }
 
-function formatZonedWindow(startMs: number, endMs: number, timeZone: string): string {
+export function formatZonedWindow(startMs: number, endMs: number, timeZone: string): string {
   const startParts = getZonedParts(startMs, timeZone);
   const endParts = getZonedParts(endMs, timeZone);
   const startTime = formatTimeHHMM(startMs, timeZone);
   const endTime = formatTimeHHMM(endMs, timeZone);
 
   if (startParts.dayKey === endParts.dayKey) {
-    return `${startParts.weekdayShort} ${startParts.day} ${startParts.monthShort} ${startTime} to ${endTime}`;
+    return `${startParts.weekdayShort} ${startParts.day} ${startParts.monthShort}, ${startTime}–${endTime}`;
   }
-  return `${formatZonedDayTime(startMs, timeZone)} to ${formatZonedDayTime(endMs, timeZone)}`;
+  return `${startParts.weekdayShort} ${startParts.day} ${startParts.monthShort}, ${startTime}–${endParts.weekdayShort} ${endParts.day} ${endParts.monthShort}, ${endTime}`;
 }
 
 function formatDurationPhrase(startMs: number, endMs: number): string | null {
@@ -188,11 +188,13 @@ function formatMoveEventAction(
   const eventId = readNonEmptyString(args, "event_id");
   const matchedEvent =
     eventId && context?.events ? context.events.find((ev) => ev.id === eventId) : undefined;
-  const untrustedTitle: UntrustedTextField | null = matchedEvent?.title?.trim()
-    ? { label: "Event", text: matchedEvent.title.trim(), trust: "untrusted" }
+  const eventTitle = matchedEvent?.title?.trim() ? matchedEvent.title.trim() : null;
+  const untrustedTitle: UntrustedTextField | null = eventTitle
+    ? { label: "Event", text: eventTitle, trust: "untrusted" }
     : null;
   const untrustedFields = untrustedTitle ? [untrustedTitle] : [];
 
+  const subjectPhrase = eventTitle ? `"${eventTitle}"` : "event";
   const newStartMs = parseTimestampMs(readNonEmptyString(args, "start"));
   const newEndMs = parseTimestampMs(readNonEmptyString(args, "end"));
   const oldStartMs = matchedEvent ? parseTimestampMs(matchedEvent.start) : null;
@@ -203,19 +205,20 @@ function formatMoveEventAction(
     const newWindow = formatZonedWindow(newStartMs, newEndMs, timeZone);
     if (oldStartMs !== null && oldEndMs !== null && oldEndMs >= oldStartMs) {
       const oldWindow = formatZonedWindow(oldStartMs, oldEndMs, timeZone);
-      summary = `Move event from ${oldWindow} to ${newWindow}`;
+      summary = `Move ${subjectPhrase} from ${oldWindow} to ${newWindow}`;
     } else {
-      summary = `Move event to ${newWindow}`;
+      summary = `Move ${subjectPhrase} to ${newWindow}`;
     }
   } else if (newStartMs !== null) {
-    const newPoint = formatZonedDayTime(newStartMs, timeZone);
+    const startParts = getZonedParts(newStartMs, timeZone);
+    const newPoint = `${startParts.weekdayShort} ${startParts.day} ${startParts.monthShort}, ${formatTimeHHMM(newStartMs, timeZone)}`;
     if (oldStartMs !== null && oldEndMs !== null && oldEndMs >= oldStartMs) {
-      summary = `Move event from ${formatZonedWindow(oldStartMs, oldEndMs, timeZone)} to ${newPoint}`;
+      summary = `Move ${subjectPhrase} from ${formatZonedWindow(oldStartMs, oldEndMs, timeZone)} to ${newPoint}`;
     } else {
-      summary = `Move event to ${newPoint}`;
+      summary = `Move ${subjectPhrase} to ${newPoint}`;
     }
   } else {
-    summary = "Reschedule a calendar event";
+    summary = eventTitle ? `Reschedule "${eventTitle}"` : "Reschedule a calendar event";
   }
 
   return {

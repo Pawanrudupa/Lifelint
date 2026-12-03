@@ -9,8 +9,9 @@ from pathlib import Path
 
 from app.db import connect, init_lifelint_db
 from app.fixer.drafts import build_structured_draft, draft_topic_from_fact
-from app.fixer.shadow import verify_actions, violation_signature
+from app.fixer.shadow import map_violations_to_persisted_ids, verify_actions
 from app.fixer.solver import NewBlockRequest, ReservedInterval, solve_schedule
+from app.graph.queries import list_persisted_violations
 from app.graph.world import EventRecord, FactRecord, WorldSnapshot
 from app.invariants.registry import run_invariants
 from app.llm.provider import LLMProvider
@@ -519,11 +520,12 @@ def _build_groups(violations: list[Violation]) -> list[tuple[str, str, str, list
     return groups
 
 
-def _next_patch_counter(lifelint_db: Path, *, replace_proposed: bool) -> int:
-    if replace_proposed:
-        return 1
+def _next_patch_counter(lifelint_db: Path, *, delete_proposed: bool) -> int:
     with connect(lifelint_db) as conn:
-        rows = conn.execute("SELECT id FROM patches").fetchall()
+        if delete_proposed:
+            rows = conn.execute("SELECT id FROM patches WHERE status != 'proposed'").fetchall()
+        else:
+            rows = conn.execute("SELECT id FROM patches").fetchall()
     max_num = 0
     for row in rows:
         pid = str(row["id"])
@@ -581,11 +583,13 @@ def plan_patches(
     target_violation_ids: list[str] | None = None,
     include_focus_floor: bool = False,
     replace_proposed: bool = True,
+    supersede_proposed: bool = False,
 ) -> list[ChangeSet]:
     """Plan, cumulatively shadow-verify, and persist ChangeSets for open violations."""
     init_lifelint_db(lifelint_db)
-    all_open, _ = run_invariants(world, include_focus_floor=include_focus_floor)
-    id_by_sig = {violation_signature(v): v.id for v in all_open}
+    raw_open, _ = run_invariants(world, include_focus_floor=include_focus_floor)
+    persisted_violations = list_persisted_violations(lifelint_db, scan_id=world.scan_id)
+    all_open, id_by_sig = map_violations_to_persisted_ids(raw_open, persisted_violations)
     if target_violation_ids:
         wanted = set(target_violation_ids)
         selected = [v for v in all_open if v.id in wanted]
@@ -597,7 +601,8 @@ def plan_patches(
 
     cumulative_world = copy.deepcopy(world)
     patches: list[ChangeSet] = []
-    patch_counter = _next_patch_counter(lifelint_db, replace_proposed=replace_proposed)
+    delete_old = replace_proposed and not supersede_proposed
+    patch_counter = _next_patch_counter(lifelint_db, delete_proposed=delete_old)
 
     for kind, title, summary, group_violations in groups:
         # Reserve DATE_DISAGREEMENT slots only before date_changes runs.
@@ -687,7 +692,14 @@ def plan_patches(
             cumulative_world = next_world
             patch_counter += 1
 
-    _persist_patches(lifelint_db, patches, world.now, replace_proposed=replace_proposed)
+    _persist_patches(
+        lifelint_db,
+        patches,
+        world.now,
+        graph_version=world.graph_version,
+        replace_proposed=replace_proposed and not supersede_proposed,
+        supersede_proposed=supersede_proposed,
+    )
     return patches
 
 
@@ -696,10 +708,20 @@ def _persist_patches(
     patches: list[ChangeSet],
     now_iso: str,
     *,
+    graph_version: int = 0,
     replace_proposed: bool = True,
+    supersede_proposed: bool = False,
 ) -> None:
+    superseded_ids: list[str] = []
     with connect(lifelint_db) as conn:
-        if replace_proposed:
+        if supersede_proposed:
+            rows = conn.execute(
+                "SELECT id FROM patches WHERE status = 'proposed' ORDER BY id ASC"
+            ).fetchall()
+            superseded_ids = [str(r["id"]) for r in rows]
+            if superseded_ids:
+                conn.execute("UPDATE patches SET status = 'superseded' WHERE status = 'proposed'")
+        elif replace_proposed:
             conn.execute(
                 "DELETE FROM patch_actions WHERE patch_id IN "
                 "(SELECT id FROM patches WHERE status = 'proposed')"
@@ -764,6 +786,19 @@ def _persist_patches(
                 "introduces": cs.verification.introduces,
                 "score_before": cs.verification.score_before,
                 "score_after": cs.verification.score_after,
+            },
+            ts=now_iso,
+        )
+
+    if supersede_proposed:
+        audit.append(
+            lifelint_db,
+            actor="system",
+            event="patches.replanned",
+            payload={
+                "graph_version": graph_version,
+                "superseded_ids": superseded_ids,
+                "patch_ids": [cs.id for cs in patches],
             },
             ts=now_iso,
         )

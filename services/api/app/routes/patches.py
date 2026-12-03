@@ -12,6 +12,7 @@ from app.executor.saga import (
     ApprovalRequiredError,
     InvalidPatchStateError,
     IrreversibleSettledError,
+    MergeVerificationError,
     PatchNotFoundError,
     PolicyBlockedError,
     StaleGraphError,
@@ -69,6 +70,37 @@ async def plan_all_patches(
         target_violation_ids=target_ids,
         include_focus_floor=settings.focus_floor_enabled,
         replace_proposed=True,
+    )
+
+
+@router.post("/patches/replan", response_model=list[ChangeSet])
+async def replan_patches(
+    settings: SettingsDep,
+    req: Annotated[PatchPlanRequest | None, Body()] = None,
+) -> list[ChangeSet]:
+    """Supersede stale proposed patches and re-plan currently open violations on the live week."""
+    gateway = get_mcp_gateway(settings)
+    world = await load_world_snapshot(
+        workspace_db=settings.workspace_db,
+        lifelint_db=settings.lifelint_db,
+        now_iso=settings.demo_now,
+        gateway=gateway,
+    )
+    if world is None:
+        raise HTTPException(
+            status_code=400, detail="Run POST /api/scan before re-planning patches."
+        )
+
+    llm = get_llm_provider(settings)
+    target_ids = req.violation_ids if req and req.violation_ids else None
+    return plan_patches(
+        world=world,
+        llm=llm,
+        lifelint_db=settings.lifelint_db,
+        target_violation_ids=target_ids,
+        include_focus_floor=settings.focus_floor_enabled,
+        replace_proposed=False,
+        supersede_proposed=True,
     )
 
 
@@ -140,6 +172,11 @@ async def _load_proposed_preview_context(
     )
     if world is None:
         raise HTTPException(status_code=400, detail="Run POST /api/scan before previewing a patch.")
+    if patch.status == "superseded":
+        raise HTTPException(
+            status_code=409,
+            detail="This fix was replaced by a new plan; preview a fix from the new plan instead.",
+        )
     if patch.status != "proposed" or patch.graph_version != world.graph_version:
         raise HTTPException(
             status_code=409,
@@ -223,7 +260,9 @@ async def merge_patch(
         )
     except PatchNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except (StaleGraphError, InvalidPatchStateError) as exc:
+    except EditValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except (StaleGraphError, InvalidPatchStateError, MergeVerificationError) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except PolicyBlockedError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc

@@ -327,12 +327,19 @@ def week_days_for(now_iso: str) -> list[str]:
 
 
 def list_patches(lifelint_db: Path) -> list[ChangeSet]:
-    """List all persisted patches ordered by id."""
+    """List all persisted patches ordered numerically by id."""
     with connect(lifelint_db) as conn:
         rows = conn.execute("SELECT id FROM patches ORDER BY id ASC").fetchall()
+
+    def _sort_key(pid: str) -> tuple[int, str]:
+        if pid.startswith("p_") and pid[2:].isdigit():
+            return (0, f"{int(pid[2:]):012d}")
+        return (1, pid)
+
+    ids = sorted((str(row["id"]) for row in rows), key=_sort_key)
     result: list[ChangeSet] = []
-    for row in rows:
-        loaded = load_patch(lifelint_db, str(row["id"]))
+    for pid in ids:
+        loaded = load_patch(lifelint_db, pid)
         if loaded is not None:
             result.append(loaded)
     return result

@@ -39,4 +39,5 @@ def get_saga_executor(settings: Settings | None = None) -> SagaExecutor:
         gateway=get_mcp_gateway(cfg),
         now_iso=cfg.demo_now,
         daily_write_budget=cfg.daily_write_budget,
+        include_focus_floor=cfg.focus_floor_enabled,
     )

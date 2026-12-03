@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import type { EditableFields, PatchAction } from "@contracts/types";
+import type { ChangeSet, EditableFields, PatchAction } from "@contracts/types";
 import { CareLabel } from "@/components/CareLabel";
 import { SnagKnotMark } from "@/components/RisoIllustrations";
 import { ActionEditDialog } from "@/components/app/ActionEditDialog";
@@ -10,13 +10,78 @@ import { AppShell } from "@/components/app/AppShell";
 import { PatchWeekPreview } from "@/components/app/PatchWeekPreview";
 import { StitchPlan } from "@/components/app/StitchPlan";
 import { Button } from "@/components/ui/Button";
-import { describePatchPlanPosition, orderPatchActions } from "@/lib/patch-text";
+import {
+  describePatchPlanPosition,
+  getSupersededRedirectTarget,
+  orderPatchActions,
+  orderPatchesInPlanOrder,
+} from "@/lib/patch-text";
 import { orderSnags } from "@/lib/snags";
 import { weekContaining } from "@/lib/weeks";
 import { useLoomStore } from "@/store/loomStore";
 
 const EMPTY_APPROVALS: readonly string[] = [];
 const EMPTY_EDITS: Record<string, EditableFields> = {};
+
+export interface SupersededPatchNoticeProps {
+  patch: ChangeSet;
+  patches: readonly ChangeSet[];
+  isSampleMode?: boolean;
+  headingRef?: React.RefObject<HTMLHeadingElement | null>;
+}
+
+export function SupersededPatchNotice({
+  patch,
+  patches,
+  isSampleMode = false,
+  headingRef,
+}: SupersededPatchNoticeProps) {
+  const supersededTarget = getSupersededRedirectTarget(patch, patches);
+  const supersededTargetPosition = useMemo(() => {
+    if (!supersededTarget) return null;
+    const proposed = orderPatchesInPlanOrder(patches.filter((p) => p.status === "proposed"));
+    return describePatchPlanPosition(supersededTarget, proposed);
+  }, [patches, supersededTarget]);
+
+  return (
+    <section
+      data-testid="patch-superseded"
+      className="rounded-xl border-2 border-ink bg-paper p-6 shadow-print"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <CareLabel tone="apricot">REPLACED PLAN</CareLabel>
+        {isSampleMode ? <span className="font-mono text-xs text-ink/80">Sandbox</span> : null}
+      </div>
+      <h1
+        ref={headingRef}
+        tabIndex={-1}
+        className="mt-4 font-serif text-3xl leading-tight text-ink outline-none sm:text-4xl"
+      >
+        This fix was replaced by a new plan
+      </h1>
+      <p className="mt-2 max-w-[60ch] text-[15px] text-ink/85">
+        Another merged fix changed your week, so &ldquo;{patch.title}&rdquo; is out of date and
+        cannot be stitched. Continue with the new plan built from your current week.
+      </p>
+      <div className="mt-5 flex flex-wrap items-center gap-3">
+        {supersededTarget ? (
+          <Link
+            href={`/app/patch/${encodeURIComponent(supersededTarget.id)}`}
+            data-testid="superseded-next-fix-link"
+            className="tactile-btn tactile-btn-primary inline-flex items-center justify-center"
+          >
+            {supersededTargetPosition
+              ? `Go to new ${supersededTargetPosition.positionLabel}: ${supersededTarget.title}`
+              : `Go to new first fix: ${supersededTarget.title}`}
+          </Link>
+        ) : null}
+        <Link href="/app" className="stitched-link text-[15px] font-semibold text-ink">
+          Back to Week Loom
+        </Link>
+      </div>
+    </section>
+  );
+}
 
 export function AppPatchView({ patchId }: { patchId: string }) {
   const loom = useLoomStore((s) => s.loom);
@@ -158,7 +223,14 @@ export function AppPatchView({ patchId }: { patchId: string }) {
           </span>
         </nav>
 
-        {patch && planPosition ? (
+        {patch && patch.status === "superseded" ? (
+          <SupersededPatchNotice
+            patch={patch}
+            patches={patches}
+            isSampleMode={isSampleMode}
+            headingRef={headingRef}
+          />
+        ) : patch && planPosition ? (
           <>
             <section className="rounded-xl border-2 border-ink bg-paper p-5 shadow-print sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">

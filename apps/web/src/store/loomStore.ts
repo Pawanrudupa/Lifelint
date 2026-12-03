@@ -15,10 +15,12 @@ import type {
 } from "@contracts/types";
 import {
   ApiError,
+  classifyMergeError,
   createApiClient,
   isFixturesEnabled,
   toUserErrorMessage,
   type ApiClient,
+  type MergeRecoveryAction,
   type Sampled,
   type SampledDevAttackResponse,
   type SampledLoomResponse,
@@ -44,7 +46,19 @@ import {
 } from "@/lib/scan-machine";
 
 export type ScanStatus = ScanPhase;
+export type MergeStatus = "idle" | "merging" | "merged" | "rejected";
 export type ToastTone = "healed" | "apricot" | "snag";
+
+export interface MergeOutcomeSummary {
+  patchId: string;
+  status: ChangeSet["status"];
+  scoreBefore: number;
+  scoreAfter: number;
+  snagsResolved: number;
+  nextFixId: string | null;
+  replannedCount: number;
+  message: string;
+}
 
 export interface ToastMessage {
   id: number;
@@ -81,6 +95,7 @@ export interface LoomStoreState {
   score: Sampled<ScoreResponse> | null;
   patches: Sampled<ChangeSet>[];
   planningPatches: boolean;
+  replanningPatches: boolean;
   planAnnouncement: string;
   loadingPatchId: string | null;
   patchNotFoundId: string | null;
@@ -96,6 +111,12 @@ export interface LoomStoreState {
   selectedViolationId: string | null;
   selectedPatchId: string | null;
   mergingPatchId: string | null;
+  mergeStatus: MergeStatus;
+  mergeError: string | null;
+  mergeErrorStatus: number | null;
+  mergeErrorCode: string | null;
+  mergeRecoveryAction: MergeRecoveryAction | null;
+  lastMergeOutcome: MergeOutcomeSummary | null;
   revertingPatchId: string | null;
   runningSafetyCheck: boolean;
   auditEntries: Sampled<AuditEntry>[];
@@ -135,6 +156,9 @@ export interface LoomStoreState {
   runScan: (options?: RunScanOptions) => Promise<boolean>;
   planFixes: (violationIds?: string[]) => Promise<Sampled<ChangeSet>[] | null>;
   planPatches: (violationIds?: string[]) => Promise<Sampled<ChangeSet>[] | null>;
+  replanPatches: (violationIds?: string[]) => Promise<Sampled<ChangeSet>[] | null>;
+  clearMergeError: () => void;
+  clearMergeOutcome: () => void;
   fetchPatch: (patchId: string) => Promise<Sampled<ChangeSet> | null>;
   fetchPatchPreview: (
     patchId: string,
@@ -171,6 +195,9 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
   let toastTimer: ReturnType<typeof setTimeout> | null = null;
   let scanRunSeq = 0;
   let weekRequestSeq = 0;
+  let patchFetchSeq = 0;
+  let previewRequestSeq = 0;
+  let mergeRequestSeq = 0;
   let lastCommittedWeek: WeekKey = DEFAULT_SANDBOX_WEEK;
   let scanDoneObserved = false;
   let activeScanUnsubscribe: (() => void) | null = null;
@@ -323,6 +350,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
       score: null,
       patches: [],
       planningPatches: false,
+      replanningPatches: false,
       planAnnouncement: "",
       loadingPatchId: null,
       patchNotFoundId: null,
@@ -338,6 +366,12 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
       selectedViolationId: null,
       selectedPatchId: null,
       mergingPatchId: null,
+      mergeStatus: "idle",
+      mergeError: null,
+      mergeErrorStatus: null,
+      mergeErrorCode: null,
+      mergeRecoveryAction: null,
+      lastMergeOutcome: null,
       revertingPatchId: null,
       runningSafetyCheck: false,
       auditEntries: [],
@@ -381,6 +415,15 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
         set({ toast: null, toastRoute: null });
       },
       clearError: () => set({ errorMessage: null }),
+      clearMergeError: () =>
+        set({
+          mergeError: null,
+          mergeErrorStatus: null,
+          mergeErrorCode: null,
+          mergeRecoveryAction: null,
+          mergeStatus: get().mergingPatchId ? "merging" : "idle",
+        }),
+      clearMergeOutcome: () => set({ lastMergeOutcome: null }),
 
       cancelScanStream: () => {
         if (activeScanUnsubscribe) {
@@ -544,6 +587,9 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
         get().cancelScanStream();
         scanDoneObserved = false;
         weekRequestSeq += 1;
+        patchFetchSeq += 1;
+        previewRequestSeq += 1;
+        mergeRequestSeq += 1;
         const targetWeek = get().homeWeek;
         set({
           selectedWeek: targetWeek,
@@ -559,6 +605,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             loadingWorkspace: false,
             loadingWeek: false,
             planningPatches: false,
+            replanningPatches: false,
             loadingPatchId: null,
             patchNotFoundId: null,
             patchError: null,
@@ -568,6 +615,13 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             previewByPatchId: {},
             loadingPreviewId: null,
             previewError: null,
+            mergingPatchId: null,
+            mergeStatus: "idle",
+            mergeError: null,
+            mergeErrorStatus: null,
+            mergeErrorCode: null,
+            mergeRecoveryAction: null,
+            lastMergeOutcome: null,
             scanStatus: "idle",
             scanStepIndex: null,
             scanSummary: null,
@@ -733,6 +787,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             score,
             patches: orderSampledPatches(currentPatches, scanResult.violations),
             planningPatches: false,
+            replanningPatches: false,
             planAnnouncement: "",
             selectedPatchId: null,
             patchNotFoundId: null,
@@ -743,6 +798,13 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             previewByPatchId: {},
             loadingPreviewId: null,
             previewError: null,
+            mergingPatchId: null,
+            mergeStatus: "idle",
+            mergeError: null,
+            mergeErrorStatus: null,
+            mergeErrorCode: null,
+            mergeRecoveryAction: null,
+            lastMergeOutcome: null,
             auditEntries: audit.entries,
             chainValid: audit.chainValid,
             auditIsSample: audit.isSample,
@@ -830,35 +892,70 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
         return get().planFixes(violationIds);
       },
 
+      replanPatches: async (violationIds) => {
+        if (get().replanningPatches || get().scanStatus === "scanning") {
+          return null;
+        }
+        const api = getClient();
+        previewRequestSeq += 1;
+        set({
+          replanningPatches: true,
+          planningPatches: true,
+          planAnnouncement: "",
+          errorMessage: null,
+          mergeError: null,
+          mergeErrorStatus: null,
+          mergeErrorCode: null,
+          mergeRecoveryAction: null,
+        });
+        try {
+          const replanned = await api.replanPatches(violationIds ? { violationIds } : undefined);
+          await syncWorkspaceState(api);
+          const ordered = orderSampledPatches(replanned, get().violations);
+          const planSummary = `Planned ${ordered.length} ${ordered.length === 1 ? "fix" : "fixes"} ready to review.`;
+          set({
+            replanningPatches: false,
+            planningPatches: false,
+            editsByPatchId: {},
+            editedPreviewByPatchId: {},
+            previewByPatchId: {},
+            loadingPreviewId: null,
+            previewError: null,
+            mergeStatus: "idle",
+            planAnnouncement: planSummary,
+          });
+          return ordered;
+        } catch (error) {
+          failWith(error, { replanningPatches: false, planningPatches: false });
+          return null;
+        }
+      },
+
       fetchPatch: async (patchId) => {
         const api = getClient();
+        patchFetchSeq += 1;
+        const reqId = patchFetchSeq;
         const existing = get().patches.find((p) => p.id === patchId);
-        if (existing && get().loom && get().violations.length > 0) {
-          set((state) => {
-            const pruned = pruneEditsForPatches(
-              state.patches,
-              state.editsByPatchId,
-              state.editedPreviewByPatchId
-            );
-            return {
-              selectedPatchId: patchId,
-              loadingPatchId: null,
-              patchNotFoundId: null,
-              patchError: null,
-              editsByPatchId: pruned.editsByPatchId,
-              editedPreviewByPatchId: pruned.editedPreviewByPatchId,
-            };
-          });
-          return existing;
-        }
+        const switchedPatch = get().selectedPatchId !== patchId;
 
-        set({
+        set((state) => ({
           selectedPatchId: patchId,
-          loadingPatchId: patchId,
+          loadingPatchId: existing ? null : patchId,
           patchNotFoundId: null,
           patchError: null,
           errorMessage: null,
-        });
+          mergeError: switchedPatch ? null : state.mergeError,
+          mergeErrorStatus: switchedPatch ? null : state.mergeErrorStatus,
+          mergeErrorCode: switchedPatch ? null : state.mergeErrorCode,
+          mergeRecoveryAction: switchedPatch ? null : state.mergeRecoveryAction,
+          mergeStatus: switchedPatch
+            ? existing?.status === "merging"
+              ? "merging"
+              : existing?.status === "merged"
+                ? "merged"
+                : "idle"
+            : state.mergeStatus,
+        }));
 
         try {
           const range = weekRange(get().selectedWeek);
@@ -872,6 +969,10 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
               api.getAudit(filter),
             ]).catch(() => null),
           ]);
+
+          if (reqId !== patchFetchSeq) {
+            return null;
+          }
 
           set((state) => {
             const loom = workspaceResult?.[0] ?? state.loom;
@@ -889,6 +990,19 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
               state.editsByPatchId,
               state.editedPreviewByPatchId
             );
+            const serverIsMerging = patchResult.status === "merging";
+            const nextMergingId = serverIsMerging
+              ? patchResult.id
+              : state.mergingPatchId === patchResult.id
+                ? null
+                : state.mergingPatchId;
+            const nextMergeStatus: MergeStatus = serverIsMerging
+              ? "merging"
+              : patchResult.status === "merged"
+                ? "merged"
+                : state.mergeStatus === "rejected" && state.selectedPatchId === patchId
+                  ? "rejected"
+                  : "idle";
             return {
               isSampleMode: api.isSampleMode || patchResult.isSample,
               hasScanned: true,
@@ -904,10 +1018,15 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
               loadingPatchId: null,
               patchNotFoundId: null,
               patchError: null,
+              mergingPatchId: nextMergingId,
+              mergeStatus: nextMergeStatus,
             };
           });
           return patchResult;
         } catch (error) {
+          if (reqId !== patchFetchSeq) {
+            return null;
+          }
           if (error instanceof ApiError && error.status === 404) {
             set({
               loadingPatchId: null,
@@ -934,9 +1053,14 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           set({ loadingPreviewId: null, previewError: null });
           return cached;
         }
+        previewRequestSeq += 1;
+        const reqId = previewRequestSeq;
         set({ loadingPreviewId: patchId, previewError: null });
         try {
           const preview = await api.getPatchPreview(patchId);
+          if (reqId !== previewRequestSeq) {
+            return null;
+          }
           set((state) => ({
             previewByPatchId: {
               ...state.previewByPatchId,
@@ -947,6 +1071,9 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           }));
           return preview;
         } catch (error) {
+          if (reqId !== previewRequestSeq) {
+            return null;
+          }
           const msg = toUserErrorMessage(error);
           set((state) => {
             if (error instanceof ApiError && error.status === 409) {
@@ -1075,47 +1202,166 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
       },
 
       mergePatch: async (patchId, req) => {
+        if (get().mergingPatchId !== null) {
+          return false;
+        }
         const api = getClient();
-        set({ mergingPatchId: patchId, errorMessage: null });
+        mergeRequestSeq += 1;
+        const reqSeq = mergeRequestSeq;
+        previewRequestSeq += 1;
+
+        const targetPatch = get().patches.find((p) => p.id === patchId);
+        const scoreBefore =
+          get().score?.score ??
+          get().editedPreviewByPatchId[patchId]?.verification.scoreBefore ??
+          targetPatch?.verification.scoreBefore ??
+          43;
+        const prevOpenCount = get().violations.filter(
+          (v) => v.status === "open" || v.status === "patched"
+        ).length;
+
+        const effectiveApprovals =
+          req?.approvedActionIds ?? get().approvedActionIdsByPatchId[patchId] ?? [];
+        const storedEdits = get().editsByPatchId[patchId];
+        const effectiveEdits =
+          req?.edits !== undefined
+            ? req.edits
+            : storedEdits && Object.keys(storedEdits).length > 0
+              ? storedEdits
+              : undefined;
+        const payload: MergePatchRequest =
+          effectiveEdits !== undefined
+            ? { approvedActionIds: [...effectiveApprovals], edits: effectiveEdits }
+            : { approvedActionIds: [...effectiveApprovals] };
+
+        set({
+          mergingPatchId: patchId,
+          mergeStatus: "merging",
+          mergeError: null,
+          mergeErrorStatus: null,
+          mergeErrorCode: null,
+          mergeRecoveryAction: null,
+          errorMessage: null,
+        });
+
         try {
-          const result = await api.mergePatch(patchId, req);
-          const settle = await api.getPatchSettle(patchId).catch(() => []);
+          const result = await api.mergePatch(patchId, payload);
+          if (reqSeq !== mergeRequestSeq) {
+            return false;
+          }
+
+          if (result.status !== "merged") {
+            await syncWorkspaceState(api).catch(() => undefined);
+            if (reqSeq !== mergeRequestSeq) {
+              return false;
+            }
+            const failMsg =
+              "Merge failed and changes were undone automatically. Nothing was changed.";
+            set({
+              mergingPatchId: null,
+              mergeStatus: "rejected",
+              mergeError: failMsg,
+              mergeErrorStatus: null,
+              mergeErrorCode: "MERGE_FAILED",
+              mergeRecoveryAction: "plan-again",
+              errorMessage: failMsg,
+              ...buildToastFields(failMsg, "snag"),
+            });
+            return false;
+          }
+
+          // Clear pending edits, approvals, and stale previews for the merged patch before replanning.
+          set((state) => {
+            const nextEdits = { ...state.editsByPatchId };
+            const nextEditedPreviews = { ...state.editedPreviewByPatchId };
+            const nextApprovals = { ...state.approvedActionIdsByPatchId };
+            delete nextEdits[patchId];
+            delete nextEditedPreviews[patchId];
+            delete nextApprovals[patchId];
+            return {
+              patches: state.patches.map((patch) =>
+                patch.id === patchId
+                  ? { ...patch, status: result.status, actions: result.actions }
+                  : patch
+              ),
+              editsByPatchId: nextEdits,
+              editedPreviewByPatchId: nextEditedPreviews,
+              approvedActionIdsByPatchId: nextApprovals,
+              previewByPatchId: {},
+              loadingPreviewId: null,
+              previewError: null,
+            };
+          });
+
+          const replanned = await api.replanPatches().catch(() => null);
+          if (reqSeq !== mergeRequestSeq) {
+            return false;
+          }
+
+          const [settle] = await Promise.all([
+            api.getPatchSettle(patchId).catch(() => []),
+            syncWorkspaceState(api),
+          ]);
+          if (reqSeq !== mergeRequestSeq) {
+            return false;
+          }
+
+          const liveScore = get().score?.score ?? scoreBefore;
+          const nextOpenCount = get().violations.filter(
+            (v) => v.status === "open" || v.status === "patched"
+          ).length;
+          const snagsResolved =
+            prevOpenCount > 0
+              ? Math.max(0, prevOpenCount - nextOpenCount)
+              : (targetPatch?.verification.resolves.length ?? 0);
+
+          const proposedPool = (
+            replanned ?? get().patches.filter((p) => p.status === "proposed")
+          ).filter((p) => p.status === "proposed");
+          const orderedNext = orderSampledPatches(proposedPool, get().violations);
+          const nextFixId = orderedNext[0]?.id ?? null;
+          const snagNoun = snagsResolved === 1 ? "fewer snag" : "fewer snags";
+          const outcomeMessage = `Merged. Your week now has ${snagsResolved} ${snagNoun}. Score ${scoreBefore} to ${liveScore}.`;
+
           set((state) => ({
-            patches: state.patches.map((patch) =>
-              patch.id === patchId
-                ? { ...patch, status: result.status, actions: result.actions }
-                : patch
-            ),
+            mergingPatchId: null,
+            mergeStatus: "merged",
+            mergeError: null,
+            mergeErrorStatus: null,
+            mergeErrorCode: null,
+            mergeRecoveryAction: null,
             settleByPatchId: {
               ...state.settleByPatchId,
               [patchId]: settle,
             },
+            lastMergeOutcome: {
+              patchId,
+              status: result.status,
+              scoreBefore,
+              scoreAfter: liveScore,
+              snagsResolved,
+              nextFixId,
+              replannedCount: orderedNext.length,
+              message: outcomeMessage,
+            },
           }));
-          await syncWorkspaceState(api);
-          set({
-            mergingPatchId: null,
-            editsByPatchId: {},
-            editedPreviewByPatchId: {},
-            previewByPatchId: {},
-            loadingPreviewId: null,
-            previewError: null,
-          });
           get().showToast("Patch stitched into your week.", "healed");
           return true;
         } catch (error) {
-          if (error instanceof ApiError && error.status === 409) {
-            set((state) => {
-              const nextEdits = { ...state.editsByPatchId };
-              const nextEditedPreviews = { ...state.editedPreviewByPatchId };
-              delete nextEdits[patchId];
-              delete nextEditedPreviews[patchId];
-              return {
-                editsByPatchId: nextEdits,
-                editedPreviewByPatchId: nextEditedPreviews,
-              };
-            });
+          if (reqSeq !== mergeRequestSeq) {
+            return false;
           }
-          failWith(error, { mergingPatchId: null });
+          const classified = classifyMergeError(error);
+          set({
+            mergingPatchId: null,
+            mergeStatus: "rejected",
+            mergeError: classified.message,
+            mergeErrorStatus: classified.status,
+            mergeErrorCode: classified.code,
+            mergeRecoveryAction: classified.recovery,
+            errorMessage: classified.message,
+            ...buildToastFields(classified.message, "snag"),
+          });
           return false;
         }
       },

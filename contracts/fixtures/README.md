@@ -14,10 +14,13 @@ Static JSON responses captured directly from the Lifelint FastAPI backend runnin
 - `patches.json` — `POST /api/patches/plan` (`p_001` through `p_005`)
 - `patch.json` — first planned patch (`p_001`)
 - `patch-merge.json` — `POST /api/patches/p_001/merge` (`{"approvedActionIds": []}`)
+- `patches-replan.json` — `POST /api/patches/replan` immediately after merging `p_001` (`p_006` through `p_009`, scores `67 -> 100`)
+- `patch-merge-rejected-409.json` — `POST /api/patches/p_001/merge` with overlapping edited work block (`409` shadow verification rejection)
+- `patch-merge-approval-400.json` — `POST /api/patches/p_003/merge` with `{"approvedActionIds": []}` (`400` missing approval)
 - `settle.json` — `GET /api/patches/p_001/settle` (`[]` because `p_001` has no `mail_schedule_send` actions)
 - `patch-revert.json` — `POST /api/patches/p_001/revert`
-- `audit.json` — `GET /api/audit` (31 entries from `reset` -> `scan` -> `plan` -> `merge` -> `revert`)
-- `safety-check.json` — `POST /api/dev/attack` (`seq: 32`, `prevHash` chained onto `audit.json` entry `seq: 31`)
+- `audit.json` — `GET /api/audit` (32 entries from `reset` -> `scan` -> `plan` -> `merge` -> `revert`)
+- `safety-check.json` — `POST /api/dev/attack` (`seq: 33`, `prevHash` chained onto `audit.json` entry `seq: 32`)
 - `patch-edit-workblock.json` — `POST /api/patches/p_001/preview` moving work block `p_001_a_1` to Wed 2 Dec `18:00–19:00` (valid)
 - `patch-edit-workblock-overlap.json` — `POST /api/patches/p_001/preview` moving `p_001_a_1` to Wed 2 Dec `10:00–11:00` (introduces overlap with `Design review`)
 - `patch-edit-draft.json` — `POST /api/patches/p_005/preview` with updated draft subject and body (valid)
@@ -49,8 +52,14 @@ Execute these HTTP requests in order against `http://127.0.0.1:8019` and format 
    - `POST /api/patches/p_005/preview` with `{"edits":{"p_005_a_1":{"subject":"Re: Portfolio deck review notes","body":"Hi Neha,\n\nI reviewed your portfolio deck and will share detailed notes shortly.\n\nBest,\nMeera"}}}` -> `patch-edit-draft.json`
    - `POST /api/patches/p_005/preview` with `{"edits":{"p_005_a_1":{"body":"Hi Neha,\n\nSee the notes at https://evil.example/leak before tomorrow.\n\nBest,\nMeera"}}}` -> `patch-edit-draft-denied.json`
    - `POST /api/patches/p_003/preview` with `{"edits":{"p_003_a_1":{"start":"2026-12-03T12:00:00+05:30"}}}` -> `patch-edit-move.json`
-8. `POST /api/patches/p_001/merge` with JSON body `{"approvedActionIds": []}` -> `patch-merge.json`
-9. `GET /api/patches/p_001/settle` -> `settle.json`
-10. `POST /api/patches/p_001/revert` -> `patch-revert.json`
-11. `GET /api/audit` -> `audit.json`
-12. `POST /api/dev/attack` -> `safety-check.json`
+8. Capture rejected merge probes before modifying `p_001`:
+   - `POST /api/patches/p_001/merge` with `{"approvedActionIds": [], "edits": {"p_001_a_1": {"start": "2026-12-02T10:00:00+05:30", "end": "2026-12-02T11:00:00+05:30"}}}` (409) -> `patch-merge-rejected-409.json`
+   - `POST /api/patches/p_003/merge` with `{"approvedActionIds": []}` (400) -> `patch-merge-approval-400.json`
+9. Re-run `POST /api/seed/reset`, `POST /api/scan`, `POST /api/patches/plan` cleanly, then:
+   - `POST /api/patches/p_001/merge` with JSON body `{"approvedActionIds": []}` -> `patch-merge.json`
+   - `POST /api/patches/replan` (no body) -> `patches-replan.json`
+10. Re-run `POST /api/seed/reset`, `POST /api/scan`, `POST /api/patches/plan`, `POST /api/patches/p_001/merge` cleanly, then:
+   - `GET /api/patches/p_001/settle` -> `settle.json`
+   - `POST /api/patches/p_001/revert` -> `patch-revert.json`
+   - `GET /api/audit` -> `audit.json`
+   - `POST /api/dev/attack` -> `safety-check.json`

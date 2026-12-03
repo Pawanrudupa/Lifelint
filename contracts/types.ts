@@ -64,7 +64,7 @@ export interface EditableFields {
   body?: string;
 }
 export interface PatchEditRequest { edits: Record<string, EditableFields> }
-export interface MergePatchRequest { approvedActionIds: string[]; edits?: Record<string, Record<string, unknown>> | null }
+export interface MergePatchRequest { approvedActionIds: string[]; edits?: Record<string, EditableFields | Record<string, unknown>> | null }
 export interface MergePatchResponse { status: PatchStatus; actions: PatchAction[]; audit: AuditEntry[] }
 export interface RevertPatchResponse { status: PatchStatus }
 export interface PreviewWorldState {

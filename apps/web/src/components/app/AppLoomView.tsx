@@ -199,6 +199,10 @@ export function AppLoomView() {
   const openViolations = violations.filter(
     (violation) => violation.status === "open" || violation.status === "patched"
   );
+  const proposedPatches = useMemo(
+    () => patches.filter((patch) => patch.status === "proposed"),
+    [patches]
+  );
   const eventCount = loom?.events.length ?? 0;
 
   return (
@@ -218,7 +222,7 @@ export function AppLoomView() {
               {!hasScanned
                 ? "THE LOOM · NOT SCANNED YET"
                 : openViolations.length > 0
-                  ? `${openViolations.length} OPEN SNAGS · ${patches.length} ${patches.length === 1 ? "PATCH" : "PATCHES"} READY`
+                  ? `${openViolations.length} OPEN SNAGS · ${proposedPatches.length} ${proposedPatches.length === 1 ? "PATCH" : "PATCHES"} READY`
                   : "WEEK CLEAN · NO OPEN SNAGS"}
             </CareLabel>
             {isSampleMode ? (
@@ -342,15 +346,15 @@ export function AppLoomView() {
                 }}
               />
 
-              {hasScanned && patches.length > 0 ? (
-                <FixesReadySection patches={patches} violations={violations} />
+              {hasScanned && proposedPatches.length > 0 ? (
+                <FixesReadySection patches={proposedPatches} violations={violations} />
               ) : null}
             </div>
 
             <SnagRail
               hasScanned={hasScanned}
               snags={snagPlacement?.snags ?? []}
-              patches={patches}
+              patches={proposedPatches}
               planningPatches={planningPatches}
               planAnnouncement={planAnnouncement}
               onPlanFixes={() => void planFixes()}
@@ -362,13 +366,13 @@ export function AppLoomView() {
           </div>
         ) : hasScanned ? (
           <div className="mt-5 space-y-5">
-            {patches.length > 0 ? (
-              <FixesReadySection patches={patches} violations={violations} />
+            {proposedPatches.length > 0 ? (
+              <FixesReadySection patches={proposedPatches} violations={violations} />
             ) : null}
             <SnagRail
               hasScanned={hasScanned}
               snags={snagPlacement?.snags ?? []}
-              patches={patches}
+              patches={proposedPatches}
               planningPatches={planningPatches}
               planAnnouncement={planAnnouncement}
               onPlanFixes={() => void planFixes()}

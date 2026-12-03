@@ -1,21 +1,30 @@
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import auditFixture from "@contracts/fixtures/audit.json";
 import loomFixture from "@contracts/fixtures/loom.json";
 import patchEditMoveFixture from "@contracts/fixtures/patch-edit-move.json";
 import patchEditWorkblockFixture from "@contracts/fixtures/patch-edit-workblock.json";
+import patchMergeApproval400Fixture from "@contracts/fixtures/patch-merge-approval-400.json";
+import patchMergeRejected409Fixture from "@contracts/fixtures/patch-merge-rejected-409.json";
 import patchMergeFixture from "@contracts/fixtures/patch-merge.json";
+import patchesReplanFixture from "@contracts/fixtures/patches-replan.json";
 import patchesFixture from "@contracts/fixtures/patches.json";
 import scanFixture from "@contracts/fixtures/scan.json";
 import settleFixture from "@contracts/fixtures/settle.json";
 import violationsFixture from "@contracts/fixtures/violations.json";
-import type { ScanEvent } from "@contracts/types";
+import type { ChangeSet, ScanEvent, Violation } from "@contracts/types";
+import { AppPatchView, SupersededPatchNotice } from "@/components/app/AppPatchView";
+import { FixesReadySection } from "@/components/app/FixesReadySection";
 import {
   ApiError,
   FixtureClient,
   HttpClient,
+  type Sampled,
   type SampledLoomResponse,
   type SampledScanResponse,
 } from "@/lib/api";
+import { getSupersededRedirectTarget, patchForViolation } from "@/lib/patch-text";
 import { SCAN_ACTIVE_STATUS_LABEL } from "@/lib/scan-machine";
 import { TOAST_AUTO_DISMISS_MS, createLoomStore } from "@/store/loomStore";
 
@@ -244,6 +253,9 @@ describe("loomStore", () => {
       }
       if (method === "POST" && url.pathname === "/api/patches/plan") {
         return new Response(JSON.stringify(patchesFixture), { status: 200 });
+      }
+      if (method === "POST" && url.pathname === "/api/patches/replan") {
+        return new Response(JSON.stringify(patchesReplanFixture), { status: 200 });
       }
       return new Response(JSON.stringify({ error: { code: "HTTP_404", message: "Not found" } }), {
         status: 404,
@@ -749,5 +761,208 @@ describe("loomStore", () => {
     await store.getState().resetWorkspace();
     expect(store.getState().editsByPatchId).toEqual({});
     expect(store.getState().editedPreviewByPatchId).toEqual({});
+  });
+
+  it("enforces B10b merge call order, clearing only after success, double-click guard, and replan next fix", async () => {
+    const client = new FixtureClient({ latencyMs: 0, initialScanned: true });
+    const store = createLoomStore({ client });
+    await store.getState().loadWorkspace();
+
+    const wbEdit = { start: "2026-12-02T18:00:00+05:30", end: "2026-12-02T19:00:00+05:30" };
+    const wbPreview = await store.getState().previewPatchEdits("p_001", { p_001_a_1: wbEdit });
+    store.getState().applyActionEdit("p_001", "p_001_a_1", wbEdit, wbPreview);
+    store.getState().toggleActionApproval("p_001", "p_001_a_1", true);
+
+    const callOrder: string[] = [];
+    const mergeDeferred = createDeferred<Awaited<ReturnType<typeof client.mergePatch>>>();
+    const origMerge = client.mergePatch.bind(client);
+    const origReplan = client.replanPatches.bind(client);
+    const origGetLoom = client.getLoom.bind(client);
+
+    const mergeSpy = vi.spyOn(client, "mergePatch").mockImplementationOnce(async () => {
+      callOrder.push("merge");
+      return mergeDeferred.promise;
+    });
+    vi.spyOn(client, "replanPatches").mockImplementation(async (req) => {
+      callOrder.push("replan");
+      return origReplan(req);
+    });
+    vi.spyOn(client, "getLoom").mockImplementation(async (range) => {
+      callOrder.push("getLoom");
+      return origGetLoom(range);
+    });
+
+    const p1 = store.getState().mergePatch("p_001");
+    // Double call while merging is ignored immediately.
+    const dup = await store.getState().mergePatch("p_001");
+    expect(dup).toBe(false);
+    expect(mergeSpy).toHaveBeenCalledTimes(1);
+
+    // Pending edits, approvals, score, and patch status remain untouched before server answers.
+    expect(store.getState().mergeStatus).toBe("merging");
+    expect(store.getState().mergingPatchId).toBe("p_001");
+    expect(store.getState().score?.score).toBe(43);
+    expect(store.getState().patches.find((p) => p.id === "p_001")?.status).toBe("proposed");
+    expect(store.getState().editsByPatchId["p_001"]).toEqual({ p_001_a_1: wbEdit });
+    expect(store.getState().approvedActionIdsByPatchId["p_001"]).toEqual(["p_001_a_1"]);
+    expect(store.getState().lastMergeOutcome).toBeNull();
+
+    const realMerge = await origMerge("p_001", {
+      approvedActionIds: ["p_001_a_1"],
+      edits: { p_001_a_1: wbEdit },
+    });
+    mergeDeferred.resolve(realMerge);
+    expect(await p1).toBe(true);
+
+    // Order: merge -> replan -> getLoom refresh.
+    expect(callOrder.slice(0, 3)).toEqual(["merge", "replan", "getLoom"]);
+    expect(store.getState().mergeStatus).toBe("merged");
+    expect(store.getState().mergingPatchId).toBeNull();
+    expect(store.getState().editsByPatchId["p_001"]).toBeUndefined();
+    expect(store.getState().approvedActionIdsByPatchId["p_001"]).toBeUndefined();
+    expect(store.getState().score?.score).toBe(67);
+    expect(store.getState().violations.filter((v) => v.status === "open")).toHaveLength(6);
+
+    const patchesAfter = store.getState().patches;
+    expect(patchesAfter.find((p) => p.id === "p_001")?.status).toBe("merged");
+    expect(patchesAfter.find((p) => p.id === "p_002")?.status).toBe("superseded");
+    const proposedAfter = patchesAfter.filter((p) => p.status === "proposed");
+    expect(proposedAfter.map((p) => p.id)).toEqual(["p_006", "p_007", "p_008", "p_009"]);
+    expect(store.getState().lastMergeOutcome).toEqual({
+      patchId: "p_001",
+      status: "merged",
+      scoreBefore: 43,
+      scoreAfter: 67,
+      snagsResolved: 2,
+      nextFixId: "p_006",
+      replannedCount: 4,
+      message: "Merged. Your week now has 2 fewer snags. Score 43 to 67.",
+    });
+  });
+
+  it("keeps edits and state on 422, 409 edit conflict, 409 stale, and 400 approval rejections with distinct messages", async () => {
+    const client = new FixtureClient({ latencyMs: 0, initialScanned: true });
+    const store = createLoomStore({ client });
+    await store.getState().loadWorkspace();
+
+    const wbEdit = { start: "2026-12-02T18:00:00+05:30", end: "2026-12-02T19:00:00+05:30" };
+    const wbPreview = await store.getState().previewPatchEdits("p_001", { p_001_a_1: wbEdit });
+    store.getState().applyActionEdit("p_001", "p_001_a_1", wbEdit, wbPreview);
+
+    // 409 edit conflict keeps edits & offers "test-again".
+    vi.spyOn(client, "mergePatch").mockRejectedValueOnce(
+      new ApiError(409, "EDIT_CONFLICT", patchMergeRejected409Fixture.error.message)
+    );
+    expect(await store.getState().mergePatch("p_001")).toBe(false);
+    expect(store.getState().mergeStatus).toBe("rejected");
+    expect(store.getState().mergeErrorStatus).toBe(409);
+    expect(store.getState().mergeErrorCode).toBe("EDIT_CONFLICT");
+    expect(store.getState().mergeRecoveryAction).toBe("test-again");
+    expect(store.getState().mergeError).toBe(patchMergeRejected409Fixture.error.message);
+    expect(store.getState().editsByPatchId["p_001"]).toEqual({ p_001_a_1: wbEdit });
+    expect(store.getState().score?.score).toBe(43);
+
+    // 422 invalid edit keeps edits & offers "test-again".
+    vi.spyOn(client, "mergePatch").mockRejectedValueOnce(
+      new ApiError(422, "VALIDATION_ERROR", "End time must be after start time.")
+    );
+    expect(await store.getState().mergePatch("p_001")).toBe(false);
+    expect(store.getState().mergeErrorStatus).toBe(422);
+    expect(store.getState().mergeErrorCode).toBe("VALIDATION_ERROR");
+    expect(store.getState().mergeRecoveryAction).toBe("test-again");
+    expect(store.getState().editsByPatchId["p_001"]).toEqual({ p_001_a_1: wbEdit });
+
+    // 409 stale plan keeps edits & offers "plan-again".
+    vi.spyOn(client, "mergePatch").mockRejectedValueOnce(
+      new ApiError(409, "STALE_PATCH", "This plan is out of date. Review it again.")
+    );
+    expect(await store.getState().mergePatch("p_001")).toBe(false);
+    expect(store.getState().mergeErrorStatus).toBe(409);
+    expect(store.getState().mergeErrorCode).toBe("STALE_PATCH");
+    expect(store.getState().mergeRecoveryAction).toBe("plan-again");
+    expect(store.getState().editsByPatchId["p_001"]).toEqual({ p_001_a_1: wbEdit });
+
+    // 400 approval required on p_003 keeps state & identifies missing approval cleanly.
+    expect(await store.getState().mergePatch("p_003", { approvedActionIds: [] })).toBe(false);
+    expect(store.getState().mergeStatus).toBe("rejected");
+    expect(store.getState().mergeErrorStatus).toBe(400);
+    expect(store.getState().mergeErrorCode).toBe("APPROVAL_REQUIRED");
+    expect(store.getState().mergeRecoveryAction).toBe("approve");
+    expect(store.getState().mergeError).toBe(patchMergeApproval400Fixture.error.message);
+    expect(store.getState().mergeError).not.toContain("{");
+  });
+
+  it("refetches server truth on reload during merging and drops out-of-order patch answers", async () => {
+    const client = new FixtureClient({ latencyMs: 0, initialScanned: true });
+    const store = createLoomStore({ client });
+    await store.getState().loadWorkspace();
+
+    const baseP1 = structuredClone(patchesFixture[0] as ChangeSet);
+    const getPatchSpy = vi
+      .spyOn(client, "getPatch")
+      .mockResolvedValueOnce({ ...baseP1, status: "merging", isSample: true })
+      .mockResolvedValueOnce({ ...baseP1, status: "merged", isSample: true });
+
+    await store.getState().fetchPatch("p_001");
+    expect(store.getState().mergeStatus).toBe("merging");
+    expect(store.getState().mergingPatchId).toBe("p_001");
+
+    // Second load on same cached patch must still hit server and settle to merged.
+    await store.getState().fetchPatch("p_001");
+    expect(getPatchSpy).toHaveBeenCalledTimes(2);
+    expect(store.getState().mergeStatus).toBe("merged");
+    expect(store.getState().mergingPatchId).toBeNull();
+
+    // Out-of-order fetchPatch: newer p_003 settles before older p_002 -> stale p_002 is ignored.
+    const d2 = createDeferred<Sampled<ChangeSet>>();
+    const d3 = createDeferred<Sampled<ChangeSet>>();
+    getPatchSpy.mockImplementationOnce(() => d2.promise).mockImplementationOnce(() => d3.promise);
+
+    const req2 = store.getState().fetchPatch("p_002");
+    const req3 = store.getState().fetchPatch("p_003");
+    d3.resolve({ ...(patchesFixture[2] as ChangeSet), isSample: true });
+    expect((await req3)?.id).toBe("p_003");
+    d2.resolve({ ...(patchesFixture[1] as ChangeSet), isSample: true });
+    expect(await req2).toBeNull();
+    expect(store.getState().selectedPatchId).toBe("p_003");
+  });
+
+  it("renders replaced notice and new first fix link on superseded patches and hides superseded fixes from active queue", async () => {
+    const client = new FixtureClient({ latencyMs: 0, initialScanned: true });
+    const store = createLoomStore({ client });
+    await store.getState().loadWorkspace();
+    expect(await store.getState().mergePatch("p_001", { approvedActionIds: [] })).toBe(true);
+
+    const allPatches = store.getState().patches;
+    const p2 = allPatches.find((p) => p.id === "p_002")!;
+    expect(p2.status).toBe("superseded");
+    expect(getSupersededRedirectTarget(p2, allPatches)?.id).toBe("p_006");
+    expect(patchForViolation(allPatches, "v_005")?.id).toBe("p_007");
+
+    const html = renderToStaticMarkup(
+      React.createElement(SupersededPatchNotice, {
+        patch: p2,
+        patches: allPatches,
+        isSampleMode: true,
+      })
+    );
+    expect(html).toContain("This fix was replaced by a new plan");
+    expect(html).toContain('href="/app/patch/p_006"');
+    expect(html).toContain("Fix 1 of 4");
+    expect(html).not.toContain('data-testid="stitch-plan"');
+
+    // Keep AppPatchView export referenced & smoke-checked safely too.
+    expect(AppPatchView).toBeTypeOf("function");
+
+    const queueHtml = renderToStaticMarkup(
+      React.createElement(FixesReadySection, {
+        patches: allPatches,
+        violations: store.getState().violations as Sampled<Violation>[],
+      })
+    );
+    expect(queueHtml).toContain("4 fixes ready");
+    expect(queueHtml).toContain('data-patch-card="p_006"');
+    expect(queueHtml).not.toContain('data-patch-card="p_002"');
+    expect(queueHtml).not.toContain('data-patch-card="p_001"');
   });
 });

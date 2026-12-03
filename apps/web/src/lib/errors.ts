@@ -7,6 +7,7 @@ export type ApiEndpointKind =
   | "violations"
   | "score"
   | "patches-plan"
+  | "patches-replan"
   | "patches-list"
   | "patches-create"
   | "patch-get"
@@ -17,6 +18,8 @@ export type ApiEndpointKind =
   | "audit"
   | "safety-check"
   | "evals";
+
+export type MergeRecoveryAction = "test-again" | "plan-again" | "approve";
 
 export class ApiError extends Error {
   readonly status: number;
@@ -88,6 +91,22 @@ export function mapHttpError(
 
   if (status === 409) {
     if (endpoint === "merge" || endpoint === "patch-preview") {
+      if (
+        serverMessage &&
+        /edited fix|schedule problem|no longer resolves|unresolved/i.test(serverMessage)
+      ) {
+        return new ApiError(409, "EDIT_CONFLICT", serverMessage);
+      }
+      if (serverMessage && /superseded|replaced by a new plan/i.test(serverMessage)) {
+        return new ApiError(
+          409,
+          "STALE_PATCH",
+          "This fix was replaced by a new plan. Open the new plan instead."
+        );
+      }
+      if (serverMessage && /already been merged/i.test(serverMessage)) {
+        return new ApiError(409, "STALE_PATCH", "This fix has already been merged.");
+      }
       return new ApiError(409, "STALE_PATCH", "This plan is out of date. Review it again.");
     }
     if (endpoint === "revert") {
@@ -123,7 +142,8 @@ export function mapHttpError(
       return new ApiError(
         400,
         "APPROVAL_REQUIRED",
-        serverMessage ?? "Explicit approval is required before stitching this patch."
+        serverMessage ??
+          "Approval required before stitching this step. Confirm each required check and try again."
       );
     }
     if (endpoint === "safety-check") {
@@ -135,6 +155,7 @@ export function mapHttpError(
     }
     if (
       endpoint === "patches-plan" ||
+      endpoint === "patches-replan" ||
       endpoint === "patches-create" ||
       endpoint === "patch-preview"
     ) {
@@ -156,11 +177,11 @@ export function mapHttpError(
   }
 
   if (status === 422) {
-    return new ApiError(
-      422,
-      "VALIDATION_ERROR",
-      serverMessage ?? "Please check the fields you entered and try again."
-    );
+    const fallback422 =
+      endpoint === "merge" || endpoint === "patch-preview"
+        ? "That edit isn't valid for this step. Check the fields and try again."
+        : "Please check the fields you entered and try again.";
+    return new ApiError(422, "VALIDATION_ERROR", serverMessage ?? fallback422);
   }
 
   if (status >= 500) {
@@ -185,4 +206,59 @@ export function toUserErrorMessage(error: unknown): string {
     return error.message;
   }
   return "Something went wrong. Nothing was changed.";
+}
+
+export function classifyMergeError(error: unknown): {
+  status: number | null;
+  code: string;
+  message: string;
+  recovery: MergeRecoveryAction | null;
+} {
+  if (!(error instanceof ApiError)) {
+    return {
+      status: null,
+      code: "UNKNOWN_ERROR",
+      message: toUserErrorMessage(error),
+      recovery: null,
+    };
+  }
+
+  if (error.status === 422 || error.code === "VALIDATION_ERROR") {
+    return {
+      status: error.status,
+      code: error.code,
+      message: error.message,
+      recovery: "test-again",
+    };
+  }
+  if (error.status === 409 && error.code === "EDIT_CONFLICT") {
+    return {
+      status: error.status,
+      code: error.code,
+      message: error.message,
+      recovery: "test-again",
+    };
+  }
+  if (error.status === 409) {
+    return {
+      status: error.status,
+      code: error.code,
+      message: error.message,
+      recovery: "plan-again",
+    };
+  }
+  if (error.status === 400 && error.code === "APPROVAL_REQUIRED") {
+    return {
+      status: error.status,
+      code: error.code,
+      message: error.message,
+      recovery: "approve",
+    };
+  }
+  return {
+    status: error.status,
+    code: error.code,
+    message: error.message,
+    recovery: null,
+  };
 }

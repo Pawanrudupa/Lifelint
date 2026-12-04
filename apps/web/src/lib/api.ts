@@ -42,6 +42,7 @@ import settleFixture from "@contracts/fixtures/settle.json";
 import violationsFixture from "@contracts/fixtures/violations.json";
 import { ApiError, type ApiEndpointKind, mapHttpError } from "@/lib/errors";
 import { applyEditsToAction, validatePatchEditsPayload } from "@/lib/patch-edits";
+import { orderPatchesInPlanOrder } from "@/lib/patch-text";
 import { getWeekDays, weekContaining } from "@/lib/weeks";
 import {
   markSample,
@@ -672,84 +673,54 @@ export class FixtureClient implements ApiClient {
     );
   }
 
-  async planPatches(req?: PatchPlanRequest): Promise<Sampled<ChangeSet>[]> {
-    await sleep(this.latencyMs);
-    if (!this.state.hasScanned) {
-      throw mapHttpError(
-        400,
-        "patches-plan",
-        JSON.stringify({
-          error: { code: "HTTP_400", message: "Run POST /api/scan before planning patches." },
-        })
-      );
-    }
-    const targetIds = req?.violationIds?.length ? new Set(req.violationIds) : null;
-    if (this.state.patches.length === 0) {
-      this.state.patches = clone(patchesFixture as ChangeSet[]).map((patch) => ({
-        ...patch,
-        graphVersion: this.state.graphVersion,
-      }));
-      const planEntries = clone((auditFixture as AuditListResponse).entries).filter(
-        (entry) => entry.seq <= 22
-      );
-      if (this.state.auditEntries.length < planEntries.length) {
-        this.state.auditEntries = planEntries;
-      }
+  private buildPlannedPatchesForOpenViolations(options: {
+    wantedIds: Set<string> | null;
+    priorStrategy: "supersede" | "replace";
+  }): { created: ChangeSet[]; replacedOrSupersededIds: string[] } {
+    const affectedIds: string[] = [];
+    if (options.priorStrategy === "supersede") {
+      this.state.patches = this.state.patches.map((patch) => {
+        if (patch.status === "proposed") {
+          affectedIds.push(patch.id);
+          return { ...patch, status: "superseded" };
+        }
+        return patch;
+      });
     } else {
-      this.state.patches = this.state.patches.map((patch) =>
-        patch.status === "proposed" ? { ...patch, graphVersion: this.state.graphVersion } : patch
-      );
+      this.state.patches = this.state.patches.filter((patch) => {
+        if (patch.status === "proposed") {
+          affectedIds.push(patch.id);
+          return false;
+        }
+        return true;
+      });
     }
-    const selected = targetIds
-      ? this.state.patches.filter((patch) => patch.violationIds.some((id) => targetIds.has(id)))
-      : this.state.patches;
-    return markSampleList(clone(selected), true);
-  }
-
-  async replanPatches(req?: PatchPlanRequest): Promise<Sampled<ChangeSet>[]> {
-    await sleep(this.latencyMs);
-    if (!this.state.hasScanned) {
-      throw mapHttpError(
-        400,
-        "patches-replan",
-        JSON.stringify({
-          error: { code: "HTTP_400", message: "Run POST /api/scan before re-planning patches." },
-        })
-      );
-    }
-
-    const supersededIds: string[] = [];
-    this.state.patches = this.state.patches.map((patch) => {
-      if (patch.status === "proposed") {
-        supersededIds.push(patch.id);
-        return { ...patch, status: "superseded" };
-      }
-      return patch;
-    });
 
     const openViolations = this.state.loom.violations.filter(
       (v) => v.status === "open" || v.status === "patched"
     );
-    const wantedIds = req?.violationIds?.length ? new Set(req.violationIds) : null;
     const openSet = new Set(
-      openViolations.filter((v) => !wantedIds || wantedIds.has(v.id)).map((v) => v.id)
+      openViolations
+        .filter((v) => !options.wantedIds || options.wantedIds.has(v.id))
+        .map((v) => v.id)
     );
 
     const canonicalPostP1Open =
-      !wantedIds &&
+      options.priorStrategy === "supersede" &&
+      !options.wantedIds &&
       this.state.graphVersion === 2 &&
       openSet.size === 6 &&
       ["v_001", "v_004", "v_005", "v_006", "v_007", "v_008"].every((id) => openSet.has(id)) &&
       !this.state.patches.some((p) => p.id === "p_006");
 
-    let replanned: ChangeSet[];
+    let created: ChangeSet[];
     if (canonicalPostP1Open) {
-      replanned = clone(patchesReplanFixture as ChangeSet[]);
+      created = orderPatchesInPlanOrder(clone(patchesReplanFixture as ChangeSet[]));
     } else {
       let counter = nextFixturePatchNumber(this.state.patches);
       let runningViolations = clone(openViolations);
       const templates = clone(patchesFixture as ChangeSet[]);
-      replanned = [];
+      created = [];
       for (const tpl of templates) {
         const coveredOpen = tpl.violationIds.filter((vid) => openSet.has(vid));
         if (coveredOpen.length === 0) continue;
@@ -761,7 +732,7 @@ export class FixtureClient implements ApiClient {
           coveredSet.has(v.id) ? { ...v, status: "merged" } : v
         );
         const scoreAfter = computeHealthScore(runningViolations);
-        replanned.push({
+        created.push({
           ...tpl,
           id: patchId,
           violationIds: coveredOpen,
@@ -781,15 +752,86 @@ export class FixtureClient implements ApiClient {
           status: "proposed",
         });
       }
+      created = orderPatchesInPlanOrder(created);
     }
 
-    this.state.patches = [...this.state.patches, ...replanned];
+    this.state.patches = [...this.state.patches, ...created];
+    return { created, replacedOrSupersededIds: affectedIds };
+  }
+
+  async planPatches(req?: PatchPlanRequest): Promise<Sampled<ChangeSet>[]> {
+    await sleep(this.latencyMs);
+    if (!this.state.hasScanned) {
+      throw mapHttpError(
+        400,
+        "patches-plan",
+        JSON.stringify({
+          error: { code: "HTTP_400", message: "Run POST /api/scan before planning patches." },
+        })
+      );
+    }
+    const targetIds = req?.violationIds?.length ? new Set(req.violationIds) : null;
+    if (this.state.patches.length === 0) {
+      this.state.patches = orderPatchesInPlanOrder(
+        clone(patchesFixture as ChangeSet[]).map((patch) => ({
+          ...patch,
+          graphVersion: this.state.graphVersion,
+        }))
+      );
+      const planEntries = clone((auditFixture as AuditListResponse).entries).filter(
+        (entry) => entry.seq <= 22
+      );
+      if (this.state.auditEntries.length < planEntries.length) {
+        this.state.auditEntries = planEntries;
+      }
+      const selected = targetIds
+        ? this.state.patches.filter((patch) => patch.violationIds.some((id) => targetIds.has(id)))
+        : this.state.patches;
+      return markSampleList(clone(selected), true);
+    }
+
+    if (this.state.patches.some((patch) => patch.status !== "proposed")) {
+      const { created } = this.buildPlannedPatchesForOpenViolations({
+        wantedIds: targetIds,
+        priorStrategy: "replace",
+      });
+      return markSampleList(clone(created), true);
+    }
+
+    this.state.patches = orderPatchesInPlanOrder(
+      this.state.patches.map((patch) =>
+        patch.status === "proposed" ? { ...patch, graphVersion: this.state.graphVersion } : patch
+      )
+    );
+    const selected = targetIds
+      ? this.state.patches.filter((patch) => patch.violationIds.some((id) => targetIds.has(id)))
+      : this.state.patches;
+    return markSampleList(clone(selected), true);
+  }
+
+  async replanPatches(req?: PatchPlanRequest): Promise<Sampled<ChangeSet>[]> {
+    await sleep(this.latencyMs);
+    if (!this.state.hasScanned) {
+      throw mapHttpError(
+        400,
+        "patches-replan",
+        JSON.stringify({
+          error: { code: "HTTP_400", message: "Run POST /api/scan before re-planning patches." },
+        })
+      );
+    }
+
+    const targetIds = req?.violationIds?.length ? new Set(req.violationIds) : null;
+    const { created, replacedOrSupersededIds } = this.buildPlannedPatchesForOpenViolations({
+      wantedIds: targetIds,
+      priorStrategy: "supersede",
+    });
     this.appendSampleAudit("system", "patches.replanned", {
       graph_version: this.state.graphVersion,
-      superseded_ids: supersededIds,
-      patch_ids: replanned.map((p) => p.id),
+      superseded_ids: replacedOrSupersededIds,
+      patch_ids: created.map((p) => p.id),
     });
-    return markSampleList(clone(replanned), true);
+    return markSampleList(clone(created), true);
   }
 
   async getPatches(): Promise<Sampled<ChangeSet>[]> {

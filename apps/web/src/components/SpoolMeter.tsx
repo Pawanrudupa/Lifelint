@@ -21,7 +21,7 @@ export function SpoolMeter({ score, label = "Week health", className }: SpoolMet
         <span className="h-6 w-2 rounded-sm border-2 border-ink bg-paper" aria-hidden="true" />
         <div className="relative h-4 w-28 overflow-hidden border-y-2 border-ink bg-paper">
           <div
-            className="h-full bg-apricot transition-[width] duration-300 ease-out"
+            className="h-full bg-apricot transition-[width] duration-300 ease-out motion-reduce:transition-none"
             style={{ width: `${clamped ?? 0}%` }}
           />
           <div

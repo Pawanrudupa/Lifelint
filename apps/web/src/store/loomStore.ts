@@ -26,7 +26,7 @@ import {
   type SampledLoomResponse,
   type SampledPatchPreviewResponse,
 } from "@/lib/api";
-import { orderPatches } from "@/lib/patch-text";
+import { orderPatches, orderPatchesInPlanOrder } from "@/lib/patch-text";
 import { addWeeks, parseWeekKey, weekContaining, weekRange, type WeekKey } from "@/lib/weeks";
 import { subscribeScanEvents, type SubscribeScanEventsOptions } from "@/lib/sse";
 import {
@@ -1151,6 +1151,15 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             editsByPatchId: nextEditsByPatchId,
             editedPreviewByPatchId: nextEditedPreviewByPatchId,
             approvedActionIdsByPatchId: nextApprovals,
+            ...(state.mergeStatus === "rejected"
+              ? {
+                  mergeStatus: "idle" as MergeStatus,
+                  mergeError: null,
+                  mergeErrorStatus: null,
+                  mergeErrorCode: null,
+                  mergeRecoveryAction: null,
+                }
+              : {}),
           };
         });
       },
@@ -1177,6 +1186,15 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             editsByPatchId: nextEditsByPatchId,
             editedPreviewByPatchId: nextEditedPreviewByPatchId,
             approvedActionIdsByPatchId: nextApprovals,
+            ...(state.mergeStatus === "rejected"
+              ? {
+                  mergeStatus: "idle" as MergeStatus,
+                  mergeError: null,
+                  mergeErrorStatus: null,
+                  mergeErrorCode: null,
+                  mergeRecoveryAction: null,
+                }
+              : {}),
           };
         });
       },
@@ -1197,6 +1215,15 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
               ...state.approvedActionIdsByPatchId,
               [patchId]: nextList,
             },
+            ...(state.mergeStatus === "rejected"
+              ? {
+                  mergeStatus: "idle" as MergeStatus,
+                  mergeError: null,
+                  mergeErrorStatus: null,
+                  mergeErrorCode: null,
+                  mergeRecoveryAction: null,
+                }
+              : {}),
           };
         });
       },
@@ -1234,6 +1261,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             ? { approvedActionIds: [...effectiveApprovals], edits: effectiveEdits }
             : { approvedActionIds: [...effectiveApprovals] };
 
+        clearToastTimer();
         set({
           mergingPatchId: patchId,
           mergeStatus: "merging",
@@ -1242,6 +1270,8 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           mergeErrorCode: null,
           mergeRecoveryAction: null,
           errorMessage: null,
+          toast: null,
+          toastRoute: null,
         });
 
         try {
@@ -1257,6 +1287,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             }
             const failMsg =
               "Merge failed and changes were undone automatically. Nothing was changed.";
+            clearToastTimer();
             set({
               mergingPatchId: null,
               mergeStatus: "rejected",
@@ -1265,7 +1296,8 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
               mergeErrorCode: "MERGE_FAILED",
               mergeRecoveryAction: "plan-again",
               errorMessage: failMsg,
-              ...buildToastFields(failMsg, "snag"),
+              toast: null,
+              toastRoute: null,
             });
             return false;
           }
@@ -1318,11 +1350,12 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           const proposedPool = (
             replanned ?? get().patches.filter((p) => p.status === "proposed")
           ).filter((p) => p.status === "proposed");
-          const orderedNext = orderSampledPatches(proposedPool, get().violations);
+          const orderedNext = orderPatchesInPlanOrder(proposedPool);
           const nextFixId = orderedNext[0]?.id ?? null;
           const snagNoun = snagsResolved === 1 ? "fewer snag" : "fewer snags";
           const outcomeMessage = `Merged. Your week now has ${snagsResolved} ${snagNoun}. Score ${scoreBefore} to ${liveScore}.`;
 
+          clearToastTimer();
           set((state) => ({
             mergingPatchId: null,
             mergeStatus: "merged",
@@ -1330,6 +1363,8 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             mergeErrorStatus: null,
             mergeErrorCode: null,
             mergeRecoveryAction: null,
+            toast: null,
+            toastRoute: null,
             settleByPatchId: {
               ...state.settleByPatchId,
               [patchId]: settle,
@@ -1345,13 +1380,13 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
               message: outcomeMessage,
             },
           }));
-          get().showToast("Patch stitched into your week.", "healed");
           return true;
         } catch (error) {
           if (reqSeq !== mergeRequestSeq) {
             return false;
           }
           const classified = classifyMergeError(error);
+          clearToastTimer();
           set({
             mergingPatchId: null,
             mergeStatus: "rejected",
@@ -1360,7 +1395,8 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             mergeErrorCode: classified.code,
             mergeRecoveryAction: classified.recovery,
             errorMessage: classified.message,
-            ...buildToastFields(classified.message, "snag"),
+            toast: null,
+            toastRoute: null,
           });
           return false;
         }

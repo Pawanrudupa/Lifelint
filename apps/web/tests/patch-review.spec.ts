@@ -193,7 +193,11 @@ test.describe("Patch planning and review flow (/app and /app/patch/[id])", () =>
     await expect(steps.nth(0)).toContainText("Allowed");
     await expect(steps.nth(0).locator("svg").first()).toBeVisible();
 
-    await expect(page.getByRole("button", { name: /merge/i })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Merge fix" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Merge fix" })).toHaveAttribute(
+      "aria-busy",
+      "false"
+    );
     await expect(page.getByTestId("patch-preview-slot")).toBeAttached();
     const preview1 = page.getByTestId("patch-week-preview");
     await expect(preview1).toBeVisible();

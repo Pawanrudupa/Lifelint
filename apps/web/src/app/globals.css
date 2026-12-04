@@ -147,6 +147,11 @@ body {
     color: var(--ink);
   }
 
+  .tactile-btn-wrap {
+    white-space: normal;
+    max-width: 100%;
+  }
+
   /* P0-d: Stitched dashed underline on text links */
   .stitched-link {
     position: relative;

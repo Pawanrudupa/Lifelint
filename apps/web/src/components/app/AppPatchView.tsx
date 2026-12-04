@@ -7,9 +7,18 @@ import { CareLabel } from "@/components/CareLabel";
 import { SnagKnotMark } from "@/components/RisoIllustrations";
 import { ActionEditDialog } from "@/components/app/ActionEditDialog";
 import { AppShell } from "@/components/app/AppShell";
+import { PatchMergePanel } from "@/components/app/PatchMergePanel";
 import { PatchWeekPreview } from "@/components/app/PatchWeekPreview";
 import { StitchPlan } from "@/components/app/StitchPlan";
 import { Button } from "@/components/ui/Button";
+import type { MergeRecoveryAction } from "@/lib/api";
+import {
+  HEALED_SETTLE_MS,
+  WAITING_SERVER_DELAY_MS,
+  getMergeStepIntervalMs,
+  type MergeVisualPhase,
+} from "@/lib/merge-animation";
+import { applyEditsToAction, isActionEditable } from "@/lib/patch-edits";
 import {
   describePatchPlanPosition,
   getSupersededRedirectTarget,
@@ -22,6 +31,13 @@ import { useLoomStore } from "@/store/loomStore";
 
 const EMPTY_APPROVALS: readonly string[] = [];
 const EMPTY_EDITS: Record<string, EditableFields> = {};
+
+interface LocalMergeAnimState {
+  patchId: string;
+  phase: "stepping" | "holding" | "healed" | "settled";
+  stepIndex: number;
+  waitingForServer: boolean;
+}
 
 export interface SupersededPatchNoticeProps {
   patch: ChangeSet;
@@ -63,12 +79,12 @@ export function SupersededPatchNotice({
         Another merged fix changed your week, so &ldquo;{patch.title}&rdquo; is out of date and
         cannot be stitched. Continue with the new plan built from your current week.
       </p>
-      <div className="mt-5 flex flex-wrap items-center gap-3">
+      <div className="mt-5 flex min-w-0 flex-wrap items-center gap-3">
         {supersededTarget ? (
           <Link
             href={`/app/patch/${encodeURIComponent(supersededTarget.id)}`}
             data-testid="superseded-next-fix-link"
-            className="tactile-btn tactile-btn-primary inline-flex items-center justify-center"
+            className="tactile-btn tactile-btn-primary tactile-btn-wrap text-left"
           >
             {supersededTargetPosition
               ? `Go to new ${supersededTargetPosition.positionLabel}: ${supersededTarget.title}`
@@ -99,18 +115,74 @@ export function AppPatchView({ patchId }: { patchId: string }) {
   const approvedActionIds = useLoomStore(
     (s) => s.approvedActionIdsByPatchId[patchId] ?? EMPTY_APPROVALS
   );
+  const mergingPatchId = useLoomStore((s) => s.mergingPatchId);
+  const mergeStatus = useLoomStore((s) => s.mergeStatus);
+  const mergeError = useLoomStore((s) => s.mergeError);
+  const mergeErrorCode = useLoomStore((s) => s.mergeErrorCode);
+  const mergeRecoveryAction = useLoomStore((s) => s.mergeRecoveryAction);
+  const lastMergeOutcome = useLoomStore((s) => s.lastMergeOutcome);
   const fetchPatch = useLoomStore((s) => s.fetchPatch);
   const fetchPatchPreview = useLoomStore((s) => s.fetchPatchPreview);
   const previewPatchEdits = useLoomStore((s) => s.previewPatchEdits);
   const applyActionEdit = useLoomStore((s) => s.applyActionEdit);
   const clearPatchEdits = useLoomStore((s) => s.clearPatchEdits);
   const toggleActionApproval = useLoomStore((s) => s.toggleActionApproval);
+  const mergePatch = useLoomStore((s) => s.mergePatch);
+  const replanPatches = useLoomStore((s) => s.replanPatches);
 
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const [editingTarget, setEditingTarget] = useState<{
     action: PatchAction;
     triggerEl: HTMLElement | null;
   } | null>(null);
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const [localAnim, setLocalAnim] = useState<LocalMergeAnimState | null>(null);
+
+  const mountedRef = useRef(true);
+  const mergeLockRef = useRef(false);
+  const currentStepIdxRef = useRef(0);
+  const serverOutcomeRef = useRef<"idle" | "pending" | "merged" | "rejected">("idle");
+  const healedStartedRef = useRef(false);
+  const stepTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const waitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const clearMergeTimers = () => {
+    if (stepTimerRef.current !== null) {
+      clearTimeout(stepTimerRef.current);
+      stepTimerRef.current = null;
+    }
+    if (waitTimerRef.current !== null) {
+      clearTimeout(waitTimerRef.current);
+      waitTimerRef.current = null;
+    }
+    if (settleTimerRef.current !== null) {
+      clearTimeout(settleTimerRef.current);
+      settleTimerRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      clearMergeTimers();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => setReducedMotion(mq.matches);
+    sync();
+    if (typeof mq.addEventListener === "function") {
+      mq.addEventListener("change", sync);
+      return () => mq.removeEventListener("change", sync);
+    }
+    return;
+  }, []);
 
   const patch = useMemo(
     () => patches.find((item) => item.id === patchId) ?? null,
@@ -118,6 +190,12 @@ export function AppPatchView({ patchId }: { patchId: string }) {
   );
 
   useEffect(() => {
+    clearMergeTimers();
+    mergeLockRef.current = false;
+    currentStepIdxRef.current = 0;
+    serverOutcomeRef.current = "idle";
+    healedStartedRef.current = false;
+    setLocalAnim(null);
     void fetchPatch(patchId);
   }, [fetchPatch, patchId]);
 
@@ -186,8 +264,251 @@ export function AppPatchView({ patchId }: { patchId: string }) {
     [patch, patches]
   );
 
+  const orderedActions = useMemo(() => (patch ? orderPatchActions(patch.actions) : []), [patch]);
+  const approvedSet = useMemo(() => new Set(approvedActionIds), [approvedActionIds]);
+  const policyCounts = useMemo(() => {
+    if (!patch) return { remainingApprovals: 0, deniedCount: 0 };
+    const editedById = new Map<string, PatchAction>(
+      (hasEdits && editedPreview?.actions ? editedPreview.actions : []).map((a) => [a.id, a])
+    );
+    let remainingApprovals = 0;
+    let deniedCount = 0;
+    for (const orig of orderedActions) {
+      const effective = editedById.get(orig.id) ?? applyEditsToAction(orig, patchEdits[orig.id]);
+      const decision =
+        (hasEdits ? editedPreview?.actionPolicies?.[orig.id]?.decision : undefined) ??
+        effective.policy.decision;
+      if (decision === "deny") deniedCount += 1;
+      else if (decision === "ask" && !approvedSet.has(orig.id)) remainingApprovals += 1;
+    }
+    return { remainingApprovals, deniedCount };
+  }, [approvedSet, editedPreview, hasEdits, orderedActions, patch, patchEdits]);
+
+  const activeAnimForPatch = localAnim && localAnim.patchId === patchId ? localAnim : null;
+  const storeMergingThisPatch = mergingPatchId === patchId || patch?.status === "merging";
+  const animInFlight = activeAnimForPatch !== null && activeAnimForPatch.phase !== "settled";
+  const isMergingThisPatch = Boolean(storeMergingThisPatch || animInFlight);
+  const showMergedState = Boolean(
+    patch &&
+    patch.status === "merged" &&
+    (!activeAnimForPatch || activeAnimForPatch.phase === "settled")
+  );
+  const waitingForServer = Boolean(
+    isMergingThisPatch &&
+    (activeAnimForPatch?.waitingForServer || (patch?.status === "merging" && !activeAnimForPatch))
+  );
+
+  const mergeVisualPhase: MergeVisualPhase = useMemo(() => {
+    if (!patch) return "idle";
+    if (activeAnimForPatch) {
+      if (activeAnimForPatch.phase === "stepping") return "stitching";
+      if (activeAnimForPatch.phase === "holding") return "holding";
+      if (activeAnimForPatch.phase === "healed") return "healed";
+      if (activeAnimForPatch.phase === "settled" && patch.status === "merged") return "merged";
+    }
+    if (patch.status === "merged") return "merged";
+    if (patch.status === "merging" || mergingPatchId === patch.id) return "holding";
+    return "idle";
+  }, [activeAnimForPatch, mergingPatchId, patch]);
+
+  const activeStitchStepIndex = useMemo(() => {
+    if (!patch) return null;
+    if (activeAnimForPatch) return activeAnimForPatch.stepIndex;
+    if (patch.status === "merging" || mergingPatchId === patch.id) {
+      return Math.max(0, orderedActions.length - 1);
+    }
+    return null;
+  }, [activeAnimForPatch, mergingPatchId, orderedActions.length, patch]);
+
+  const nextProposedFix = useMemo(() => {
+    const proposed = orderPatchesInPlanOrder(
+      patches.filter((candidate) => candidate.status === "proposed")
+    );
+    const first = proposed[0];
+    if (!first) return null;
+    const pos = describePatchPlanPosition(first, proposed);
+    return { patch: first, positionLabel: pos.positionLabel };
+  }, [patches]);
+
+  function beginHealedSettle(targetPatchId: string, lastIdx: number) {
+    if (healedStartedRef.current || !mountedRef.current) return;
+    healedStartedRef.current = true;
+    clearMergeTimers();
+
+    if (reducedMotion) {
+      setLocalAnim({
+        patchId: targetPatchId,
+        phase: "settled",
+        stepIndex: lastIdx,
+        waitingForServer: false,
+      });
+      mergeLockRef.current = false;
+      return;
+    }
+
+    setLocalAnim({
+      patchId: targetPatchId,
+      phase: "healed",
+      stepIndex: lastIdx,
+      waitingForServer: false,
+    });
+    settleTimerRef.current = setTimeout(() => {
+      if (!mountedRef.current) return;
+      setLocalAnim({
+        patchId: targetPatchId,
+        phase: "settled",
+        stepIndex: lastIdx,
+        waitingForServer: false,
+      });
+      mergeLockRef.current = false;
+    }, HEALED_SETTLE_MS);
+  }
+
+  async function handleMergeClick() {
+    if (!patch || patch.status !== "proposed") return;
+    if (mergeLockRef.current || isMergingThisPatch || policyCounts.deniedCount > 0) return;
+
+    mergeLockRef.current = true;
+    serverOutcomeRef.current = "pending";
+    healedStartedRef.current = false;
+    clearMergeTimers();
+
+    const stepCount = orderedActions.length;
+    const lastIdx = Math.max(0, stepCount - 1);
+    const stepMs = getMergeStepIntervalMs(stepCount);
+    const initialIdx = reducedMotion ? lastIdx : 0;
+    currentStepIdxRef.current = initialIdx;
+
+    setLocalAnim({
+      patchId: patch.id,
+      phase: reducedMotion || stepCount <= 1 ? "holding" : "stepping",
+      stepIndex: initialIdx,
+      waitingForServer: false,
+    });
+
+    waitTimerRef.current = setTimeout(() => {
+      if (!mountedRef.current || serverOutcomeRef.current !== "pending") return;
+      setLocalAnim((prev) =>
+        prev && prev.patchId === patch.id ? { ...prev, waitingForServer: true } : prev
+      );
+    }, WAITING_SERVER_DELAY_MS);
+
+    if (!reducedMotion && stepCount > 1) {
+      const advanceFrom = (currentIdx: number) => {
+        stepTimerRef.current = setTimeout(() => {
+          if (!mountedRef.current || serverOutcomeRef.current === "rejected") return;
+          const nextIdx = Math.min(lastIdx, currentIdx + 1);
+          currentStepIdxRef.current = nextIdx;
+          if (nextIdx >= lastIdx && serverOutcomeRef.current === "merged") {
+            beginHealedSettle(patch.id, lastIdx);
+            return;
+          }
+          setLocalAnim((prev) =>
+            prev && prev.patchId === patch.id
+              ? {
+                  ...prev,
+                  phase: nextIdx >= lastIdx ? "holding" : "stepping",
+                  stepIndex: nextIdx,
+                }
+              : prev
+          );
+          if (nextIdx < lastIdx) {
+            advanceFrom(nextIdx);
+          }
+        }, stepMs);
+      };
+      advanceFrom(0);
+    }
+
+    try {
+      const ok = await mergePatch(patch.id);
+      if (!mountedRef.current) return;
+      if (!ok) {
+        serverOutcomeRef.current = "rejected";
+        clearMergeTimers();
+        setLocalAnim(null);
+        mergeLockRef.current = false;
+        return;
+      }
+
+      serverOutcomeRef.current = "merged";
+      if (waitTimerRef.current !== null) {
+        clearTimeout(waitTimerRef.current);
+        waitTimerRef.current = null;
+      }
+      if (reducedMotion || stepCount <= 1 || currentStepIdxRef.current >= lastIdx) {
+        beginHealedSettle(patch.id, lastIdx);
+        return;
+      }
+      setLocalAnim((prev) =>
+        prev && prev.patchId === patch.id ? { ...prev, waitingForServer: false } : prev
+      );
+    } catch {
+      serverOutcomeRef.current = "rejected";
+      clearMergeTimers();
+      if (mountedRef.current) {
+        setLocalAnim(null);
+      }
+      mergeLockRef.current = false;
+    }
+  }
+
+  async function handleMergeRecoveryAction(actionKind: MergeRecoveryAction) {
+    if (!patch) return;
+    if (actionKind === "test-again") {
+      const editedFirst = orderedActions.find(
+        (act) => patchEdits[act.id] !== undefined && isActionEditable(act.tool)
+      );
+      const target = editedFirst ?? orderedActions.find((act) => isActionEditable(act.tool));
+      if (target) {
+        const triggerEl = document.querySelector<HTMLElement>(
+          `[data-testid="edit-action-btn-${target.id}"]`
+        );
+        setEditingTarget({ action: target, triggerEl });
+      }
+      return;
+    }
+    if (actionKind === "approve") {
+      const firstUnapproved = orderedActions.find((act) => {
+        const decision =
+          (hasEdits ? editedPreview?.actionPolicies?.[act.id]?.decision : undefined) ??
+          act.policy.decision;
+        return decision === "ask" && !approvedSet.has(act.id);
+      });
+      if (firstUnapproved) {
+        const checkbox = document.querySelector<HTMLInputElement>(
+          `[data-testid="approve-checkbox-${firstUnapproved.id}"]`
+        );
+        checkbox?.scrollIntoView({
+          block: "center",
+          behavior: reducedMotion ? "auto" : "smooth",
+        });
+        checkbox?.focus({ preventScroll: true });
+      }
+      return;
+    }
+    if (actionKind === "plan-again") {
+      const refreshed = await fetchPatch(patch.id);
+      if (refreshed && refreshed.status === "proposed") {
+        await replanPatches();
+      }
+    }
+  }
+
   const verificationLabelText = useMemo(() => {
     if (!planPosition || !effectiveVerification) return "";
+    if (showMergedState && patch?.status === "merged") {
+      const fixes = effectiveVerification.resolves.length;
+      const before =
+        lastMergeOutcome?.patchId === patch.id
+          ? lastMergeOutcome.scoreBefore
+          : effectiveVerification.scoreBefore;
+      const after =
+        lastMergeOutcome?.patchId === patch.id
+          ? lastMergeOutcome.scoreAfter
+          : effectiveVerification.scoreAfter;
+      return `Merged into your week. Fixed ${fixes} ${fixes === 1 ? "snag" : "snags"}, created 0 new problems. Score ${before} to ${after}.`;
+    }
     if (hasEdits) {
       const fixes = effectiveVerification.resolves.length;
       const creates = effectiveVerification.introduces.length;
@@ -195,7 +516,15 @@ export function AppPatchView({ patchId }: { patchId: string }) {
       return `Edited. Tested again on a copy of your week: fixes ${fixes}, creates ${creates} new ${problemWord}. Score ${effectiveVerification.scoreBefore} to ${effectiveVerification.scoreAfter}.`;
     }
     return planPosition.verificationSentence;
-  }, [effectiveVerification, hasEdits, planPosition]);
+  }, [
+    effectiveVerification,
+    hasEdits,
+    lastMergeOutcome,
+    patch?.id,
+    patch?.status,
+    planPosition,
+    showMergedState,
+  ]);
 
   const introducedItems = useMemo(() => {
     if (!effectiveVerification) return [];
@@ -244,14 +573,15 @@ export function AppPatchView({ patchId }: { patchId: string }) {
                     data-testid="patch-page-position"
                     className="rounded border border-ink/25 bg-cotton px-2 py-0.5 font-semibold text-ink"
                   >
-                    {planPosition.positionLabel}
+                    {showMergedState ? "Merged" : planPosition.positionLabel}
                   </span>
-                  {hasEdits ? (
+                  {hasEdits && !showMergedState ? (
                     <button
                       type="button"
                       data-testid="undo-patch-edits"
+                      disabled={isMergingThisPatch}
                       onClick={() => clearPatchEdits(patch.id)}
-                      className="stitched-link cursor-pointer font-mono text-xs font-semibold text-ink"
+                      className="stitched-link cursor-pointer font-mono text-xs font-semibold text-ink disabled:cursor-not-allowed disabled:opacity-60"
                     >
                       Undo my edits
                     </button>
@@ -270,7 +600,24 @@ export function AppPatchView({ patchId }: { patchId: string }) {
 
               <p className="mt-2 max-w-[65ch] text-base text-ink/85">{patch.summary}</p>
 
-              <div data-testid="patch-merge-slot" />
+              <div data-testid="patch-merge-slot">
+                <PatchMergePanel
+                  patch={patch}
+                  nextProposedFix={nextProposedFix}
+                  mergeStatus={mergeStatus}
+                  mergeOutcome={lastMergeOutcome}
+                  isMerging={isMergingThisPatch}
+                  showMergedState={showMergedState}
+                  waitingForServer={waitingForServer}
+                  mergeError={mergeError}
+                  mergeErrorCode={mergeErrorCode}
+                  mergeRecoveryAction={mergeRecoveryAction}
+                  remainingApprovals={policyCounts.remainingApprovals}
+                  deniedCount={policyCounts.deniedCount}
+                  onMerge={() => void handleMergeClick()}
+                  onRecoveryAction={(kind) => void handleMergeRecoveryAction(kind)}
+                />
+              </div>
 
               {introducesCount > 0 ? (
                 <div
@@ -293,6 +640,10 @@ export function AppPatchView({ patchId }: { patchId: string }) {
                 editedActions={hasEdits ? editedPreview?.actions : undefined}
                 actionPolicies={hasEdits ? editedPreview?.actionPolicies : undefined}
                 approvedActionIds={approvedActionIds}
+                mergeVisualPhase={mergeVisualPhase}
+                activeStitchStepIndex={activeStitchStepIndex}
+                reducedMotion={reducedMotion}
+                controlsDisabled={isMergingThisPatch}
                 onToggleActionApproval={(actionId, approved) =>
                   toggleActionApproval(patch.id, actionId, approved)
                 }

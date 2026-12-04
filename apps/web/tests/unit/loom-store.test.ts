@@ -118,10 +118,10 @@ describe("loomStore", () => {
     expect(store.getState().mergingPatchId).toBeNull();
     expect(store.getState().patches.find((p) => p.id === "p_001")?.status).toBe("merged");
     expect(store.getState().score?.score).toBe(67);
-    expect(store.getState().toast).toMatchObject({
-      tone: "healed",
-      message: "Patch stitched into your week.",
-    });
+    expect(store.getState().toast).toBeNull();
+    expect(store.getState().lastMergeOutcome?.message).toBe(
+      "Merged. Your week now has 2 fewer snags. Score 43 to 67."
+    );
 
     const deferredRevert = createDeferred<Awaited<ReturnType<typeof client.revertPatch>>>();
     const origRevert = client.revertPatch.bind(client);
@@ -131,7 +131,7 @@ describe("loomStore", () => {
 
     expect(store.getState().revertingPatchId).toBe("p_001");
     expect(store.getState().patches.find((p) => p.id === "p_001")?.status).toBe("merged");
-    expect(store.getState().toast?.message).toBe("Patch stitched into your week.");
+    expect(store.getState().toast).toBeNull();
 
     const realRevert = await origRevert("p_001");
     deferredRevert.resolve(realRevert);
@@ -147,7 +147,7 @@ describe("loomStore", () => {
     });
   });
 
-  it("leaves patch unmerged and raises a snag toast when merge fails", async () => {
+  it("leaves patch unmerged and keeps rejection inline without duplicate toast when merge fails", async () => {
     const client = new FixtureClient({ latencyMs: 0, initialScanned: true });
     const store = createLoomStore({ client });
     await store.getState().loadWorkspace();
@@ -160,10 +160,9 @@ describe("loomStore", () => {
     expect(ok).toBe(false);
     expect(store.getState().mergingPatchId).toBeNull();
     expect(store.getState().patches.find((p) => p.id === "p_001")?.status).toBe("proposed");
-    expect(store.getState().toast).toMatchObject({
-      tone: "snag",
-      message: "This plan is out of date. Review it again.",
-    });
+    expect(store.getState().mergeStatus).toBe("rejected");
+    expect(store.getState().mergeError).toBe("This plan is out of date. Review it again.");
+    expect(store.getState().toast).toBeNull();
   });
 
   it("tracks scan progress labels from SSE, audit sample flag, actor filter, and safety check", async () => {
@@ -290,7 +289,8 @@ describe("loomStore", () => {
     mergeDeferred.resolve(new Response(JSON.stringify(patchMergeFixture), { status: 200 }));
     await pendingMerge;
     expect(store.getState().patches[0]?.status).toBe("merged");
-    expect(store.getState().toast?.tone).toBe("healed");
+    expect(store.getState().toast).toBeNull();
+    expect(store.getState().mergeStatus).toBe("merged");
 
     const pendingRevert = store.getState().revertPatch("p_001");
     expect(store.getState().revertingPatchId).toBe("p_001");

@@ -212,6 +212,59 @@ test.describe("Lifelint visual regression snapshots", () => {
         maxDiffPixelRatio: 0.02,
       });
     }
+
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("action-edit-dialog")).toHaveCount(0);
+    await page.getByTestId("merge-fix-button").click();
+    await expect(page.getByTestId("patch-merged-state")).toBeVisible();
+    await expect(page.getByTestId("merge-fix-button")).toHaveCount(0);
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+      return document.fonts?.ready;
+    });
+
+    if (compare) {
+      await expect(page).toHaveScreenshot("desktop-app-patch-merged-1440.png", {
+        maxDiffPixelRatio: 0.02,
+      });
+    }
+    await context.close();
+  });
+
+  test("desktop 1440x900 /app/patch/p_003 rejected merge state matches snapshot", async ({
+    browser,
+  }, testInfo) => {
+    const compare =
+      testInfo.config.updateSnapshots === "all" ||
+      testInfo.config.updateSnapshots === "changed" ||
+      hasPlatformSnapshots();
+
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      reducedMotion: "reduce",
+    });
+    const page = await context.newPage();
+    await page.goto("/app", { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Scan my week" }).click();
+    await expect(page.getByRole("button", { name: "Scan my week" })).toBeEnabled();
+    await page.getByRole("button", { name: "Plan fixes" }).click();
+    await page.locator('[data-patch-card="p_003"] a').click();
+    await expect(page).toHaveURL(/\/app\/patch\/p_003$/);
+    await expect(page.getByTestId("stitch-plan")).toBeVisible();
+    await expect(page.getByTestId("patch-week-preview")).toBeVisible();
+
+    await page.getByTestId("merge-fix-button").click();
+    await expect(page.getByTestId("patch-merge-error")).toBeVisible();
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+      return document.fonts?.ready;
+    });
+
+    if (compare) {
+      await expect(page).toHaveScreenshot("desktop-app-patch-rejected-1440.png", {
+        maxDiffPixelRatio: 0.02,
+      });
+    }
     await context.close();
   });
 });

@@ -218,6 +218,10 @@ test.describe("Lifelint visual regression snapshots", () => {
     await page.getByTestId("merge-fix-button").click();
     await expect(page.getByTestId("patch-merged-state")).toBeVisible();
     await expect(page.getByTestId("merge-fix-button")).toHaveCount(0);
+    await expect(page.getByTestId("patch-week-preview")).toContainText("This fix was merged.");
+    await expect(page.getByTestId("patch-week-preview")).not.toContainText(
+      /applied or rolled back/i
+    );
     await page.evaluate(() => {
       window.scrollTo(0, 0);
       return document.fonts?.ready;
@@ -253,8 +257,16 @@ test.describe("Lifelint visual regression snapshots", () => {
     await expect(page.getByTestId("stitch-plan")).toBeVisible();
     await expect(page.getByTestId("patch-week-preview")).toBeVisible();
 
-    await page.getByTestId("merge-fix-button").click();
-    await expect(page.getByTestId("patch-merge-error")).toBeVisible();
+    const blockedBtn = page.getByTestId("merge-fix-button");
+    await expect(blockedBtn).toBeDisabled();
+    await expect(blockedBtn).toHaveAttribute("aria-disabled", "true");
+    await expect(page.getByTestId("merge-approval-needed-reason")).toHaveText(
+      "1 approval still needed"
+    );
+    await blockedBtn.click({ force: true });
+    await expect(page.getByTestId("patch-merge-error")).toContainText(
+      "Needs your OK: 'Project review, Prof. Mehta' is marked immovable on your calendar. Tick the box on step 1."
+    );
     await page.evaluate(() => {
       window.scrollTo(0, 0);
       return document.fonts?.ready;

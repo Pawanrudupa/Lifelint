@@ -125,17 +125,18 @@ body {
     }
   }
 
-  .tactile-btn:hover:not(:disabled) {
+  .tactile-btn:hover:not(:disabled):not([aria-disabled="true"]) {
     transform: translate(-0.5px, -0.5px);
     box-shadow: 4px 4px 0 rgb(var(--ink-rgb) / 0.22);
   }
 
-  .tactile-btn:active:not(:disabled) {
+  .tactile-btn:active:not(:disabled):not([aria-disabled="true"]) {
     transform: translate(2px, 2px);
     box-shadow: 1px 1px 0 rgb(var(--ink-rgb) / 0.22);
   }
 
-  .tactile-btn:disabled {
+  .tactile-btn:disabled,
+  .tactile-btn[aria-disabled="true"] {
     background-color: var(--cotton);
     color: rgb(var(--ink-rgb) / 0.7);
     border-color: rgb(var(--ink-rgb) / 0.45);
@@ -148,7 +149,7 @@ body {
     color: var(--ink);
   }
 
-  .tactile-btn-primary:hover:not(:disabled) {
+  .tactile-btn-primary:hover:not(:disabled):not([aria-disabled="true"]) {
     background-color: color-mix(in srgb, var(--apricot) 88%, var(--apricot-deep));
   }
 

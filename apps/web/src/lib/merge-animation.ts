@@ -32,10 +32,46 @@ export function getMergeThreadProgress(
 }
 
 /**
- * Strip internal action identifiers like `(p_003_a_1)` from merge rejection copy
- * before showing it in the UI while preserving the plain server sentence.
+ * Remove leading policy prefixes such as `Needs approval:` and trailing periods
+ * so blocked-merge copy reads in one clean sentence without repeated prefixes.
+ */
+export function stripApprovalPolicyPrefix(reason: string): string {
+  return reason
+    .replace(/^(?:needs\s+(?:your\s+)?approval|needs\s+your\s+ok|approval\s+required)\s*:\s*/i, "")
+    .replace(/\.+$/, "")
+    .trim();
+}
+
+/**
+ * Format a blocked-merge approval message: `"Needs your OK: <reason>. Tick the box on step N."`
+ */
+export function formatNeedsApprovalMessage(stepNumber: number, policyReason: string): string {
+  const cleaned =
+    stripApprovalPolicyPrefix(policyReason) || "Confirmation required before stitching";
+  return `Needs your OK: ${cleaned}. Tick the box on step ${stepNumber}.`;
+}
+
+/**
+ * Normalize merge rejection copy before showing it in the UI: strips internal action ids
+ * like `(p_003_a_1)` and formats 400 approval rejections without repeated prefixes.
  */
 export function formatMergeErrorForDisplay(message: string): string {
+  const stepMatch = /^Approval required for step\s+(\d+)(?:\s*\([^)]+\))?\s*:\s*(.+)$/i.exec(
+    message.trim()
+  );
+  if (stepMatch) {
+    const stepNum = Number.parseInt(stepMatch[1]!, 10);
+    return formatNeedsApprovalMessage(stepNum, stepMatch[2]!);
+  }
+  if (/^Approval required\b/i.test(message.trim())) {
+    const cleaned = stripApprovalPolicyPrefix(
+      message.trim().replace(/^Approval required\s*(?:before stitching this step\.?)?\s*/i, "")
+    );
+    if (cleaned) {
+      return `Needs your OK: ${cleaned}.`;
+    }
+    return "Needs your OK: Confirm the required step before stitching.";
+  }
   return message
     .replace(/\s*\([a-z]+_\d+_a_\d+\)/gi, "")
     .replace(/\s{2,}/g, " ")

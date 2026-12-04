@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useId } from "react";
 import Link from "next/link";
 import type { ChangeSet } from "@contracts/types";
 import { CareLabel } from "@/components/CareLabel";
@@ -21,6 +21,7 @@ export interface PatchMergePanelProps {
   mergeError: string | null;
   mergeErrorCode: string | null;
   mergeRecoveryAction: MergeRecoveryAction | null;
+  approvalBlockedMessage?: string | null;
   remainingApprovals: number;
   deniedCount: number;
   onMerge: () => void;
@@ -65,11 +66,14 @@ export function PatchMergePanel({
   mergeError,
   mergeErrorCode,
   mergeRecoveryAction,
+  approvalBlockedMessage = null,
   remainingApprovals,
   deniedCount,
   onMerge,
   onRecoveryAction,
 }: PatchMergePanelProps) {
+  const approvalReasonId = useId();
+
   if (showMergedState) {
     const successAnnouncement =
       mergeOutcome && mergeOutcome.patchId === patch.id
@@ -136,6 +140,22 @@ export function PatchMergePanel({
     );
   }
 
+  const isApprovalBlocked = !isMerging && deniedCount === 0 && remainingApprovals > 0;
+  const isButtonHardDisabled = isMerging || deniedCount > 0;
+  const isButtonDisabled = isButtonHardDisabled || isApprovalBlocked;
+
+  const activeServerError =
+    mergeStatus === "rejected" && mergeError !== null && !isMerging ? mergeError : null;
+  const rawBlockedMessage = approvalBlockedMessage ?? activeServerError;
+  const displayBlockedMessage = rawBlockedMessage
+    ? formatMergeErrorForDisplay(rawBlockedMessage)
+    : null;
+  const isApprovalMessage =
+    approvalBlockedMessage !== null || mergeErrorCode === "APPROVAL_REQUIRED";
+  const effectiveRecovery: MergeRecoveryAction | null = approvalBlockedMessage
+    ? "approve"
+    : mergeRecoveryAction;
+
   return (
     <div className="mt-5 space-y-3 border-t border-dashed border-thread pt-4">
       <div className="flex flex-wrap items-center gap-3">
@@ -143,7 +163,9 @@ export function PatchMergePanel({
           type="button"
           tone="primary"
           data-testid="merge-fix-button"
-          disabled={isMerging || deniedCount > 0}
+          disabled={isButtonHardDisabled}
+          aria-disabled={isButtonDisabled ? "true" : undefined}
+          aria-describedby={isApprovalBlocked ? approvalReasonId : undefined}
           aria-busy={isMerging}
           onClick={onMerge}
         >
@@ -164,38 +186,53 @@ export function PatchMergePanel({
             <SnagKnotMark className="h-3.5 w-3.5 shrink-0" />
             <span>Fix the blocked step below before merging.</span>
           </span>
-        ) : !isMerging && remainingApprovals > 0 && mergeStatus !== "rejected" ? (
-          <span className="text-[15px] text-ink/85">
-            {remainingApprovals} {remainingApprovals === 1 ? "check" : "checks"} below needs your OK
-            before merging.
+        ) : isApprovalBlocked ? (
+          <span
+            id={approvalReasonId}
+            data-testid="merge-approval-needed-reason"
+            className="text-[15px] font-medium text-ink"
+          >
+            {remainingApprovals} {remainingApprovals === 1 ? "approval" : "approvals"} still needed
           </span>
         ) : null}
       </div>
 
-      {mergeStatus === "rejected" && mergeError !== null && !isMerging ? (
+      {displayBlockedMessage && !isMerging ? (
         <div
           role="status"
           aria-live="polite"
           data-testid="patch-merge-error"
           className="rounded-xl border-2 border-snag bg-apricot-wash/60 p-4 text-ink"
         >
-          <div className="flex flex-wrap items-center gap-2 font-mono text-xs font-semibold text-snag">
-            <SnagKnotMark className="h-4 w-4 shrink-0" />
-            <span>{rejectionHeadingLabel(mergeErrorCode)}</span>
-          </div>
-          <p className="mt-2 text-[15px] font-semibold leading-snug text-ink">
-            {formatMergeErrorForDisplay(mergeError)}
-          </p>
-          {mergeRecoveryAction ? (
+          {isApprovalMessage && displayBlockedMessage.startsWith("Needs your OK:") ? (
+            <div className="flex items-start gap-2.5">
+              <SnagKnotMark className="mt-1 h-4 w-4 shrink-0" />
+              <p className="text-[15px] font-semibold leading-snug text-ink">
+                <span className="text-snag">Needs your OK:</span>
+                {displayBlockedMessage.slice("Needs your OK:".length)}
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center gap-2 font-mono text-xs font-semibold text-snag">
+                <SnagKnotMark className="h-4 w-4 shrink-0" />
+                <span>{rejectionHeadingLabel(mergeErrorCode)}</span>
+              </div>
+              <p className="mt-2 text-[15px] font-semibold leading-snug text-ink">
+                {displayBlockedMessage}
+              </p>
+            </>
+          )}
+          {effectiveRecovery ? (
             <div className="mt-3">
               <Button
                 type="button"
                 tone="paper"
                 size="sm"
-                data-testid={`merge-recovery-${mergeRecoveryAction}`}
-                onClick={() => onRecoveryAction(mergeRecoveryAction)}
+                data-testid={`merge-recovery-${effectiveRecovery}`}
+                onClick={() => onRecoveryAction(effectiveRecovery)}
               >
-                {recoveryButtonLabel(mergeRecoveryAction)}
+                {recoveryButtonLabel(effectiveRecovery)}
               </Button>
             </div>
           ) : null}

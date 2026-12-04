@@ -15,6 +15,7 @@ import type { MergeRecoveryAction } from "@/lib/api";
 import {
   HEALED_SETTLE_MS,
   WAITING_SERVER_DELAY_MS,
+  formatNeedsApprovalMessage,
   getMergeStepIntervalMs,
   type MergeVisualPhase,
 } from "@/lib/merge-animation";
@@ -137,6 +138,7 @@ export function AppPatchView({ patchId }: { patchId: string }) {
   } | null>(null);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [localAnim, setLocalAnim] = useState<LocalMergeAnimState | null>(null);
+  const [approvalBlockedMessage, setApprovalBlockedMessage] = useState<string | null>(null);
 
   const mountedRef = useRef(true);
   const mergeLockRef = useRef(false);
@@ -196,6 +198,7 @@ export function AppPatchView({ patchId }: { patchId: string }) {
     serverOutcomeRef.current = "idle";
     healedStartedRef.current = false;
     setLocalAnim(null);
+    setApprovalBlockedMessage(null);
     void fetchPatch(patchId);
   }, [fetchPatch, patchId]);
 
@@ -267,22 +270,40 @@ export function AppPatchView({ patchId }: { patchId: string }) {
   const orderedActions = useMemo(() => (patch ? orderPatchActions(patch.actions) : []), [patch]);
   const approvedSet = useMemo(() => new Set(approvedActionIds), [approvedActionIds]);
   const policyCounts = useMemo(() => {
-    if (!patch) return { remainingApprovals: 0, deniedCount: 0 };
+    if (!patch) {
+      return {
+        remainingApprovals: 0,
+        deniedCount: 0,
+        firstUnapprovedStep: null as { seq: number; policyReason: string } | null,
+      };
+    }
     const editedById = new Map<string, PatchAction>(
       (hasEdits && editedPreview?.actions ? editedPreview.actions : []).map((a) => [a.id, a])
     );
     let remainingApprovals = 0;
     let deniedCount = 0;
+    let firstUnapprovedStep: { seq: number; policyReason: string } | null = null;
     for (const orig of orderedActions) {
       const effective = editedById.get(orig.id) ?? applyEditsToAction(orig, patchEdits[orig.id]);
-      const decision =
-        (hasEdits ? editedPreview?.actionPolicies?.[orig.id]?.decision : undefined) ??
-        effective.policy.decision;
+      const policyObj =
+        (hasEdits ? editedPreview?.actionPolicies?.[orig.id] : undefined) ?? effective.policy;
+      const decision = policyObj.decision;
       if (decision === "deny") deniedCount += 1;
-      else if (decision === "ask" && !approvedSet.has(orig.id)) remainingApprovals += 1;
+      else if (decision === "ask" && !approvedSet.has(orig.id)) {
+        remainingApprovals += 1;
+        if (!firstUnapprovedStep) {
+          firstUnapprovedStep = { seq: orig.seq, policyReason: policyObj.reason };
+        }
+      }
     }
-    return { remainingApprovals, deniedCount };
+    return { remainingApprovals, deniedCount, firstUnapprovedStep };
   }, [approvedSet, editedPreview, hasEdits, orderedActions, patch, patchEdits]);
+
+  useEffect(() => {
+    if (policyCounts.remainingApprovals === 0 && approvalBlockedMessage !== null) {
+      setApprovalBlockedMessage(null);
+    }
+  }, [approvalBlockedMessage, policyCounts.remainingApprovals]);
 
   const activeAnimForPatch = localAnim && localAnim.patchId === patchId ? localAnim : null;
   const storeMergingThisPatch = mergingPatchId === patchId || patch?.status === "merging";
@@ -367,7 +388,19 @@ export function AppPatchView({ patchId }: { patchId: string }) {
   async function handleMergeClick() {
     if (!patch || patch.status !== "proposed") return;
     if (mergeLockRef.current || isMergingThisPatch || policyCounts.deniedCount > 0) return;
+    if (policyCounts.remainingApprovals > 0) {
+      if (policyCounts.firstUnapprovedStep) {
+        setApprovalBlockedMessage(
+          formatNeedsApprovalMessage(
+            policyCounts.firstUnapprovedStep.seq,
+            policyCounts.firstUnapprovedStep.policyReason
+          )
+        );
+      }
+      return;
+    }
 
+    setApprovalBlockedMessage(null);
     mergeLockRef.current = true;
     serverOutcomeRef.current = "pending";
     healedStartedRef.current = false;
@@ -612,6 +645,7 @@ export function AppPatchView({ patchId }: { patchId: string }) {
                   mergeError={mergeError}
                   mergeErrorCode={mergeErrorCode}
                   mergeRecoveryAction={mergeRecoveryAction}
+                  approvalBlockedMessage={approvalBlockedMessage}
                   remainingApprovals={policyCounts.remainingApprovals}
                   deniedCount={policyCounts.deniedCount}
                   onMerge={() => void handleMergeClick()}
@@ -644,9 +678,10 @@ export function AppPatchView({ patchId }: { patchId: string }) {
                 activeStitchStepIndex={activeStitchStepIndex}
                 reducedMotion={reducedMotion}
                 controlsDisabled={isMergingThisPatch}
-                onToggleActionApproval={(actionId, approved) =>
-                  toggleActionApproval(patch.id, actionId, approved)
-                }
+                onToggleActionApproval={(actionId, approved) => {
+                  setApprovalBlockedMessage(null);
+                  toggleActionApproval(patch.id, actionId, approved);
+                }}
                 onEditAction={(action, triggerEl) => setEditingTarget({ action, triggerEl })}
               />
 

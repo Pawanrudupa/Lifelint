@@ -1,6 +1,15 @@
 param(
-    [switch]$Quick
+    [switch]$Quick,
+    [switch]$Lighthouse,
+    [switch]$Help
 )
+
+if ($Help) {
+    Write-Host "Usage: .\scripts\check.ps1 [-Quick] [-Lighthouse] [-Help]"
+    Write-Host "  -Quick       Skip pytest and web production build (unless -Lighthouse is set)."
+    Write-Host "  -Lighthouse  Clear .lighthouseci, build if needed (NEXT_PUBLIC_USE_FIXTURES=1), and run npx lhci autorun."
+    exit 0
+}
 
 $ErrorActionPreference = "Continue"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
@@ -88,19 +97,50 @@ Invoke-Step -Label "Web: npm test" -WorkDir $WebDir -Action {
     & npm test
 }
 
-if (-not $Quick) {
-    Invoke-Step -Label "Web: npm run build (NEXT_PUBLIC_USE_FIXTURES=1)" -WorkDir $WebDir -Action {
-        $prevFixtures = $env:NEXT_PUBLIC_USE_FIXTURES
-        $env:NEXT_PUBLIC_USE_FIXTURES = "1"
-        try {
-            & npm run build
-        } finally {
-            if ($null -eq $prevFixtures) { Remove-Item Env:NEXT_PUBLIC_USE_FIXTURES -ErrorAction SilentlyContinue } else { $env:NEXT_PUBLIC_USE_FIXTURES = $prevFixtures }
+function Invoke-WithFixtureMode {
+    param(
+        [scriptblock]$Action
+    )
+    $prevFixtures = $env:NEXT_PUBLIC_USE_FIXTURES
+    $env:NEXT_PUBLIC_USE_FIXTURES = "1"
+    $capturedCode = 0
+    try {
+        & $Action
+        $capturedCode = $LASTEXITCODE
+    } finally {
+        if ($null -eq $prevFixtures) {
+            Remove-Item Env:NEXT_PUBLIC_USE_FIXTURES -ErrorAction SilentlyContinue
+        } else {
+            $env:NEXT_PUBLIC_USE_FIXTURES = $prevFixtures
         }
+    }
+    if ($capturedCode -ne 0) {
+        cmd /c "exit $capturedCode"
     }
 }
 
-if ($Quick) {
+$RunWebBuild = (-not $Quick) -or $Lighthouse
+if ($Quick -and $Lighthouse) {
+    Write-Host "==> Note: -Quick with -Lighthouse still runs the Web production build (NEXT_PUBLIC_USE_FIXTURES=1) required by Lighthouse."
+}
+
+if ($RunWebBuild) {
+    Invoke-Step -Label "Web: npm run build (NEXT_PUBLIC_USE_FIXTURES=1)" -WorkDir $WebDir -Action {
+        Invoke-WithFixtureMode { & npm run build }
+    }
+}
+
+if ($Lighthouse) {
+    Invoke-Step -Label "Web: npx lhci autorun (NEXT_PUBLIC_USE_FIXTURES=1)" -WorkDir $WebDir -Action {
+        $lhciDir = Join-Path $WebDir ".lighthouseci"
+        if (Test-Path $lhciDir) {
+            Remove-Item -Recurse -Force $lhciDir
+        }
+        Invoke-WithFixtureMode { & npx lhci autorun }
+    }
+}
+
+if ($Quick -and -not $Lighthouse) {
     Write-Host "All quick checks passed." -ForegroundColor Green
 } else {
     Write-Host "All checks passed." -ForegroundColor Green

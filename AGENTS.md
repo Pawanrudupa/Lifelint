@@ -32,7 +32,7 @@ Contracts shared by frontend and backend live in `contracts/` (types.ts and fixt
 
 ## Commands
 - Setup API env: `cd services/api && uv venv --python 3.12 .venv && uv pip install -p .venv -r requirements.txt -r requirements-dev.txt`
-- Full local checks: `.\scripts\check.ps1` (Windows) or `./scripts/check.sh` (Unix); pass `-Quick` / `--quick` to skip `pytest` and web build
+- Full local checks: `.\scripts\check.ps1` (Windows) or `./scripts/check.sh` (Unix); pass `-Quick` / `--quick` to skip `pytest` and web build, and `-Lighthouse` / `--lighthouse` to also run the CI Lighthouse check (`npx lhci autorun` with `NEXT_PUBLIC_USE_FIXTURES=1`, running the web build even with `-Quick` / `--quick`)
 - API server: `cd services/api && .venv\Scripts\python -m uvicorn app.main:app --reload --port 8000` (Unix: `.venv/bin/python -m uvicorn ...`)
 - API tests: `cd services/api && .venv\Scripts\python -m pytest -q`
 - API lint, format & types: `cd services/api && .venv\Scripts\python -m ruff check . && .venv\Scripts\python -m ruff format --check . && .venv\Scripts\python -m pyright`

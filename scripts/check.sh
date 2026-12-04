@@ -2,18 +2,28 @@
 set -euo pipefail
 
 QUICK=0
+LIGHTHOUSE=0
+usage() {
+  echo "Usage: ./scripts/check.sh [--quick] [--lighthouse]"
+  echo "  --quick       Skip pytest and web production build (unless --lighthouse is set)."
+  echo "  --lighthouse  Clear .lighthouseci, build if needed (NEXT_PUBLIC_USE_FIXTURES=1), and run npx lhci autorun."
+}
+
 for arg in "$@"; do
   case "$arg" in
     --quick)
       QUICK=1
       ;;
+    --lighthouse)
+      LIGHTHOUSE=1
+      ;;
     -h|--help)
-      echo "Usage: ./scripts/check.sh [--quick]"
+      usage
       exit 0
       ;;
     *)
       echo "Unknown option: $arg" >&2
-      echo "Usage: ./scripts/check.sh [--quick]" >&2
+      usage >&2
       exit 2
       ;;
   esac
@@ -42,9 +52,11 @@ run_step() {
   local dir="$2"
   shift 2
   echo "==> $label"
-  if ! (cd "$dir" && "$@"); then
-    echo "FAILED: $label" >&2
-    exit 1
+  local rc=0
+  (cd "$dir" && "$@") || rc=$?
+  if [[ "$rc" -ne 0 ]]; then
+    echo "FAILED: $label (exit code $rc)" >&2
+    exit "$rc"
   fi
 }
 
@@ -62,12 +74,22 @@ run_step "Web: npm run format:check" "$WEB_DIR" npm run format:check
 run_step "Web: npm run typecheck" "$WEB_DIR" npm run typecheck
 run_step "Web: npm test" "$WEB_DIR" npm test
 
-if [[ "$QUICK" -eq 0 ]]; then
+if [[ "$QUICK" -eq 1 && "$LIGHTHOUSE" -eq 1 ]]; then
+  echo "==> Note: --quick with --lighthouse still runs the Web production build (NEXT_PUBLIC_USE_FIXTURES=1) required by Lighthouse."
+fi
+
+if [[ "$QUICK" -eq 0 || "$LIGHTHOUSE" -eq 1 ]]; then
   run_step "Web: npm run build (NEXT_PUBLIC_USE_FIXTURES=1)" "$WEB_DIR" \
     env NEXT_PUBLIC_USE_FIXTURES=1 npm run build
 fi
 
-if [[ "$QUICK" -eq 1 ]]; then
+if [[ "$LIGHTHOUSE" -eq 1 ]]; then
+  rm -rf "$WEB_DIR/.lighthouseci"
+  run_step "Web: npx lhci autorun (NEXT_PUBLIC_USE_FIXTURES=1)" "$WEB_DIR" \
+    env NEXT_PUBLIC_USE_FIXTURES=1 npx lhci autorun
+fi
+
+if [[ "$QUICK" -eq 1 && "$LIGHTHOUSE" -eq 0 ]]; then
   echo "All quick checks passed."
 else
   echo "All checks passed."

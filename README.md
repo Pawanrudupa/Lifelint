@@ -129,10 +129,10 @@ Run all local checks (ruff, pyright, pytest, web typecheck, web build):
 
 ```bash
 # Windows (PowerShell)
-.\scripts\check.ps1        # pass -Quick to skip pytest and web build
+.\scripts\check.ps1             # pass -Quick to skip pytest and build; pass -Lighthouse to also run npx lhci autorun
 
 # macOS / Linux
-./scripts/check.sh         # pass --quick to skip pytest and web build
+./scripts/check.sh              # pass --quick to skip pytest and build; pass --lighthouse to also run npx lhci autorun
 ```
 
 Useful settings (see [`.env.example`](.env.example)):

@@ -505,8 +505,22 @@ function runParitySuite(modeLabel: string, expectedIsSample: boolean, makeClient
       expect(replanned.map((p) => p.id)).toEqual(["p_006", "p_007", "p_008", "p_009"]);
       expect(replanned[0]?.verification.scoreBefore).toBe(67);
       expect(replanned.every((p) => p.status === "proposed" && p.graphVersion === 2)).toBe(true);
+      expect(replanned.map((p) => [p.verification.scoreBefore, p.verification.scoreAfter])).toEqual(
+        [
+          [67, 85],
+          [85, 91],
+          [91, 97],
+          [97, 100],
+        ]
+      );
 
       const allAfter = await client.getPatches();
+      expect(allAfter.filter((p) => p.status === "superseded").map((p) => p.id)).toEqual([
+        "p_002",
+        "p_003",
+        "p_004",
+        "p_005",
+      ]);
       const oldP2 = allAfter.find((p) => p.id === "p_002");
       expect(oldP2?.status).toBe("superseded");
       expect((await client.getPatch("p_002")).status).toBe("superseded");

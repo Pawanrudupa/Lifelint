@@ -1302,8 +1302,11 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             return false;
           }
 
-          // Clear pending edits, approvals, and stale previews for the merged patch before replanning.
+          // Clear pending edits, approvals, and stale previews for other patches before replanning,
+          // while preserving this patch's merged "After" preview for the merged summary view.
           set((state) => {
+            const mergedPreviewSnapshot =
+              state.editedPreviewByPatchId[patchId] ?? state.previewByPatchId[patchId] ?? null;
             const nextEdits = { ...state.editsByPatchId };
             const nextEditedPreviews = { ...state.editedPreviewByPatchId };
             const nextApprovals = { ...state.approvedActionIdsByPatchId };
@@ -1319,7 +1322,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
               editsByPatchId: nextEdits,
               editedPreviewByPatchId: nextEditedPreviews,
               approvedActionIdsByPatchId: nextApprovals,
-              previewByPatchId: {},
+              previewByPatchId: mergedPreviewSnapshot ? { [patchId]: mergedPreviewSnapshot } : {},
               loadingPreviewId: null,
               previewError: null,
             };

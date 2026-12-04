@@ -166,6 +166,14 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
     });
     expect(liveObs.hasSampleBadge).toBe(false);
 
+    // Hard reload on merged p_001 shows "This fix was merged." + Week Loom fallback link (never "applied or rolled back")
+    await page.goto(`${webBaseUrl}/app/patch/p_001`, { waitUntil: "networkidle" });
+    const coldMergedPreview = page.getByTestId("patch-week-preview");
+    await expect(coldMergedPreview).toBeVisible();
+    await expect(coldMergedPreview).toContainText("This fix was merged.");
+    await expect(coldMergedPreview).not.toContainText(/applied or rolled back/i);
+    await expect(page.getByTestId("merged-preview-loom-link")).toHaveAttribute("href", "/app");
+
     // Hard reload on p_002 against live SQLite persists superseded state & redirect
     await page.goto(`${webBaseUrl}/app/patch/p_002`, { waitUntil: "networkidle" });
     await expect(page.getByTestId("patch-superseded")).toBeVisible();
@@ -242,5 +250,39 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
     await expect(page.getByTestId("patch-merged-state")).toBeVisible({ timeout: 5000 });
     await expect(page.getByRole("button", { name: /merg/i })).toHaveCount(0);
     expect(mergePostCount).toBe(1);
+  });
+
+  test("disables Merge fix on unapproved live p_003 and sends zero merge requests when clicked", async ({
+    page,
+  }) => {
+    const resetRes = await fetch(`${apiBaseUrl}/api/seed/reset`, { method: "POST" });
+    expect(resetRes.ok).toBe(true);
+
+    let p3MergeRequests = 0;
+    page.on("request", (req) => {
+      if (req.url().includes("/api/patches/p_003/merge")) {
+        p3MergeRequests += 1;
+      }
+    });
+
+    await scanPlanAndOpenPatch(page, "p_003");
+    const mergeBtn = page.getByTestId("merge-fix-button");
+    await expect(mergeBtn).toBeDisabled();
+    await expect(mergeBtn).toHaveAttribute("aria-disabled", "true");
+    await expect(page.getByTestId("merge-approval-needed-reason")).toHaveText(
+      "1 approval still needed"
+    );
+
+    await mergeBtn.click({ force: true });
+    await mergeBtn.focus();
+    await page.keyboard.press("Enter");
+
+    const blockedBox = page.getByTestId("patch-merge-error");
+    await expect(blockedBox).toBeVisible();
+    await expect(blockedBox).toContainText(
+      "Needs your OK: 'Project review, Prof. Mehta' is marked immovable on your calendar. Tick the box on step 1."
+    );
+    await expect(blockedBox).not.toContainText(/Approval required|Needs approval/i);
+    expect(p3MergeRequests).toBe(0);
   });
 });

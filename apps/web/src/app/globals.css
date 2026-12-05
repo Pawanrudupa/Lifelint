@@ -2,6 +2,16 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Calibrated monospace fallback for Spline Sans Mono (next/font only auto-calibrates sans/serif). */
+@font-face {
+  font-family: "Spline Sans Mono Fallback";
+  src: local("Liberation Mono"), local("Courier New"), local("DejaVu Sans Mono"), local("Consolas");
+  size-adjust: 100%;
+  ascent-override: 96.35%;
+  descent-override: 23.65%;
+  line-gap-override: 0%;
+}
+
 :root {
   --cotton: #f5f4ee;
   --cotton-rgb: 245 244 238;

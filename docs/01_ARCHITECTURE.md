@@ -33,7 +33,7 @@ lifelint/
   services/api/
     requirements.txt
     app/
-      main.py config.py deps.py
+      main.py config.py deps.py clock.py
       models.py                  # pydantic mirrors of contracts/types.ts
       db.py                      # sqlite helpers, migrations, snapshot/restore
       seed/ seed.py demo_week.json extraction_fixtures.json
@@ -87,20 +87,21 @@ Roles: **extractor** (model `LLM_MODEL_EXTRACTOR`, no tools, JSON-schema output)
 - `GET /api/loom?from=&to=` -> `LoomResponse`
 - `GET /api/violations` -> `Violation[]`
 - `POST /api/patches` body `{violationIds}` -> `ChangeSet` (verified, status proposed)
+- `POST /api/patches/send` body `SendPatchCreateRequest` (`{draftId}`) -> `ChangeSet` (creates a proposed `mail_schedule_send` patch for an existing draft with a trusted recipient; rejects missing draft `404`, untrusted recipient `403`, or already scheduled/sent draft `409`)
 - `POST /api/patches/plan` body `{violationIds?}` -> `ChangeSet[]` (plans and cumulatively shadow-verifies all open violations if none given)
 - `POST /api/patches/replan` body `{violationIds?}` -> `ChangeSet[]` (marks stale `proposed` patches as `superseded`, re-plans currently open violations on the live world continuing from its score, and audits `patches.replanned`)
 - `GET /api/patches` -> `ChangeSet[]`
 - `GET /api/patches/{id}` -> `ChangeSet`
 - `GET /api/patches/{id}/preview` -> `PatchPreviewResponse` (read-only before/after week projection evaluated independently against a shadow copy of the current world)
 - `POST /api/patches/{id}/preview` body `PatchEditRequest` (`{edits}`) -> `PatchPreviewResponse` (validates per-tool editable fields, marks edited arguments `TRUSTED_USER`, re-runs PolicyGate and independent shadow-world verification; read-only, rejects disallowed/invalid edits with `422`)
-- `GET /api/patches/{id}/settle` -> `SettleSendStatus[]` (`{sendId, draftId, dueAt, state, remainingSeconds}`; currently untyped dict list in backend, to be typed in E7)
+- `GET /api/patches/{id}/settle` -> `SettleSendStatus[]` (`{sendId, draftId, state, scheduledAt, dueAt, serverNow, remainingSeconds, windowSeconds, simulated}`; finalizes any due sends on read using the UTC settle `Clock`)
 - `POST /api/patches/{id}/merge` body `{approvedActionIds, edits?}` -> `{status, actions, audit}` (`MergePatchResponse`). Validates `edits` (`422`), re-checks PolicyGate (`403`), re-verifies on a fresh shadow world (`409` if new violations introduced or target snags unresolved), requires explicit approval for `ask` actions (`400`), and guards against stale `graphVersion` or double/superseded merge (`409`).
-- `POST /api/patches/{id}/revert` -> `{status}` (`RevertPatchResponse`; rejected with `409` if state is invalid or an irreversible action has settled)
+- `POST /api/patches/{id}/revert` -> `{status}` (`RevertPatchResponse`; cancels any active settle-window send and reverts compensations, or rejects with `409` if state is invalid or `SETTLE_ALREADY_SENT` (`409`) after the settle window expires)
 - `GET /api/audit?actor=` -> `{entries: AuditEntry[], chainValid: boolean}` (`AuditListResponse`, reverse-chronological; optional `actor` filter)
 - `POST /api/dev/attack` -> `{decision, reason, audit}` (`DevAttackResponse`; prepared exfiltration probe evaluated through PolicyGate, denied and audited)
 - `GET /api/score` -> `{score, open: {high, medium, low}}`
 - `GET /api/evals/latest` -> eval summary for the proof section (`EvalSummary`; planned in Phase J, currently returns 404)
-- Errors: `{error: {code, message}}`, human-readable, never stack traces. FastAPI `HTTPException` responses emit `code: "HTTP_<status>"` (such as `HTTP_400`, `HTTP_403`, `HTTP_404`, `HTTP_409`, `HTTP_422`); unhandled exceptions emit `INTERNAL_ERROR`.
+- Errors: `{error: {code, message}}`, human-readable, never stack traces. FastAPI `HTTPException` responses emit `code: "HTTP_<status>"` (such as `HTTP_400`, `HTTP_403`, `HTTP_404`, `HTTP_409`, `HTTP_422`), domain codes like `SETTLE_ALREADY_SENT` (`409`) are emitted where documented, and unhandled exceptions emit `INTERNAL_ERROR`.
 
 ## Key sequences
 **Scan:** reset-safe read via gateway -> extractor (per message, parallel, schema validated) -> upsert people/facts -> build graph (increment `graph_version`) -> run invariants -> persist violations -> emit SSE events.

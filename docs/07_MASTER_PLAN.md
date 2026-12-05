@@ -82,7 +82,7 @@ M1 backend core, M2 lint and fix, M3 safety and saga, M4 landing journey (commit
 - [ ] D3 docs(readme): screenshots, status table, CHANGELOG, tag v0.1.0
 
 ## Phase E. Core hardening (7)
-- [ ] E1 refactor(domain): injected Clock and UTC storage with timezone conversion at the edges
+- [ ] E1 refactor(domain): injected Clock and UTC storage with timezone conversion at the edges (settle already uses the real UTC Clock from app/clock.py; E1 should extend this Clock across the remaining domain/routes)
 - [ ] E2 feat(db): migration runner, baseline migration and a migration for real-world calendar and mail fields
 - [ ] E3 feat(logging): structured logs with request ids and a redaction filter; error taxonomy and uniform errors
 - [ ] E4 feat(executor): write-ahead merge journal and startup recovery for patches left merging (patch stuck at merging, steps applied without compensation ids, crash between the workspace write and the compensation record)

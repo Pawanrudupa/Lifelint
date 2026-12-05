@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from app.clock import FixedClock
 from app.db import connect, get_graph_version, workspace_state_hash
 from app.executor.saga import (
     IrreversibleSettledError,
@@ -230,11 +231,13 @@ async def test_settle_window_cancel_and_post_settle_irreversibility(
         )
 
     # Create draft via executor, then schedule send in a second patch using real draft_id.
+    settle_clock = FixedClock(NOW)
     executor = SagaExecutor(
         workspace_db=workspace_db,
         lifelint_db=lifelint_db,
-        gateway=McpGateway(workspace_db, NOW, transport="inproc"),
+        gateway=McpGateway(workspace_db, NOW, transport="inproc", settle_clock=settle_clock),
         now_iso=NOW,
+        settle_clock=settle_clock,
     )
     status, acts, _ = await executor.merge_patch("p_send")
     assert status == "merged"
@@ -272,8 +275,8 @@ async def test_settle_window_cancel_and_post_settle_irreversibility(
         workspace_db, lifelint_db, "p_send_go", current_time_iso=NOW
     )
     assert len(countdown) == 1
-    assert countdown[0]["state"] == "scheduled"
-    assert countdown[0]["remainingSeconds"] == 20
+    assert countdown[0].state == "scheduled"
+    assert countdown[0].remaining_seconds == 20
 
     # Within settle window -> revert cancels the scheduled send cleanly.
     rev_status = await executor.revert_patch(

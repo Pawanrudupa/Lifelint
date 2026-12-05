@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
+from app.clock import Clock, get_settle_clock
 from app.config import get_settings
 from app.db import connect, init_workspace_db
 
@@ -20,10 +21,25 @@ def _deterministic_id(prefix: str, key: str) -> str:
     return f"{prefix}_{digest}"
 
 
-def create_mail_server(workspace_db: Path, now_iso: str) -> MCPServer:
+def _parse_utc(iso_str: str) -> datetime:
+    dt = datetime.fromisoformat(iso_str)
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
+
+
+def create_mail_server(
+    workspace_db: Path,
+    now_iso: str,
+    settle_clock: Clock | None = None,
+) -> MCPServer:
     """Build an MCPServer exposing static-description mail tools for workspace_db."""
     init_workspace_db(workspace_db)
     server = MCPServer("lifelint-mail")
+
+    def _current_settle_utc() -> datetime:
+        active_clock = settle_clock if settle_clock is not None else get_settle_clock()
+        return active_clock.now_utc()
 
     @server.tool(
         description=(
@@ -134,17 +150,19 @@ def create_mail_server(workspace_db: Path, now_iso: str) -> MCPServer:
             if draft is None:
                 raise ValueError(f"Draft not found: {draft_id}")
 
-            due_at = (
-                datetime.fromisoformat(now_iso) + timedelta(seconds=max(0, delay_seconds))
-            ).isoformat()
+            scheduled_dt = _current_settle_utc()
+            scheduled_at = scheduled_dt.isoformat()
+            due_at = (scheduled_dt + timedelta(seconds=max(0, delay_seconds))).isoformat()
             send_id = _deterministic_id("s", idempotency_key)
             conn.execute(
-                "INSERT INTO sends (id, draft_id, due_at, state) VALUES (?, ?, ?, 'scheduled')",
-                (send_id, draft_id, due_at),
+                "INSERT INTO sends (id, draft_id, scheduled_at, due_at, state) "
+                "VALUES (?, ?, ?, ?, 'scheduled')",
+                (send_id, draft_id, scheduled_at, due_at),
             )
             result = {
                 "send_id": send_id,
                 "draft_id": draft_id,
+                "scheduled_at": scheduled_at,
                 "due_at": due_at,
                 "state": "scheduled",
             }
@@ -182,15 +200,30 @@ def create_mail_server(workspace_db: Path, now_iso: str) -> MCPServer:
             if cached is not None:
                 return json.loads(str(cached["result"]))
 
-            row = conn.execute("SELECT state FROM sends WHERE id = ?", (send_id,)).fetchone()
-            if row is not None and str(row["state"]) == "sent":
-                raise ToolError(f"Send already finalized and cannot be cancelled: {send_id}")
-
+            row = conn.execute(
+                "SELECT state, due_at FROM sends WHERE id = ?",
+                (send_id,),
+            ).fetchone()
             if row is not None:
-                conn.execute(
-                    "UPDATE sends SET state = 'cancelled' WHERE id = ?",
-                    (send_id,),
-                )
+                state = str(row["state"])
+                if state == "sent":
+                    raise ToolError(f"Send already finalized and cannot be cancelled: {send_id}")
+                if state == "scheduled" and row["due_at"] is not None:
+                    now_dt = _current_settle_utc()
+                    due_dt = _parse_utc(str(row["due_at"]))
+                    if due_dt <= now_dt:
+                        raise ToolError(
+                            f"Settle window has closed and send cannot be cancelled: {send_id}"
+                        )
+                if state == "scheduled":
+                    cur = conn.execute(
+                        "UPDATE sends SET state = 'cancelled' WHERE id = ? AND state = 'scheduled'",
+                        (send_id,),
+                    )
+                    if cur.rowcount == 0:
+                        raise ToolError(
+                            f"Send already finalized and cannot be cancelled: {send_id}"
+                        )
             result = {"cancelled": True, "send_id": send_id}
             conn.execute(
                 "INSERT INTO idempotency (key, result) VALUES (?, ?)",

@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Any
+from typing import Annotated
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 
+from app.clock import Clock, get_settle_clock
 from app.config import Settings, get_settings
 from app.deps import get_llm_provider, get_mcp_gateway, get_saga_executor
 from app.executor.saga import (
     ApprovalRequiredError,
     InvalidPatchStateError,
-    IrreversibleSettledError,
     MergeVerificationError,
     PatchNotFoundError,
     PolicyBlockedError,
@@ -20,6 +20,13 @@ from app.executor.saga import (
 from app.executor.settle import get_patch_settle_status
 from app.fixer.edits import EditValidationError, validate_and_apply_patch_edits
 from app.fixer.grouping import plan_patches
+from app.fixer.send_patch import (
+    DraftAlreadyScheduledError,
+    DraftNotFoundError,
+    DraftPolicyDeniedError,
+    PreScanRequiredError,
+    create_send_patch,
+)
 from app.fixer.shadow import build_patch_preview
 from app.graph.queries import (
     list_patches,
@@ -37,12 +44,15 @@ from app.models import (
     PatchPlanRequest,
     PatchPreviewResponse,
     RevertPatchResponse,
+    SendPatchCreateRequest,
+    SettleSendStatus,
     Violation,
 )
 from app.safety.policy import count_writes_today
 
 router = APIRouter(prefix="/api", tags=["patches"])
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+SettleClockDep = Annotated[Clock, Depends(get_settle_clock)]
 
 
 @router.post("/patches/plan", response_model=list[ChangeSet])
@@ -138,6 +148,25 @@ async def create_patch(
             detail="No verified patch could be generated for the requested violationIds.",
         )
     return created[0]
+
+
+@router.post("/patches/send", response_model=ChangeSet)
+async def create_send_patch_route(
+    req: SendPatchCreateRequest,
+    settings: SettingsDep,
+) -> ChangeSet:
+    """Create and verify a 1-action send ChangeSet for an existing trusted draft."""
+    gateway = get_mcp_gateway(settings)
+    try:
+        return await create_send_patch(req.draft_id, settings, gateway=gateway)
+    except PreScanRequiredError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except DraftNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except DraftPolicyDeniedError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except DraftAlreadyScheduledError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.get("/patches", response_model=list[ChangeSet])
@@ -246,10 +275,11 @@ async def preview_patch_with_edits(
 async def merge_patch(
     patch_id: str,
     settings: SettingsDep,
+    settle_clock: SettleClockDep,
     req: Annotated[MergePatchRequest | None, Body()] = None,
 ) -> MergePatchResponse:
     """Policy-check and execute a proposed patch through SagaExecutor."""
-    executor = get_saga_executor(settings)
+    executor = get_saga_executor(settings, settle_clock=settle_clock)
     approved = req.approved_action_ids if req else []
     edits = req.edits if req else None
     try:
@@ -277,25 +307,39 @@ async def merge_patch(
 
 
 @router.post("/patches/{patch_id}/revert", response_model=RevertPatchResponse)
-async def revert_patch(patch_id: str, settings: SettingsDep) -> RevertPatchResponse:
+async def revert_patch(
+    patch_id: str,
+    settings: SettingsDep,
+    settle_clock: SettleClockDep,
+) -> RevertPatchResponse:
     """Run compensations in reverse order for a merged patch."""
-    executor = get_saga_executor(settings)
+    executor = get_saga_executor(settings, settle_clock=settle_clock)
     try:
-        status = await executor.revert_patch(patch_id)
+        status = await executor.revert_patch(
+            patch_id,
+            current_time_iso=settle_clock.now_utc_iso(),
+        )
     except PatchNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except (InvalidPatchStateError, IrreversibleSettledError) as exc:
+    except InvalidPatchStateError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
     return RevertPatchResponse(status=status)  # type: ignore[arg-type]
 
 
-@router.get("/patches/{patch_id}/settle")
-def patch_settle_status(patch_id: str, settings: SettingsDep) -> list[dict[str, Any]]:
+@router.get("/patches/{patch_id}/settle", response_model=list[SettleSendStatus])
+def patch_settle_status(
+    patch_id: str,
+    settings: SettingsDep,
+    settle_clock: SettleClockDep,
+) -> list[SettleSendStatus]:
     """Return settle-window countdowns for any scheduled sends in patch_id."""
     return get_patch_settle_status(
         settings.workspace_db,
         settings.lifelint_db,
         patch_id,
-        current_time_iso=settings.demo_now,
+        current_time_iso=settle_clock.now_utc_iso(),
+        settle_clock=settle_clock,
+        window_seconds=settings.settle_seconds,
+        simulated=True,
     )

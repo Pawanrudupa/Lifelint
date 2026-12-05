@@ -9,6 +9,8 @@ const youngSerif = localFont({
   style: "normal",
   variable: "--font-serif",
   display: "swap",
+  adjustFontFallback: "Times New Roman",
+  preload: true,
 });
 
 const schibstedGrotesk = localFont({
@@ -17,6 +19,8 @@ const schibstedGrotesk = localFont({
   style: "normal",
   variable: "--font-sans",
   display: "swap",
+  adjustFontFallback: "Arial",
+  preload: false,
 });
 
 const splineSansMono = localFont({
@@ -25,6 +29,9 @@ const splineSansMono = localFont({
   style: "normal",
   variable: "--font-mono",
   display: "swap",
+  adjustFontFallback: false,
+  fallback: ["Spline Sans Mono Fallback", "monospace"],
+  preload: false,
 });
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";

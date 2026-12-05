@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -20,6 +21,7 @@ from mcp.client.client import Client
 from mcp.client.stdio import StdioServerParameters, get_default_environment
 from mcp_types import CallToolResult, TextContent
 
+from app.clock import SETTLE_NOW_ENV, Clock, SystemClock
 from app.config import API_ROOT, MCPTransport
 from app.executor.guard import verify_write_token
 from app.mcp_servers.calendar_server import create_calendar_server
@@ -99,15 +101,21 @@ class McpGateway:
         workspace_db: Path,
         now_iso: str,
         transport: MCPTransport = "inproc",
+        settle_clock: Clock | None = None,
     ) -> None:
         self._workspace_db = workspace_db
         self._now_iso = now_iso
         self._transport = transport
+        self._settle_clock = settle_clock
 
     def _server_target(self, server_kind: str) -> Any:
         if self._transport == "inproc":
             if server_kind == "mail":
-                return create_mail_server(self._workspace_db, self._now_iso)
+                return create_mail_server(
+                    self._workspace_db,
+                    self._now_iso,
+                    settle_clock=self._settle_clock,
+                )
             if server_kind == "calendar":
                 return create_calendar_server(self._workspace_db, self._now_iso)
             raise ValueError(f"Unknown MCP server kind: {server_kind}")
@@ -122,6 +130,14 @@ class McpGateway:
         env["DEMO_NOW"] = self._now_iso
         env["PYTHONUNBUFFERED"] = "1"
         env["PYTHONPATH"] = str(API_ROOT)
+        if self._settle_clock is not None and not isinstance(self._settle_clock, SystemClock):
+            env[SETTLE_NOW_ENV] = self._settle_clock.now_utc_iso()
+        else:
+            settle_override = os.environ.get(SETTLE_NOW_ENV, "").strip()
+            if settle_override:
+                env[SETTLE_NOW_ENV] = settle_override
+            else:
+                env.pop(SETTLE_NOW_ENV, None)
         return StdioServerParameters(
             command=sys.executable,
             args=["-m", module],

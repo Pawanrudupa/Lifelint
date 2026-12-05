@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS drafts (
 CREATE TABLE IF NOT EXISTS sends (
     id TEXT PRIMARY KEY,
     draft_id TEXT,
+    scheduled_at TEXT,
     due_at TEXT,
     state TEXT CHECK(state IN ('scheduled', 'sent', 'cancelled'))
 );
@@ -181,6 +182,11 @@ def init_workspace_db(db_path: Path) -> None:
         cols = {str(row["name"]) for row in conn.execute("PRAGMA table_info(events)").fetchall()}
         if "linked_fact_id" not in cols:
             conn.execute("ALTER TABLE events ADD COLUMN linked_fact_id TEXT")
+        send_cols = {
+            str(row["name"]) for row in conn.execute("PRAGMA table_info(sends)").fetchall()
+        }
+        if "scheduled_at" not in send_cols:
+            conn.execute("ALTER TABLE sends ADD COLUMN scheduled_at TEXT")
 
 
 def init_lifelint_db(db_path: Path) -> None:

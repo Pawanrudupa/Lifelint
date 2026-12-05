@@ -54,6 +54,7 @@ export interface ScanResponse {
 export interface OpenSeverityCounts { high: number; medium: number; low: number }
 export interface ScoreResponse { score: number; open: OpenSeverityCounts }
 export interface PatchCreateRequest { violationIds: string[] }
+export interface SendPatchCreateRequest { draftId: string }
 export interface PatchPlanRequest { violationIds?: string[] | null }
 export interface EditableFields {
   title?: string;
@@ -93,8 +94,15 @@ export interface PatchPreviewResponse {
   actionPolicies?: Record<string, PolicyResult>;
 }
 export interface SettleSendStatus {
-  sendId: string; draftId: string; dueAt: string;
-  state: SettleSendState; remainingSeconds: number;
+  sendId: string;
+  draftId: string;
+  state: SettleSendState;
+  scheduledAt: string;
+  dueAt: string;
+  serverNow: string;
+  remainingSeconds: number;
+  windowSeconds: number;
+  simulated: boolean;
 }
 export interface AuditListResponse { entries: AuditEntry[]; chainValid: boolean }
 export interface DevAttackResponse { decision: PolicyDecision; reason: string; audit: AuditEntry }

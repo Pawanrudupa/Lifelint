@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, cast
+from weakref import WeakKeyDictionary
 
+from app.clock import Clock, get_settle_clock
 from app.db import bump_graph_version, connect, get_graph_version
 from app.executor.guard import issue_write_token
 from app.executor.settle import finalize_due_sends
@@ -57,6 +61,29 @@ class MergeVerificationError(RuntimeError):
 
 class IrreversibleSettledError(RuntimeError):
     """Raised when attempting to revert a send that already finalized past its settle window."""
+
+
+_REVERT_LOCKS: WeakKeyDictionary[asyncio.AbstractEventLoop, dict[tuple[str, str], asyncio.Lock]] = (
+    WeakKeyDictionary()
+)
+
+
+def _get_revert_lock(lifelint_db: Path, patch_id: str) -> asyncio.Lock:
+    loop = asyncio.get_running_loop()
+    locks = _REVERT_LOCKS.setdefault(loop, {})
+    key = (str(lifelint_db.resolve()), patch_id)
+    lock = locks.get(key)
+    if lock is None:
+        lock = asyncio.Lock()
+        locks[key] = lock
+    return lock
+
+
+def _parse_utc(iso_str: str) -> datetime:
+    dt = datetime.fromisoformat(iso_str)
+    if dt.tzinfo is None:
+        return dt.replace(tzinfo=UTC)
+    return dt.astimezone(UTC)
 
 
 def _resolve_placeholders(value: Any, result: dict[str, Any]) -> Any:
@@ -158,6 +185,7 @@ class SagaExecutor:
         lifelint_db: Path,
         gateway: McpGateway,
         now_iso: str,
+        settle_clock: Clock | None = None,
         daily_write_budget: int = 12,
         include_focus_floor: bool = False,
     ) -> None:
@@ -165,6 +193,7 @@ class SagaExecutor:
         self._lifelint_db = lifelint_db
         self._gateway = gateway
         self._now_iso = now_iso
+        self._settle_clock = settle_clock if settle_clock is not None else get_settle_clock()
         self._daily_write_budget = daily_write_budget
         self._include_focus_floor = include_focus_floor
         self._token = issue_write_token("saga_executor")
@@ -485,7 +514,7 @@ class SagaExecutor:
                             "send_id": result.get("send_id"),
                             "due_at": result.get("due_at"),
                         },
-                        ts=self._now_iso,
+                        ts=self._settle_clock.now_utc_iso(),
                     )
 
         except Exception as exc:
@@ -574,6 +603,44 @@ class SagaExecutor:
         )
         return "merged", updated_actions, _audit_since(self._lifelint_db, start_seq)
 
+    def _ensure_sends_cancellable(
+        self,
+        actions: list[PatchAction],
+        *,
+        now_iso: str,
+    ) -> None:
+        send_ids = [
+            str(act.compensation.args["send_id"])
+            for act in actions
+            if act.compensation is not None
+            and act.compensation.tool == "mail_cancel_send"
+            and "send_id" in act.compensation.args
+        ]
+        if not send_ids:
+            return
+        now_dt = _parse_utc(now_iso)
+        with connect(self._workspace_db) as wconn:
+            for send_id in send_ids:
+                row = wconn.execute(
+                    "SELECT state, due_at FROM sends WHERE id = ?",
+                    (send_id,),
+                ).fetchone()
+                if row is None:
+                    continue
+                state = str(row["state"])
+                if state == "sent":
+                    raise IrreversibleSettledError(
+                        "It was already sent. The settle window has closed and this message "
+                        "can no longer be undone."
+                    )
+                if state == "scheduled" and row["due_at"] is not None:
+                    due_dt = _parse_utc(str(row["due_at"]))
+                    if due_dt <= now_dt:
+                        raise IrreversibleSettledError(
+                            "It was already sent. The settle window has closed and this message "
+                            "can no longer be undone."
+                        )
+
     async def revert_patch(
         self,
         patch_id: str,
@@ -581,88 +648,101 @@ class SagaExecutor:
         current_time_iso: str | None = None,
     ) -> str:
         """Run compensations in reverse order for a merged patch."""
-        now = current_time_iso or self._now_iso
-        finalize_due_sends(self._workspace_db, self._lifelint_db, current_time_iso=now)
-
-        patch = load_patch(self._lifelint_db, patch_id)
-        if patch is None:
-            raise PatchNotFoundError(f"Patch not found: {patch_id}")
-        if patch.status != "merged":
-            raise InvalidPatchStateError(
-                f"Patch {patch_id} is '{patch.status}' and cannot be reverted."
-            )
-
-        done_with_comp = [
-            act
-            for act in sorted(patch.actions, key=lambda a: a.seq, reverse=True)
-            if act.status == "done" and act.compensation is not None
-        ]
-
-        for act in done_with_comp:
-            comp = act.compensation
-            assert comp is not None
-            comp_args = {**comp.args, "idempotency_key": f"{patch_id}:{act.id}:revert"}
-            try:
-                await self._gateway.call_write_tool(
-                    comp.tool,
-                    comp_args,
-                    token=self._token,
+        async with _get_revert_lock(self._lifelint_db, patch_id):
+            patch = load_patch(self._lifelint_db, patch_id)
+            if patch is None:
+                raise PatchNotFoundError(f"Patch not found: {patch_id}")
+            if patch.status != "merged":
+                raise InvalidPatchStateError(
+                    f"Patch {patch_id} is '{patch.status}' and cannot be reverted."
                 )
-            except McpToolError as exc:
+
+            now = (
+                current_time_iso
+                if current_time_iso is not None
+                else self._settle_clock.now_utc_iso()
+            )
+            finalize_due_sends(self._workspace_db, self._lifelint_db, current_time_iso=now)
+
+            done_with_comp = [
+                act
+                for act in sorted(patch.actions, key=lambda a: a.seq, reverse=True)
+                if act.status == "done" and act.compensation is not None
+            ]
+            self._ensure_sends_cancellable(done_with_comp, now_iso=now)
+
+            for act in done_with_comp:
+                comp = act.compensation
+                assert comp is not None
+                comp_args = {**comp.args, "idempotency_key": f"{patch_id}:{act.id}:revert"}
+                try:
+                    await self._gateway.call_write_tool(
+                        comp.tool,
+                        comp_args,
+                        token=self._token,
+                    )
+                except McpToolError as exc:
+                    audit.append(
+                        self._lifelint_db,
+                        actor="executor",
+                        event="executor.fail",
+                        payload={"patch_id": patch_id, "action_id": act.id, "error": str(exc)},
+                        ts=now,
+                    )
+                    raise IrreversibleSettledError(
+                        "It was already sent. The settle window has closed and this message "
+                        "can no longer be undone."
+                    ) from exc
+
+                with connect(self._lifelint_db) as conn:
+                    conn.execute(
+                        "UPDATE patch_actions SET status = 'compensated' "
+                        "WHERE id = ? AND status = 'done'",
+                        (act.id,),
+                    )
                 audit.append(
                     self._lifelint_db,
                     actor="executor",
-                    event="executor.fail",
-                    payload={"patch_id": patch_id, "action_id": act.id, "error": str(exc)},
+                    event="executor.compensate",
+                    payload={"patch_id": patch_id, "action_id": act.id, "tool": comp.tool},
                     ts=now,
                 )
-                raise IrreversibleSettledError(
-                    "Sent mail can no longer be undone after the settle window."
-                ) from exc
-
-            with connect(self._lifelint_db) as conn:
-                conn.execute(
-                    "UPDATE patch_actions SET status = 'compensated' WHERE id = ?",
-                    (act.id,),
-                )
-            audit.append(
-                self._lifelint_db,
-                actor="executor",
-                event="executor.compensate",
-                payload={"patch_id": patch_id, "action_id": act.id, "tool": comp.tool},
-                ts=now,
-            )
-            if comp.tool == "mail_cancel_send":
-                audit.append(
-                    self._lifelint_db,
-                    actor="system",
-                    event="settle.cancelled",
-                    payload={"patch_id": patch_id, "send_id": comp.args.get("send_id")},
-                    ts=now,
-                )
-
-        with connect(self._lifelint_db) as conn:
-            conn.execute(
-                "UPDATE patches SET status = 'reverted', reverted_at = ? WHERE id = ?",
-                (now, patch_id),
-            )
-            scan_row = conn.execute(
-                "SELECT id FROM scans ORDER BY graph_version DESC LIMIT 1"
-            ).fetchone()
-            if scan_row is not None:
-                scan_id = str(scan_row["id"])
-                for vid in patch.violation_ids:
-                    conn.execute(
-                        "UPDATE violations SET status = 'open' WHERE id = ? AND scan_id = ?",
-                        (vid, scan_id),
+                if comp.tool == "mail_cancel_send":
+                    audit.append(
+                        self._lifelint_db,
+                        actor="system",
+                        event="settle.cancelled",
+                        payload={"patch_id": patch_id, "send_id": comp.args.get("send_id")},
+                        ts=now,
                     )
 
-        new_gv = bump_graph_version(self._lifelint_db)
-        audit.append(
-            self._lifelint_db,
-            actor="user",
-            event="patch.reverted",
-            payload={"patch_id": patch_id, "graph_version": new_gv},
-            ts=now,
-        )
-        return "reverted"
+            with connect(self._lifelint_db) as conn:
+                cur = conn.execute(
+                    "UPDATE patches SET status = 'reverted', reverted_at = ? "
+                    "WHERE id = ? AND status = 'merged'",
+                    (now, patch_id),
+                )
+                if cur.rowcount != 1:
+                    raise InvalidPatchStateError(
+                        f"Patch {patch_id} is no longer merged and cannot be reverted."
+                    )
+                scan_row = conn.execute(
+                    "SELECT id FROM scans ORDER BY graph_version DESC LIMIT 1"
+                ).fetchone()
+                if scan_row is not None:
+                    scan_id = str(scan_row["id"])
+                    for vid in patch.violation_ids:
+                        conn.execute(
+                            "UPDATE violations SET status = 'open' WHERE id = ? AND scan_id = ?",
+                            (vid, scan_id),
+                        )
+
+            new_gv = bump_graph_version(self._lifelint_db)
+            audit.append(
+                self._lifelint_db,
+                actor="user",
+                event="patch.reverted",
+                payload={"patch_id": patch_id, "graph_version": new_gv},
+                ts=now,
+            )
+            return "reverted"

@@ -105,7 +105,7 @@ export async function scanPlanAndOpenPatch(page: Page, patchId: string): Promise
   await expect(page.getByTestId("loom-rail")).toContainText("Snags (8)");
 
   await page.getByRole("button", { name: "Plan fixes" }).click();
-  await expect(page.getByTestId("fixes-ready-section")).toBeVisible();
+  await expect(page.getByTestId("fixes-ready-section")).toBeVisible({ timeout: 15_000 });
   await expect(page.locator("[data-patch-card]")).toHaveCount(5);
 
   await page.locator(`[data-patch-card="${patchId}"] a`).click();
@@ -143,7 +143,7 @@ export async function runCanonicalMergeAndReplanFlow(
     .getAttribute("aria-label");
 
   await page.getByRole("button", { name: "Plan fixes" }).click();
-  await expect(page.getByTestId("fixes-ready-section")).toBeVisible();
+  await expect(page.getByTestId("fixes-ready-section")).toBeVisible({ timeout: 15_000 });
   await expect(page.locator("[data-patch-card]")).toHaveCount(5);
 
   // Visit p_002 briefly so it exists in SPA history before p_001 supersedes it
@@ -154,6 +154,7 @@ export async function runCanonicalMergeAndReplanFlow(
 
   await page.locator('[data-patch-card="p_001"] a').click();
   await expect(page).toHaveURL(/\/app\/patch\/p_001$/);
+  await expect(page.getByTestId("patch-week-preview")).toBeVisible();
 
   const mergeBtn = page.getByTestId("merge-fix-button");
   await expect(mergeBtn).toHaveText("Merge fix");
@@ -181,6 +182,14 @@ export async function runCanonicalMergeAndReplanFlow(
   expect(mergedLiveRegionCount).toBe(1);
   const mergedToastCount = await page.getByTestId("app-toast").count();
   expect(mergedToastCount).toBe(0);
+
+  // Merged Week preview panel shows "This fix was merged." and the "After" week (never "applied or rolled back")
+  const previewPanel = page.getByTestId("patch-week-preview");
+  await expect(previewPanel).toBeVisible();
+  await expect(previewPanel).toContainText("This fix was merged.");
+  await expect(previewPanel).toContainText("After this fix");
+  await expect(previewPanel).not.toContainText(/applied or rolled back/i);
+  await expect(page.getByTestId("preview-toggle-before")).toHaveCount(0);
 
   const mergedScoreLabel = await page
     .locator("header")

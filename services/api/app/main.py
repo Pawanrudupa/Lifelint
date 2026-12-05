@@ -9,6 +9,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.executor.saga import IrreversibleSettledError
 from app.models import ErrorDetail, ErrorResponse
 from app.routes.audit import router as audit_router
 from app.routes.events import router as events_router
@@ -32,6 +33,19 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @application.exception_handler(IrreversibleSettledError)
+    async def settled_error_handler(_: Request, __: IrreversibleSettledError) -> JSONResponse:
+        body = ErrorResponse(
+            error=ErrorDetail(
+                code="SETTLE_ALREADY_SENT",
+                message=(
+                    "It was already sent. The settle window has closed and this message "
+                    "can no longer be undone."
+                ),
+            )
+        )
+        return JSONResponse(status_code=409, content=body.model_dump(by_alias=True))
 
     @application.exception_handler(HTTPException)
     async def http_exception_handler(_: Request, exc: HTTPException) -> JSONResponse:

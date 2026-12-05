@@ -29,6 +29,7 @@ ActionStatus = Literal["pending", "done", "failed", "compensated"]
 PatchStatus = Literal["proposed", "merging", "merged", "reverted", "failed", "superseded"]
 AuditActor = Literal["user", "system", "extractor", "policy", "executor"]
 ScanEventType = Literal["ingest", "extract", "graph", "lint", "done"]
+SettleSendState = Literal["scheduled", "sent", "cancelled"]
 FactKind = Literal["promise", "request", "deadline", "renewal", "date_change", "none"]
 FactOwner = Literal["me", "other"]
 
@@ -220,6 +221,10 @@ class PatchCreateRequest(CamelModel):
     violation_ids: list[str]
 
 
+class SendPatchCreateRequest(CamelModel):
+    draft_id: str
+
+
 class PatchPlanRequest(CamelModel):
     violation_ids: list[str] | None = None
 
@@ -278,6 +283,18 @@ class PatchPreviewResponse(CamelModel):
     diff: PatchPreviewDiff
     actions: list[PatchAction] = Field(default_factory=list)
     action_policies: dict[str, PolicyResult] = Field(default_factory=dict)
+
+
+class SettleSendStatus(CamelModel):
+    send_id: str
+    draft_id: str
+    state: SettleSendState
+    scheduled_at: str
+    due_at: str
+    server_now: str
+    remaining_seconds: int = Field(ge=0)
+    window_seconds: int = Field(ge=0)
+    simulated: bool
 
 
 class AuditListResponse(CamelModel):

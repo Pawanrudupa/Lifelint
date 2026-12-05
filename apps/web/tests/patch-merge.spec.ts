@@ -53,16 +53,23 @@ test.describe("Patch merge flow in fixture mode (/app and /app/patch/[id])", () 
     });
     const page = await context.newPage();
 
-    // Trigger 400 APPROVAL_REQUIRED on p_003 before checking approval, then approve and merge
+    // Disabled Merge fix button on unapproved p_003 never calls server, and clicking shows clean single-sentence block message
     await scanPlanAndOpenPatch(page, "p_003");
     const mergeBtn = page.getByTestId("merge-fix-button");
-    await mergeBtn.click();
+    await expect(mergeBtn).toBeDisabled();
+    await expect(mergeBtn).toHaveAttribute("aria-disabled", "true");
+    await expect(page.getByTestId("merge-approval-needed-reason")).toHaveText(
+      "1 approval still needed"
+    );
+
+    await mergeBtn.click({ force: true });
 
     const rejectionBox = page.getByTestId("patch-merge-error");
     await expect(rejectionBox).toBeVisible({ timeout: 5000 });
-    await expect(rejectionBox).toContainText("Needs your OK");
-    await expect(rejectionBox).toContainText("Approval required for step 1:");
-    await expect(rejectionBox).not.toContainText("p_003_a_1");
+    await expect(rejectionBox).toHaveText(
+      /Needs your OK: 'Project review, Prof\. Mehta' is marked immovable on your calendar\. Tick the box on step 1\./
+    );
+    await expect(rejectionBox).not.toContainText(/Approval required|Needs approval|p_003_a_1/i);
     await expect(page.getByTestId("app-toast")).toHaveCount(0);
 
     await page.getByTestId("merge-recovery-approve").click();
@@ -71,6 +78,8 @@ test.describe("Patch merge flow in fixture mode (/app and /app/patch/[id])", () 
     await page.keyboard.press("Space");
     await expect(approveBox).toBeChecked();
     await expect(rejectionBox).toHaveCount(0);
+    await expect(mergeBtn).toBeEnabled();
+    await expect(page.getByTestId("merge-approval-needed-reason")).toHaveCount(0);
 
     await mergeBtn.click();
     // Under reduced motion there is no stitch needle animation
@@ -103,8 +112,15 @@ test.describe("Patch merge flow in fixture mode (/app and /app/patch/[id])", () 
       await page.locator("header").getByRole("link", { name: "Back to the week" }).click();
       await page.locator('[data-patch-card="p_003"] a').click();
       await expect(page).toHaveURL(/\/app\/patch\/p_003$/);
-      await page.getByTestId("merge-fix-button").click();
-      await expect(page.getByTestId("patch-merge-error")).toBeVisible();
+      const vpMergeBtn = page.getByTestId("merge-fix-button");
+      await expect(vpMergeBtn).toBeDisabled();
+      await expect(page.getByTestId("merge-approval-needed-reason")).toHaveText(
+        "1 approval still needed"
+      );
+      await vpMergeBtn.click({ force: true });
+      await expect(page.getByTestId("patch-merge-error")).toContainText(
+        "Needs your OK: 'Project review, Prof. Mehta' is marked immovable on your calendar. Tick the box on step 1."
+      );
       await assertLegibleAndNoOverflow(page);
       await runAxeCheck(page);
 

@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Link from "next/link";
 import clsx from "clsx";
 import type { CalEvent, ChangeSet } from "@contracts/types";
 import { SnagKnotMark } from "@/components/RisoIllustrations";
@@ -139,7 +140,13 @@ export function PatchWeekPreview({
     return items;
   }, [preview]);
 
-  const activeState = preview ? (viewMode === "before" ? preview.before : preview.after) : null;
+  const isMerged = patch.status === "merged";
+  const effectiveViewMode = isMerged ? "after" : viewMode;
+  const activeState = preview
+    ? effectiveViewMode === "before"
+      ? preview.before
+      : preview.after
+    : null;
 
   const miniWeekLayout = useMemo(() => {
     if (!preview || !activeState) return null;
@@ -150,7 +157,15 @@ export function PatchWeekPreview({
     });
   }, [activeState, preview]);
 
-  if (patch.status !== "proposed") {
+  if (patch.status !== "proposed" && !isMerged) {
+    const statusMessage =
+      patch.status === "superseded"
+        ? "This fix was replaced by a new plan. Return to Week Loom or open the latest fix."
+        : patch.status === "merging"
+          ? "Merging this fix into your week now."
+          : patch.status === "reverted"
+            ? "This fix was undone with the seam ripper."
+            : "This fix could not be merged; nothing was changed.";
     return (
       <section
         aria-labelledby="week-preview-heading"
@@ -163,11 +178,36 @@ export function PatchWeekPreview({
         >
           Week preview
         </h2>
-        <p className="mt-2 text-[15px] text-ink/85">
-          {patch.status === "superseded"
-            ? "This fix was replaced by a new plan. Return to Week Loom or open the latest fix."
-            : "This fix has already been applied or rolled back. Return to Week Loom to inspect the live calendar."}
+        <p className="mt-2 text-[15px] text-ink/85">{statusMessage}</p>
+      </section>
+    );
+  }
+
+  if (isMerged && (!preview || !activeState || !miniWeekLayout)) {
+    return (
+      <section
+        aria-labelledby="week-preview-heading"
+        data-testid="patch-week-preview"
+        className="rounded-xl border-2 border-ink bg-paper p-5 shadow-print"
+      >
+        <h2
+          id="week-preview-heading"
+          className="font-serif text-xl leading-snug text-ink sm:text-2xl"
+        >
+          Week preview
+        </h2>
+        <p data-testid="merged-preview-summary" className="mt-2 text-[15px] font-medium text-ink">
+          This fix was merged.
         </p>
+        <div className="mt-3">
+          <Link
+            href="/app"
+            data-testid="merged-preview-loom-link"
+            className="stitched-link text-[15px] font-semibold"
+          >
+            View your updated week on Week Loom
+          </Link>
+        </div>
       </section>
     );
   }
@@ -246,47 +286,60 @@ export function PatchWeekPreview({
         >
           Week preview
         </h2>
-        <div
-          role="group"
-          aria-label="Preview timing"
-          className="inline-flex rounded-lg border-2 border-ink bg-cotton p-0.5"
-        >
-          <button
-            type="button"
-            data-testid="preview-toggle-before"
-            aria-pressed={viewMode === "before"}
-            onClick={() => setViewMode("before")}
-            className={clsx(
-              "min-h-[36px] cursor-pointer rounded-md px-3 py-1 font-mono text-xs font-semibold transition-colors",
-              viewMode === "before"
-                ? "bg-apricot text-ink"
-                : "text-ink/80 hover:bg-paper hover:text-ink"
-            )}
-          >
-            Before
-          </button>
-          <button
-            type="button"
-            data-testid="preview-toggle-after"
-            aria-pressed={viewMode === "after"}
-            onClick={() => setViewMode("after")}
-            className={clsx(
-              "min-h-[36px] cursor-pointer rounded-md px-3 py-1 font-mono text-xs font-semibold transition-colors",
-              viewMode === "after"
-                ? "bg-apricot text-ink"
-                : "text-ink/80 hover:bg-paper hover:text-ink"
-            )}
-          >
+        {isMerged ? (
+          <span className="rounded border border-healed/60 bg-cotton px-2.5 py-0.5 font-mono text-xs font-semibold text-healed">
             After
-          </button>
-        </div>
+          </span>
+        ) : (
+          <div
+            role="group"
+            aria-label="Preview timing"
+            className="inline-flex rounded-lg border-2 border-ink bg-cotton p-0.5"
+          >
+            <button
+              type="button"
+              data-testid="preview-toggle-before"
+              aria-pressed={effectiveViewMode === "before"}
+              onClick={() => setViewMode("before")}
+              className={clsx(
+                "min-h-[36px] cursor-pointer rounded-md px-3 py-1 font-mono text-xs font-semibold transition-colors",
+                effectiveViewMode === "before"
+                  ? "bg-apricot text-ink"
+                  : "text-ink/80 hover:bg-paper hover:text-ink"
+              )}
+            >
+              Before
+            </button>
+            <button
+              type="button"
+              data-testid="preview-toggle-after"
+              aria-pressed={effectiveViewMode === "after"}
+              onClick={() => setViewMode("after")}
+              className={clsx(
+                "min-h-[36px] cursor-pointer rounded-md px-3 py-1 font-mono text-xs font-semibold transition-colors",
+                effectiveViewMode === "after"
+                  ? "bg-apricot text-ink"
+                  : "text-ink/80 hover:bg-paper hover:text-ink"
+              )}
+            >
+              After
+            </button>
+          </div>
+        )}
       </div>
 
-      <p data-testid="preview-score-headline" className="mt-3 text-[15px] font-semibold text-ink">
-        On your current week, this fix alone: score {preview.before.score} to {preview.after.score}.
-      </p>
+      {isMerged ? (
+        <p data-testid="merged-preview-summary" className="mt-3 text-[15px] font-semibold text-ink">
+          This fix was merged.
+        </p>
+      ) : (
+        <p data-testid="preview-score-headline" className="mt-3 text-[15px] font-semibold text-ink">
+          On your current week, this fix alone: score {preview.before.score} to{" "}
+          {preview.after.score}.
+        </p>
+      )}
 
-      {priorPlanFixes.length > 0 && priorListText ? (
+      {!isMerged && priorPlanFixes.length > 0 && priorListText ? (
         <div
           data-testid="preview-plan-assumption"
           className="mt-2.5 rounded-lg border border-ink/25 bg-cotton px-3 py-2.5 text-ink"
@@ -310,13 +363,13 @@ export function PatchWeekPreview({
       ) : null}
 
       <div
-        role="status"
-        aria-live="polite"
+        role={isMerged ? undefined : "status"}
+        aria-live={isMerged ? undefined : "polite"}
         data-testid="preview-view-status"
         className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-ink/25 bg-cotton px-3 py-2"
       >
         <span className="font-mono text-xs font-semibold text-ink">
-          {viewMode === "before" ? "Before this fix" : "After this fix"}
+          {effectiveViewMode === "before" ? "Before this fix" : "After this fix"}
         </span>
         <span className="font-mono text-xs font-medium text-ink">
           Score {activeState.score} · {snagCount} open {snagCount === 1 ? "snag" : "snags"}
@@ -398,13 +451,13 @@ export function PatchWeekPreview({
                     {events.map((slice) => {
                       const ev = slice.event;
                       const tag =
-                        viewMode === "after" && addedSet.has(ev.id)
+                        effectiveViewMode === "after" && addedSet.has(ev.id)
                           ? "Added"
                           : movedSet.has(ev.id)
-                            ? viewMode === "after"
+                            ? effectiveViewMode === "after"
                               ? "Moved"
                               : "Moves"
-                            : viewMode === "before" && removedSet.has(ev.id)
+                            : effectiveViewMode === "before" && removedSet.has(ev.id)
                               ? "Removed"
                               : null;
 

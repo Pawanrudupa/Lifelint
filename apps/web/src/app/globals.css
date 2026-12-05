@@ -327,3 +327,7 @@ body {
     transform: none !important;
   }
 }
+
+.shatter-tile-bg {
+  background-image: var(--shatter-bg, none);
+}

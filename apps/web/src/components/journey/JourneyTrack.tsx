@@ -632,7 +632,8 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
               {/* Layered editorial studio photograph swatch tucked neatly on desktop */}
               <div className="pointer-events-none mt-4 hidden lg:block lg:absolute lg:-bottom-6 lg:right-3 lg:mt-0 lg:w-44">
                 <AtelierFlatlayCard
-                  src="/images/atelier-hero-swatch.jpg"
+                  photo="atelier-hero-swatch"
+                  slot="hero"
                   alt="Overhead tailor swatch with apricot spools and vintage brass shears"
                   caption="Sample week · Meera"
                   tiltDeg={-2.2}

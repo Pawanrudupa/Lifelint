@@ -1,9 +1,9 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import Image from "next/image";
 import type { ChangeSet, Violation } from "@contracts/types";
 import { handDrawnLine } from "@/lib/prng";
+import { AtelierPicture } from "./AtelierPicture";
 import { CareLabel } from "@/components/CareLabel";
 import { Hangtag } from "@/components/Hangtag";
 import { LintRoller } from "@/components/LintRoller";
@@ -300,11 +300,11 @@ export function PatternWorkbench() {
         <CareLabel tone="apricot">CUTTING LAYOUT · 4 CORE PATTERNS</CareLabel>
         <div className="flex items-center gap-3">
           <div className="hidden overflow-hidden rounded border-2 border-ink bg-cotton sm:block">
-            <Image
-              src="/images/atelier-pattern-bench.jpg"
+            <AtelierPicture
+              photo="atelier-pattern-bench"
+              slot="thumb"
+              sizes="80px"
               alt="Dressmaking tracing paper, ruler, and apricot sewing pins"
-              width={112}
-              height={72}
               className="h-12 w-20 object-cover"
             />
           </div>
@@ -597,11 +597,11 @@ export function SealWorkbench({
         />
         <div className="flex items-center gap-3">
           <div className="hidden overflow-hidden rounded border-2 border-ink bg-cotton sm:block">
-            <Image
-              src="/images/atelier-mended-seam.jpg"
+            <AtelierPicture
+              photo="atelier-mended-seam"
+              slot="thumb"
+              sizes="64px"
               alt="Macro view of apricot stitches securing a cream linen patch"
-              width={96}
-              height={64}
               className="h-11 w-16 object-cover"
             />
           </div>

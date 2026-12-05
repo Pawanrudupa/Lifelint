@@ -1,9 +1,14 @@
 "use client";
 
-import React, { useState } from "react";
-import Image from "next/image";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import clsx from "clsx";
+import {
+  buildCardTileFallbackUrl,
+  buildCardTileImageSet,
+  type AtelierPhotoName,
+} from "@/lib/photos";
 import { createPrng } from "@/lib/prng";
+import { AtelierPicture } from "./AtelierPicture";
 
 interface BackDetail {
   label: string;
@@ -11,7 +16,8 @@ interface BackDetail {
 }
 
 interface AtelierFlatlayCardProps {
-  src: string;
+  photo: AtelierPhotoName;
+  slot?: "hero" | "card";
   alt: string;
   caption: string;
   badge?: string;
@@ -49,7 +55,8 @@ function getTileFractures(seed: number) {
 }
 
 export function AtelierFlatlayCard({
-  src,
+  photo,
+  slot = "card",
   alt,
   caption,
   badge,
@@ -68,6 +75,27 @@ export function AtelierFlatlayCard({
   const [flipped, setFlipped] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [tilt, setTilt] = useState<{ rx: number; ry: number }>({ rx: 0, ry: 0 });
+  const imgRef = useRef<HTMLImageElement | null>(null);
+  const shatterGridRef = useRef<HTMLDivElement | null>(null);
+
+  const syncTileBackgrounds = useCallback(() => {
+    const grid = shatterGridRef.current;
+    if (!grid) return;
+    const supportsImageSet =
+      typeof CSS !== "undefined" &&
+      typeof CSS.supports === "function" &&
+      CSS.supports("background-image", 'image-set(url("x.avif") 1x type("image/avif"))');
+    grid.style.setProperty(
+      "--shatter-bg",
+      supportsImageSet ? buildCardTileImageSet(photo) : buildCardTileFallbackUrl(photo)
+    );
+  }, [photo]);
+
+  useEffect(() => {
+    if (interactive && imgRef.current?.complete && imgRef.current.naturalWidth > 0) {
+      syncTileBackgrounds();
+    }
+  }, [interactive, syncTileBackgrounds]);
 
   const tiles = React.useMemo(() => getTileFractures(seed), [seed]);
 
@@ -101,11 +129,10 @@ export function AtelierFlatlayCard({
           className="pointer-events-none absolute -top-2 right-4 z-10 h-4 w-10 rotate-6 border border-ink/70 bg-apricot/85"
         />
         <div className="relative aspect-[4/3] w-full overflow-hidden rounded-sm border border-ink/80 bg-cotton">
-          <Image
-            src={src}
+          <AtelierPicture
+            photo={photo}
+            slot={slot}
             alt={alt}
-            width={960}
-            height={720}
             priority={priority}
             className="h-full w-full object-cover"
           />
@@ -167,18 +194,20 @@ export function AtelierFlatlayCard({
             data-shatter-card="true"
             className="relative aspect-[4/3] w-full overflow-hidden rounded-sm border border-ink/85 bg-apricot-wash/40"
           >
-            {/* Semantic preloaded img tag */}
-            <Image
-              src={src}
+            {/* Semantic lazy/preloaded picture element */}
+            <AtelierPicture
+              photo={photo}
+              slot={slot}
               alt={alt}
-              width={960}
-              height={720}
               priority={priority}
+              imgRef={imgRef}
+              onLoad={syncTileBackgrounds}
               className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-0"
             />
 
             {/* 9 synchronized pieces that break apart on scroll & separate subtly on hover */}
             <div
+              ref={shatterGridRef}
               className={clsx(
                 "grid h-full w-full grid-cols-3 grid-rows-3 transition-[gap,padding] duration-300 ease-out",
                 hovered ? "gap-1.5 bg-apricot/40 p-1" : "gap-0 p-0"
@@ -192,12 +221,11 @@ export function AtelierFlatlayCard({
                   data-dy={String(tile.dy)}
                   data-rot={String(tile.rot)}
                   className={clsx(
-                    "h-full w-full bg-no-repeat transition-transform duration-300 ease-out",
+                    "shatter-tile-bg h-full w-full bg-no-repeat transition-transform duration-300 ease-out",
                     hovered && tile.idx % 2 === 0 && "scale-[0.97]",
                     hovered && tile.idx === 4 && "scale-[1.03]"
                   )}
                   style={{
-                    backgroundImage: `url(${src})`,
                     backgroundSize: "300% 300%",
                     backgroundPosition: tile.pos,
                   }}

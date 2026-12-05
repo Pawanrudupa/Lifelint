@@ -33,7 +33,8 @@ export function AtelierCraftStrip() {
 
       <div className="mt-6 grid grid-cols-1 gap-7 md:grid-cols-3">
         <AtelierFlatlayCard
-          src="/images/atelier-hero-swatch.jpg"
+          photo="atelier-hero-swatch"
+          slot="card"
           alt="Overhead photo of apricot thread spools, vintage brass shears, and cotton swatch"
           caption="Sample week · 3h logo block"
           badge="STEP 01"
@@ -48,7 +49,8 @@ export function AtelierCraftStrip() {
           ]}
         />
         <AtelierFlatlayCard
-          src="/images/atelier-pattern-bench.jpg"
+          photo="atelier-pattern-bench"
+          slot="card"
           alt="Pattern tracing sheets paired with apricot-headed dressmaker pins, ruler, and amber thread spool"
           caption="Sample week · overlap cleared"
           badge="STEP 02"
@@ -63,7 +65,8 @@ export function AtelierCraftStrip() {
           ]}
         />
         <AtelierFlatlayCard
-          src="/images/atelier-mended-seam.jpg"
+          photo="atelier-mended-seam"
+          slot="card"
           alt="Macro closeup of neat apricot-orange hand stitches and green finishing knot holding a fabric patch"
           caption="Sample seam stitched · instant undo"
           badge="STEP 03"

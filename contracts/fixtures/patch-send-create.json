@@ -1,0 +1,38 @@
+{
+  "id": "p_006",
+  "title": "Send reply to Neha",
+  "summary": "Schedules sending draft d_129ab0ad3f to Neha Sharma with a 20s cancel window.",
+  "violationIds": [],
+  "actions": [
+    {
+      "id": "p_006_a_1",
+      "seq": 1,
+      "tool": "mail_schedule_send",
+      "args": {
+        "draft_id": "d_129ab0ad3f",
+        "delay_seconds": 20
+      },
+      "risk": "irreversible",
+      "rationale": "Schedules delivery of draft d_129ab0ad3f to Neha Sharma after a 20s settle window.",
+      "compensation": {
+        "tool": "mail_cancel_send",
+        "args": {
+          "send_id": "$result.send_id"
+        }
+      },
+      "policy": {
+        "decision": "ask",
+        "reason": "Needs approval: sending mail is irreversible after the settle window."
+      },
+      "status": "pending"
+    }
+  ],
+  "verification": {
+    "resolves": [],
+    "introduces": [],
+    "scoreBefore": 46,
+    "scoreAfter": 46
+  },
+  "graphVersion": 2,
+  "status": "proposed"
+}

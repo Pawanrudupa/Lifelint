@@ -72,6 +72,12 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
   let tmpDir = "";
   let apiProc: ChildProcessWithoutNullStreams | null = null;
   let webProc: ChildProcessWithoutNullStreams | null = null;
+  const apiLogs: string[] = [];
+  const webLogs: string[] = [];
+  const appendLog = (buf: string[], chunk: Buffer | string) => {
+    buf.push(String(chunk));
+    if (buf.length > 60) buf.splice(0, buf.length - 60);
+  };
   let origNextEnv: string | null = null;
   let origTsconfig: string | null = null;
   let apiBaseUrl = "";
@@ -105,13 +111,15 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
           WORKSPACE_DB: workspaceDb,
           LIFELINT_DB: lifelintDb,
           DEMO_NOW: "2026-12-01T09:00:00+05:30",
-          SETTLE_SECONDS: "20",
+          SETTLE_SECONDS: "3",
         },
         stdio: "pipe",
       }
     );
+    apiProc.stdout.on("data", (chunk) => appendLog(apiLogs, chunk));
+    apiProc.stderr.on("data", (chunk) => appendLog(apiLogs, chunk));
 
-    await waitForHttpOk(`${apiBaseUrl}/health`, 30_000);
+    await waitForHttpOk(`${apiBaseUrl}/health`, 60_000);
 
     // Build production live bundle into isolated distDir so .next stays untouched
     const nextBin = path.join(WEB_ROOT, "node_modules", "next", "dist", "bin", "next");
@@ -136,7 +144,26 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
       env: liveEnv,
       stdio: "pipe",
     });
+    webProc.stdout.on("data", (chunk) => appendLog(webLogs, chunk));
+    webProc.stderr.on("data", (chunk) => appendLog(webLogs, chunk));
     await waitForHttpOk(`${webBaseUrl}/app`, 30_000);
+  });
+
+  const pendingUrls = new Set<string>();
+
+  test.beforeEach(({ page }) => {
+    pendingUrls.clear();
+    page.on("request", (req) => pendingUrls.add(`${req.method()} ${req.url()}`));
+    page.on("requestfinished", (req) => pendingUrls.delete(`${req.method()} ${req.url()}`));
+    page.on("requestfailed", (req) => pendingUrls.delete(`${req.method()} ${req.url()}`));
+  });
+
+  test.afterEach(async ({}, testInfo) => {
+    if (testInfo.status !== testInfo.expectedStatus) {
+      console.error(`[live-e2e pending urls]\n${Array.from(pendingUrls).join("\n")}`);
+      console.error(`[live-e2e api logs]\n${apiLogs.join("")}`);
+      console.error(`[live-e2e web logs]\n${webLogs.join("")}`);
+    }
   });
 
   test.afterAll(async () => {
@@ -284,5 +311,225 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
     );
     await expect(blockedBox).not.toContainText(/Approval required|Needs approval/i);
     expect(p3MergeRequests).toBe(0);
+  });
+
+  test("live settle countdown (SETTLE_SECONDS=3): cancel inside window, expiry to Sent, and reload truth", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      reducedMotion: "reduce",
+    });
+    const page = await context.newPage();
+
+    const resetRes = await fetch(`${apiBaseUrl}/api/seed/reset`, { method: "POST" });
+    expect(resetRes.ok).toBe(true);
+
+    await page.goto(`${webBaseUrl}/app`, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Scan my week" }).click();
+    await expect(page.getByRole("button", { name: "Scan my week" })).toBeEnabled({
+      timeout: 15_000,
+    });
+    await page.getByRole("button", { name: "Plan fixes" }).click();
+    await expect(page.getByTestId("fixes-ready-section")).toBeVisible({ timeout: 15_000 });
+
+    await page.locator('[data-patch-card="p_005"] a').click();
+    await expect(page).toHaveURL(/\/app\/patch\/p_005$/);
+    await expect(page.getByTestId("patch-week-preview")).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId("send-reply-panel")).toHaveCount(0);
+
+    await page.getByTestId("merge-fix-button").click();
+    await expect(page.getByTestId("patch-merged-state")).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId("send-reply-panel")).toBeVisible();
+
+    // Prepare first send patch and cancel inside the real 3s window.
+    await page.getByTestId("prepare-send-button").click();
+    await expect(page).toHaveURL(/\/app\/patch\/p_(?!005$)\d+$/, { timeout: 10_000 });
+    const sendId1 = page.url().split("/").pop() ?? "";
+    expect(sendId1).not.toBe("p_005");
+
+    await expect(page.locator("main h1")).toHaveText("Send reply to Neha");
+    await expect(page.getByTestId("stitch-plan")).toContainText(
+      "Cannot be undone after the settle window"
+    );
+    await expect(page.getByTestId("merge-fix-button")).toBeDisabled();
+    await page.locator('[data-testid^="approve-checkbox-"]').check();
+    await expect(page.getByTestId("merge-fix-button")).toBeEnabled();
+    await page.getByTestId("merge-fix-button").click();
+
+    const countdown1 = page.getByTestId(`settle-countdown-${sendId1}`);
+    await expect(countdown1).toHaveAttribute("data-settle-state", "scheduled", { timeout: 10_000 });
+    await expect(page.getByTestId("settle-timer")).toHaveText(/^Sends in [123] s$/);
+    await expect(page.getByTestId("settle-simulated-note")).toHaveText(
+      "Sandbox: no real message is sent"
+    );
+
+    await page.getByTestId("settle-cancel-button").click();
+    await expect(page.getByTestId("patch-reverted-state")).toBeVisible({ timeout: 5000 });
+    await expect(page.getByTestId("patch-reverted-status")).toHaveText(
+      "Send cancelled. Your draft is still saved and nothing was sent."
+    );
+
+    const settle1Res = await fetch(`${apiBaseUrl}/api/patches/${sendId1}/settle`);
+    expect(settle1Res.ok).toBe(true);
+    const settle1Body = (await settle1Res.json()) as Array<{
+      state: string;
+      windowSeconds: number;
+    }>;
+    expect(settle1Body[0]?.state).toBe("cancelled");
+    expect(settle1Body[0]?.windowSeconds).toBe(3);
+
+    // Draft returns to Prepare to send; prepare a second send patch and let the 3s window expire.
+    await page.getByTestId("reverted-back-to-draft-link").click();
+    await expect(page).toHaveURL(/\/app\/patch\/p_005$/);
+    await expect(page.getByTestId("prepare-send-button")).toBeEnabled();
+    await page.getByTestId("prepare-send-button").click();
+    await expect(page).toHaveURL(/\/app\/patch\/p_(?!005$)\d+$/, { timeout: 10_000 });
+    const sendId2 = page.url().split("/").pop() ?? "";
+    expect(sendId2).not.toBe(sendId1);
+
+    await page.locator('[data-testid^="approve-checkbox-"]').check();
+    await page.getByTestId("merge-fix-button").click();
+
+    const countdown2 = page.getByTestId(`settle-countdown-${sendId2}`);
+    await expect(countdown2).toBeVisible({ timeout: 10_000 });
+    await expect(countdown2).toHaveAttribute("data-settle-state", "sent", { timeout: 8000 });
+    await expect(page.getByTestId("settle-outcome-text")).toHaveText(
+      "Sent. This can no longer be undone."
+    );
+    await expect(page.getByTestId("settle-audit-link")).toHaveAttribute("href", "/app/audit");
+    await expect(page.getByRole("button", { name: /undo|cancel/i })).toHaveCount(0);
+
+    await page.getByTestId("merge-back-to-loom-link").click();
+    await expect(page).toHaveURL(/\/app$/);
+    const loomSendCard = page
+      .getByTestId("fixes-send-status-section")
+      .locator(`[data-send-card="${sendId2}"]`);
+    await expect(loomSendCard).toBeVisible();
+    await expect(loomSendCard).toContainText("Sent");
+    await expect(loomSendCard).toContainText("Sent. This can no longer be undone.");
+    await expect(page.getByTestId("week-loom-desktop")).not.toContainText("Sent");
+
+    // Hard reload on /app and /app/patch/[sendId2] persists Sent truth from SQLite.
+    await page.reload({ waitUntil: "networkidle" });
+    await expect(
+      page.getByTestId("fixes-send-status-section").locator(`[data-send-card="${sendId2}"]`)
+    ).toContainText("Sent. This can no longer be undone.");
+
+    await page.goto(`${webBaseUrl}/app/patch/${sendId2}`, { waitUntil: "networkidle" });
+    await expect(page.getByTestId(`settle-countdown-${sendId2}`)).toHaveAttribute(
+      "data-settle-state",
+      "sent"
+    );
+    await expect(page.getByTestId("settle-outcome-text")).toHaveText(
+      "Sent. This can no longer be undone."
+    );
+    await expect(page.getByRole("button", { name: /undo|cancel/i })).toHaveCount(0);
+
+    await context.close();
+  });
+
+  test("live post-window cancel race returns 409 SETTLE_ALREADY_SENT and hard reload preserves Sent truth", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      reducedMotion: "reduce",
+    });
+    const page = await context.newPage();
+
+    const resetRes = await fetch(`${apiBaseUrl}/api/seed/reset`, { method: "POST" });
+    expect(resetRes.ok).toBe(true);
+
+    await page.goto(`${webBaseUrl}/app`, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Scan my week" }).click();
+    await expect(page.getByRole("button", { name: "Scan my week" })).toBeEnabled({
+      timeout: 15_000,
+    });
+    await page.getByRole("button", { name: "Plan fixes" }).click();
+    await expect(page.getByTestId("fixes-ready-section")).toBeVisible({ timeout: 15_000 });
+
+    await page.locator('[data-patch-card="p_005"] a').click();
+    await expect(page).toHaveURL(/\/app\/patch\/p_005$/);
+    await expect(page.getByTestId("patch-week-preview")).toBeVisible({ timeout: 10_000 });
+    await page.getByTestId("merge-fix-button").click();
+    await expect(page.getByTestId("patch-merged-state")).toBeVisible({ timeout: 10_000 });
+
+    await page.getByTestId("prepare-send-button").click();
+    await expect(page).toHaveURL(/\/app\/patch\/p_(?!005$)\d+$/, { timeout: 10_000 });
+    const sendId = page.url().split("/").pop() ?? "";
+
+    // Hold background GET /settle polls after the merge fetch so Cancel stays clickable past the 3s window.
+    let getSettleCount = 0;
+    let holdPolls = true;
+    let releasePolls: () => void = () => {};
+    const pollsGate = new Promise<void>((resolve) => {
+      releasePolls = resolve;
+    });
+    await page.route(`**/api/patches/${sendId}/settle`, async (route) => {
+      getSettleCount += 1;
+      if (holdPolls && getSettleCount >= 2) {
+        await Promise.race([pollsGate, new Promise((r) => setTimeout(r, 8000))]);
+      }
+      await route.continue().catch(() => undefined);
+    });
+
+    await page.locator('[data-testid^="approve-checkbox-"]').check();
+    await page.getByTestId("merge-fix-button").click();
+    await expect(page.getByTestId(`settle-countdown-${sendId}`)).toHaveAttribute(
+      "data-settle-state",
+      "scheduled",
+      { timeout: 10_000 }
+    );
+    await expect(page.getByTestId("settle-cancel-button")).toBeEnabled();
+
+    // Wait past the 3s backend settle window while the UI still displays scheduled state.
+    await page.waitForTimeout(3500);
+    const revertResponsePromise = page.waitForResponse(
+      (res) =>
+        res.url().includes(`/api/patches/${sendId}/revert`) && res.request().method() === "POST"
+    );
+    await page.getByTestId("settle-cancel-button").click();
+    const revertResponse = await revertResponsePromise;
+    expect(revertResponse.status()).toBe(409);
+    const revertBody = (await revertResponse.json()) as {
+      error?: { code?: string; message?: string };
+    };
+    expect(revertBody.error?.code).toBe("SETTLE_ALREADY_SENT");
+    holdPolls = false;
+    releasePolls();
+
+    await expect(page.getByTestId(`settle-countdown-${sendId}`)).toHaveAttribute(
+      "data-settle-state",
+      "sent",
+      { timeout: 5000 }
+    );
+    await expect(page.getByTestId("settle-outcome-text")).toHaveText(
+      "It was already sent. This can no longer be undone."
+    );
+    await expect(page.getByTestId("patch-merge-error")).toHaveCount(0);
+    await expect(page.getByTestId("app-toast")).toHaveCount(0);
+    await page.unroute(`**/api/patches/${sendId}/settle`);
+
+    // Hard reload verifies persisted Sent state and intact audit hash chain.
+    await page.goto(`${webBaseUrl}/app/patch/${sendId}`, { waitUntil: "networkidle" });
+    await expect(page.getByTestId(`settle-countdown-${sendId}`)).toHaveAttribute(
+      "data-settle-state",
+      "sent"
+    );
+    await expect(page.getByTestId("settle-outcome-text")).toHaveText(
+      "Sent. This can no longer be undone."
+    );
+
+    const auditRes = await fetch(`${apiBaseUrl}/api/audit`);
+    expect(auditRes.ok).toBe(true);
+    const auditBody = (await auditRes.json()) as {
+      chainValid: boolean;
+      entries: Array<{ event: string }>;
+    };
+    expect(auditBody.chainValid).toBe(true);
+    expect(auditBody.entries.some((e) => e.event === "settle.sent")).toBe(true);
+
+    await context.close();
   });
 });

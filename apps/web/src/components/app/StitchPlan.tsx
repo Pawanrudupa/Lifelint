@@ -106,15 +106,23 @@ export function StitchPlan({
 
   const askActions = effectivePairs.filter((pair) => pair.effectivePolicy.decision === "ask");
   const remainingApprovals = askActions.filter((pair) => !approvedSet.has(pair.orig.id)).length;
+  const isReverted = patch.status === "reverted";
+  const isSend = orderedActions.some((action) => action.tool === "mail_schedule_send");
   const actionsLocked = controlsDisabled || patch.status !== "proposed" || isAnimating;
 
-  const approvalsSummaryText = isHealedAll
-    ? "Merged into your week. All steps completed."
-    : askActions.length === 0
-      ? "No extra approvals needed for this fix."
-      : remainingApprovals > 0
-        ? `${remainingApprovals} ${remainingApprovals === 1 ? "approval" : "approvals"} still needed before merging.`
-        : "0 approvals left. All required checks confirmed.";
+  const approvalsSummaryText = isReverted
+    ? isSend
+      ? "Cancelled before sending. Nothing was sent."
+      : "Undone with the seam ripper. No changes remain applied."
+    : isHealedAll
+      ? isSend
+        ? "Send fix merged. Check send status above."
+        : "Merged into your week. All steps completed."
+      : askActions.length === 0
+        ? "No extra approvals needed for this fix."
+        : remainingApprovals > 0
+          ? `${remainingApprovals} ${remainingApprovals === 1 ? "approval" : "approvals"} still needed before merging.`
+          : "0 approvals left. All required checks confirmed.";
 
   return (
     <section
@@ -185,7 +193,8 @@ export function StitchPlan({
               const isDenied = policyInfo.decision === "deny";
               const needsApproval = policyInfo.decision === "ask";
               const isApproved = approvedSet.has(orig.id);
-              const isStepHealed = isHealedAll || orig.status === "done";
+              const isStepCompensated = orig.status === "compensated" || isReverted;
+              const isStepHealed = !isStepCompensated && (isHealedAll || orig.status === "done");
               const isStepStitching =
                 (resolvedPhase === "stitching" || resolvedPhase === "holding") &&
                 activeStitchStepIndex === idx;
@@ -273,7 +282,14 @@ export function StitchPlan({
                       </span>
                       <RiskBadge risk={orig.risk} />
                       <PolicyBadge policy={effectivePolicy} />
-                      {isStepHealed ? (
+                      {isStepCompensated ? (
+                        <span
+                          data-testid={`stitch-undone-tag-${orig.id}`}
+                          className="rounded border border-ink/35 bg-cotton px-2 py-0.5 font-mono text-xs font-semibold text-ink"
+                        >
+                          {orig.tool === "mail_schedule_send" ? "Cancelled" : "Undone"}
+                        </span>
+                      ) : isStepHealed ? (
                         <span
                           data-testid={`stitch-healed-tag-${orig.id}`}
                           className="rounded border border-healed/60 bg-cotton px-2 py-0.5 font-mono text-xs font-semibold text-healed"
@@ -357,9 +373,9 @@ export function StitchPlan({
                       </blockquote>
                     ) : null}
 
-                    {orig.risk === "irreversible" ? (
+                    {orig.tool === "mail_schedule_send" || orig.risk === "irreversible" ? (
                       <CareLabel tone="snag" className="mt-3">
-                        Cannot be undone after the 20-second window
+                        Cannot be undone after the settle window
                       </CareLabel>
                     ) : null}
 
@@ -389,7 +405,11 @@ export function StitchPlan({
                             className="h-4 w-4 accent-apricot-deep"
                           />
                           <span>
-                            {isStepHealed ? "Checked and stitched" : "I have checked this change"}
+                            {isStepHealed
+                              ? "Checked and stitched"
+                              : isStepCompensated
+                                ? "Cancelled"
+                                : "I have checked this change"}
                           </span>
                         </label>
                       </div>

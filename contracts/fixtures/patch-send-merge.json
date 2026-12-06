@@ -1,0 +1,119 @@
+{
+  "status": "merged",
+  "actions": [
+    {
+      "id": "p_006_a_1",
+      "seq": 1,
+      "tool": "mail_schedule_send",
+      "args": {
+        "draft_id": "d_129ab0ad3f",
+        "delay_seconds": 20
+      },
+      "risk": "irreversible",
+      "rationale": "Schedules delivery of draft d_129ab0ad3f to Neha Sharma after a 20s settle window.",
+      "compensation": {
+        "tool": "mail_cancel_send",
+        "args": {
+          "send_id": "s_db8856e7b6"
+        }
+      },
+      "policy": {
+        "decision": "ask",
+        "reason": "Needs approval: sending mail is irreversible after the settle window."
+      },
+      "status": "done"
+    }
+  ],
+  "audit": [
+    {
+      "seq": 30,
+      "ts": "2026-12-01T09:00:00+05:30",
+      "actor": "policy",
+      "event": "policy.ask",
+      "payload": {
+        "action_id": "p_006_a_1",
+        "patch_id": "p_006",
+        "reason": "Needs approval: sending mail is irreversible after the settle window.",
+        "tool": "mail_schedule_send"
+      },
+      "hash": "8e897333de735a4da56b10c54362f6639b793e7527c6b495013a6623465aea63",
+      "prevHash": "4298c2870a4ffc10ee754cabbd37814c62bd8cd95d934ede0a6ee113c477c269"
+    },
+    {
+      "seq": 31,
+      "ts": "2026-12-01T09:00:00+05:30",
+      "actor": "user",
+      "event": "user.approve",
+      "payload": {
+        "action_id": "p_006_a_1",
+        "patch_id": "p_006",
+        "tool": "mail_schedule_send"
+      },
+      "hash": "8196611bc19d7946445e4541d6ecb8d2b6b6b9cb28062274aa266a6d1fa16a64",
+      "prevHash": "8e897333de735a4da56b10c54362f6639b793e7527c6b495013a6623465aea63"
+    },
+    {
+      "seq": 32,
+      "ts": "2026-12-01T09:00:00+05:30",
+      "actor": "executor",
+      "event": "merge.started",
+      "payload": {
+        "action_count": 1,
+        "edited": false,
+        "patch_id": "p_006"
+      },
+      "hash": "5ebc097f15c534955d27045e5dd019e243097be2d69b4eedd683f0f964ea9b6d",
+      "prevHash": "8196611bc19d7946445e4541d6ecb8d2b6b6b9cb28062274aa266a6d1fa16a64"
+    },
+    {
+      "seq": 33,
+      "ts": "2026-12-01T09:00:00+05:30",
+      "actor": "executor",
+      "event": "executor.start",
+      "payload": {
+        "action_count": 1,
+        "patch_id": "p_006"
+      },
+      "hash": "377ba8874c871f0e5b8bee6d90642ea005b80698b3e475db408cbdbc046e3d8c",
+      "prevHash": "5ebc097f15c534955d27045e5dd019e243097be2d69b4eedd683f0f964ea9b6d"
+    },
+    {
+      "seq": 34,
+      "ts": "2026-12-01T09:00:00+05:30",
+      "actor": "executor",
+      "event": "executor.step",
+      "payload": {
+        "action_id": "p_006_a_1",
+        "patch_id": "p_006",
+        "tool": "mail_schedule_send"
+      },
+      "hash": "c518be44257c49c157cc3699f46fb3061bf0ff4cd8da14fbc5df1d03de6b8e34",
+      "prevHash": "377ba8874c871f0e5b8bee6d90642ea005b80698b3e475db408cbdbc046e3d8c"
+    },
+    {
+      "seq": 35,
+      "ts": "2026-12-05T14:44:13.418357+00:00",
+      "actor": "system",
+      "event": "settle.scheduled",
+      "payload": {
+        "due_at": "2026-12-05T14:44:33.176348+00:00",
+        "patch_id": "p_006",
+        "send_id": "s_db8856e7b6"
+      },
+      "hash": "1ba9085dcfda80a5dbafa292577d4f4240a022c3dcf35d36f32d95f83d2996ce",
+      "prevHash": "c518be44257c49c157cc3699f46fb3061bf0ff4cd8da14fbc5df1d03de6b8e34"
+    },
+    {
+      "seq": 36,
+      "ts": "2026-12-01T09:00:00+05:30",
+      "actor": "executor",
+      "event": "patch.merged",
+      "payload": {
+        "graph_version": 3,
+        "patch_id": "p_006"
+      },
+      "hash": "af32c01afc4cfc730926b67f4ad14e146354846f2eb0a66ab82d2fe1eb282032",
+      "prevHash": "1ba9085dcfda80a5dbafa292577d4f4240a022c3dcf35d36f32d95f83d2996ce"
+    }
+  ]
+}

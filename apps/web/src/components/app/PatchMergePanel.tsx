@@ -2,16 +2,29 @@
 
 import React, { useId } from "react";
 import Link from "next/link";
-import type { ChangeSet } from "@contracts/types";
+import clsx from "clsx";
+import type { ChangeSet, SettleSendStatus } from "@contracts/types";
 import { CareLabel } from "@/components/CareLabel";
 import { SnagKnotMark } from "@/components/RisoIllustrations";
+import { SettleCountdown } from "@/components/app/SettleCountdown";
 import { Button } from "@/components/ui/Button";
 import type { MergeRecoveryAction } from "@/lib/api";
 import { formatMergeErrorForDisplay } from "@/lib/merge-animation";
+import {
+  findActiveSendPatchForDraft,
+  findMergedDrafts,
+  getMergedDraftIdFromAction,
+  getSendPatchDraftId,
+  isSendPatch,
+} from "@/lib/settle";
 import type { MergeOutcomeSummary, MergeStatus } from "@/store/loomStore";
+
+const EMPTY_PATCHES: readonly ChangeSet[] = [];
+const EMPTY_SETTLE_MAP: Readonly<Record<string, readonly SettleSendStatus[]>> = {};
 
 export interface PatchMergePanelProps {
   patch: ChangeSet;
+  allPatches?: readonly ChangeSet[];
   nextProposedFix: { patch: ChangeSet; positionLabel: string } | null;
   mergeStatus: MergeStatus;
   mergeOutcome: MergeOutcomeSummary | null;
@@ -24,8 +37,16 @@ export interface PatchMergePanelProps {
   approvalBlockedMessage?: string | null;
   remainingApprovals: number;
   deniedCount: number;
+  settleByPatchId?: Readonly<Record<string, readonly SettleSendStatus[]>>;
+  settleReceiptMsByPatchId?: Readonly<Record<string, number>>;
+  settleOutcomeMessageByPatchId?: Readonly<Record<string, string>>;
+  preparingSendDraftId?: string | null;
+  cancellingPatchId?: string | null;
   onMerge: () => void;
   onRecoveryAction: (action: MergeRecoveryAction) => void;
+  onPrepareSend?: (draftId: string) => void;
+  onRefreshSettle?: (patchId: string) => Promise<unknown>;
+  onCancelSend?: (patchId: string) => Promise<boolean>;
 }
 
 function rejectionHeadingLabel(code: string | null): string {
@@ -57,6 +78,7 @@ function recoveryButtonLabel(action: MergeRecoveryAction): string {
 
 export function PatchMergePanel({
   patch,
+  allPatches = EMPTY_PATCHES,
   nextProposedFix,
   mergeStatus,
   mergeOutcome,
@@ -69,16 +91,190 @@ export function PatchMergePanel({
   approvalBlockedMessage = null,
   remainingApprovals,
   deniedCount,
+  settleByPatchId = EMPTY_SETTLE_MAP,
+  settleReceiptMsByPatchId = {},
+  settleOutcomeMessageByPatchId = {},
+  preparingSendDraftId = null,
+  cancellingPatchId = null,
   onMerge,
   onRecoveryAction,
+  onPrepareSend,
+  onRefreshSettle,
+  onCancelSend,
 }: PatchMergePanelProps) {
   const approvalReasonId = useId();
+  const patchIsSend = isSendPatch(patch);
+
+  if (patch.status === "reverted") {
+    const targetDraftId = patchIsSend ? getSendPatchDraftId(patch) : null;
+    const draftSourcePatch = targetDraftId
+      ? (allPatches.find(
+          (candidate) =>
+            candidate.status === "merged" &&
+            candidate.actions.some((act) => getMergedDraftIdFromAction(act) === targetDraftId)
+        ) ?? null)
+      : null;
+
+    return (
+      <div
+        data-testid="patch-reverted-state"
+        className="mt-5 rounded-xl border-2 border-ink bg-cotton/70 p-4 sm:p-5"
+      >
+        <div className="flex flex-wrap items-center gap-2.5">
+          <CareLabel tone="apricot">{patchIsSend ? "Cancelled" : "Undone"}</CareLabel>
+          <span className="font-mono text-xs font-semibold text-ink">
+            {patchIsSend ? "Cancelled inside the settle window" : "Undone with the seam ripper"}
+          </span>
+        </div>
+
+        <p
+          role="status"
+          aria-live="polite"
+          data-testid="patch-reverted-status"
+          className="mt-3 text-base font-semibold leading-snug text-ink"
+        >
+          {patchIsSend
+            ? "Send cancelled. Your draft is still saved and nothing was sent."
+            : "Changes undone. Your week is back as it was."}
+        </p>
+
+        <div className="mt-4 flex min-w-0 flex-wrap items-center gap-3">
+          {draftSourcePatch ? (
+            <Link
+              href={`/app/patch/${encodeURIComponent(draftSourcePatch.id)}`}
+              data-testid="reverted-back-to-draft-link"
+              className="tactile-btn tactile-btn-primary inline-flex items-center justify-center"
+            >
+              Back to draft
+            </Link>
+          ) : null}
+          <Link
+            href="/app"
+            data-testid="reverted-back-to-loom-link"
+            className={
+              draftSourcePatch
+                ? "stitched-link text-[15px] font-semibold"
+                : "tactile-btn tactile-btn-primary inline-flex items-center justify-center"
+            }
+          >
+            Back to Week Loom
+          </Link>
+          <Link href="/app/audit" className="stitched-link text-[15px] font-semibold">
+            View audit trail
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (showMergedState && patchIsSend) {
+    const settleItems = settleByPatchId[patch.id] ?? [];
+    const primarySettle = settleItems[0] ?? null;
+    const isSent = primarySettle?.state === "sent";
+    const isScheduled = primarySettle?.state === "scheduled";
+
+    return (
+      <div
+        data-testid="patch-merged-state"
+        className={clsx(
+          "mt-5 rounded-xl border-2 p-4 sm:p-5",
+          isSent ? "border-healed bg-cotton/70" : "border-ink bg-apricot-wash/40"
+        )}
+      >
+        <div className="flex flex-wrap items-center gap-2.5">
+          <CareLabel tone={isSent ? "healed" : "apricot"}>
+            {isSent ? "Sent" : isScheduled ? "Scheduled" : "Merged"}
+          </CareLabel>
+          <span
+            className={clsx(
+              "inline-flex items-center gap-1.5 font-mono text-xs font-semibold",
+              isSent ? "text-healed" : "text-ink"
+            )}
+          >
+            <span
+              aria-hidden="true"
+              className={clsx(
+                "h-2.5 w-2.5 shrink-0 rounded-full border border-ink",
+                isSent ? "bg-healed" : "bg-apricot"
+              )}
+            />
+            <span>
+              {isSent
+                ? "Sent from your account"
+                : isScheduled
+                  ? "Waiting for the settle window"
+                  : "Checking send status"}
+            </span>
+          </span>
+        </div>
+
+        <SettleCountdown
+          patchId={patch.id}
+          settle={primarySettle}
+          receivedAtMonotonic={settleReceiptMsByPatchId[patch.id] ?? null}
+          outcomeMessage={settleOutcomeMessageByPatchId[patch.id] ?? null}
+          isCancelling={cancellingPatchId === patch.id}
+          onRefreshSettle={onRefreshSettle}
+          onCancelSend={onCancelSend}
+          showAuditLink={isSent}
+          variant="panel"
+        />
+
+        <div className="mt-4 flex min-w-0 flex-wrap items-center gap-3">
+          {nextProposedFix ? (
+            <Link
+              href={`/app/patch/${encodeURIComponent(nextProposedFix.patch.id)}`}
+              data-testid="merge-next-fix-link"
+              className="tactile-btn tactile-btn-primary tactile-btn-wrap text-left"
+            >
+              Next fix ({nextProposedFix.positionLabel}): {nextProposedFix.patch.title}
+            </Link>
+          ) : (
+            <Link
+              href="/app"
+              data-testid="merge-back-to-loom-link"
+              className="tactile-btn tactile-btn-primary inline-flex items-center justify-center"
+            >
+              Back to Week Loom
+            </Link>
+          )}
+          {nextProposedFix ? (
+            <Link
+              href="/app"
+              data-testid="merge-back-to-loom-link"
+              className="stitched-link text-[15px] font-semibold"
+            >
+              Back to Week Loom
+            </Link>
+          ) : null}
+          {!isSent ? (
+            <Link href="/app/audit" className="stitched-link text-[15px] font-semibold">
+              View audit trail
+            </Link>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
 
   if (showMergedState) {
     const successAnnouncement =
       mergeOutcome && mergeOutcome.patchId === patch.id
         ? mergeOutcome.message
         : `Merged ${patch.title}. Score ${patch.verification.scoreBefore} to ${patch.verification.scoreAfter}.`;
+
+    const eligibleDraft =
+      findMergedDrafts(allPatches, settleByPatchId).find((item) => item.patch.id === patch.id) ??
+      null;
+    const patchDraftId =
+      patch.actions.map((act) => getMergedDraftIdFromAction(act)).find((id) => id !== null) ?? null;
+    const lockingSendPatch =
+      !eligibleDraft && patchDraftId
+        ? findActiveSendPatchForDraft(patchDraftId, allPatches, settleByPatchId)
+        : null;
+    const lockingSettle = lockingSendPatch
+      ? (settleByPatchId[lockingSendPatch.id]?.[0] ?? null)
+      : null;
 
     return (
       <div
@@ -104,6 +300,54 @@ export function PatchMergePanel({
         >
           {successAnnouncement}
         </p>
+
+        {eligibleDraft ? (
+          <div
+            data-testid="send-reply-panel"
+            className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border-2 border-ink bg-paper p-3.5"
+          >
+            <div className="min-w-0">
+              <p className="font-serif text-lg leading-snug text-ink">Send reply</p>
+              <p className="text-[15px] text-ink/85">
+                Your draft is saved. Create a separate send fix to review before sending.
+              </p>
+            </div>
+            <Button
+              type="button"
+              tone="primary"
+              size="sm"
+              data-testid="prepare-send-button"
+              disabled={preparingSendDraftId !== null}
+              aria-busy={preparingSendDraftId === eligibleDraft.draftId}
+              onClick={() => onPrepareSend?.(eligibleDraft.draftId)}
+            >
+              {preparingSendDraftId === eligibleDraft.draftId ? "Preparing..." : "Prepare to send"}
+            </Button>
+          </div>
+        ) : lockingSendPatch ? (
+          <div
+            data-testid="send-reply-status-panel"
+            className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-ink/30 bg-paper p-3.5"
+          >
+            <div className="min-w-0">
+              <p className="font-serif text-lg leading-snug text-ink">Send reply</p>
+              <p className="text-[15px] text-ink/85">
+                {lockingSettle?.state === "sent"
+                  ? "Sent. This can no longer be undone."
+                  : lockingSettle?.state === "scheduled" || lockingSendPatch.status === "merged"
+                    ? "Scheduled to send after the settle window."
+                    : "A send fix is ready for your review."}
+              </p>
+            </div>
+            <Link
+              href={`/app/patch/${encodeURIComponent(lockingSendPatch.id)}`}
+              data-testid="review-existing-send-link"
+              className="stitched-link text-[15px] font-semibold"
+            >
+              Review send fix
+            </Link>
+          </div>
+        ) : null}
 
         <div className="mt-4 flex min-w-0 flex-wrap items-center gap-3">
           {nextProposedFix ? (

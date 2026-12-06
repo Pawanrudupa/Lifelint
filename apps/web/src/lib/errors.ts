@@ -10,6 +10,7 @@ export type ApiEndpointKind =
   | "patches-replan"
   | "patches-list"
   | "patches-create"
+  | "patches-send"
   | "patch-get"
   | "patch-preview"
   | "patch-settle"
@@ -90,6 +91,20 @@ export function mapHttpError(
   const { code: serverCode, message: serverMessage } = parseServerErrorBody(rawBody);
 
   if (status === 409) {
+    if (serverCode === "SETTLE_ALREADY_SENT") {
+      return new ApiError(
+        409,
+        "SETTLE_ALREADY_SENT",
+        "It was already sent. This can no longer be undone."
+      );
+    }
+    if (endpoint === "patches-send") {
+      return new ApiError(
+        409,
+        "DRAFT_ALREADY_SCHEDULED",
+        serverMessage ?? "This draft is already scheduled to send or has already been sent."
+      );
+    }
     if (endpoint === "merge" || endpoint === "patch-preview") {
       if (
         serverMessage &&
@@ -127,7 +142,7 @@ export function mapHttpError(
   }
 
   if (status === 403) {
-    if (endpoint === "merge" || endpoint === "safety-check") {
+    if (endpoint === "merge" || endpoint === "safety-check" || endpoint === "patches-send") {
       return new ApiError(
         403,
         "POLICY_DENIED",
@@ -157,6 +172,7 @@ export function mapHttpError(
       endpoint === "patches-plan" ||
       endpoint === "patches-replan" ||
       endpoint === "patches-create" ||
+      endpoint === "patches-send" ||
       endpoint === "patch-preview"
     ) {
       return new ApiError(400, "SCAN_REQUIRED", "Run an inspection first before planning patches.");

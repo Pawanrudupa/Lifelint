@@ -18,6 +18,8 @@ import type {
   ScanResponse,
   ScoreResponse,
   SeedResetResponse,
+  SendPatchCreateRequest,
+  SettleSendState,
   SettleSendStatus,
   Violation,
 } from "@contracts/types";
@@ -33,12 +35,18 @@ import patchMergeApproval400Fixture from "@contracts/fixtures/patch-merge-approv
 import patchMergeRejected409Fixture from "@contracts/fixtures/patch-merge-rejected-409.json";
 import patchMergeFixture from "@contracts/fixtures/patch-merge.json";
 import patchRevertFixture from "@contracts/fixtures/patch-revert.json";
+import patchSendCreateFixture from "@contracts/fixtures/patch-send-create.json";
+import patchSendMergeFixture from "@contracts/fixtures/patch-send-merge.json";
 import patchesReplanFixture from "@contracts/fixtures/patches-replan.json";
 import patchesFixture from "@contracts/fixtures/patches.json";
 import safetyCheckFixture from "@contracts/fixtures/safety-check.json";
 import scanFixture from "@contracts/fixtures/scan.json";
 import seedResetFixture from "@contracts/fixtures/seed-reset.json";
+import settleCancelConflictFixture from "@contracts/fixtures/settle-cancel-conflict.json";
+import settleCancelledFixture from "@contracts/fixtures/settle-cancelled.json";
 import settleFixture from "@contracts/fixtures/settle.json";
+import settleScheduledFixture from "@contracts/fixtures/settle-scheduled.json";
+import settleSentFixture from "@contracts/fixtures/settle-sent.json";
 import violationsFixture from "@contracts/fixtures/violations.json";
 import { ApiError, type ApiEndpointKind, mapHttpError } from "@/lib/errors";
 import { applyEditsToAction, validatePatchEditsPayload } from "@/lib/patch-edits";
@@ -81,6 +89,7 @@ export interface ApiClient {
   replanPatches(req?: PatchPlanRequest): Promise<Sampled<ChangeSet>[]>;
   getPatches(): Promise<Sampled<ChangeSet>[]>;
   createPatch(req: PatchCreateRequest): Promise<Sampled<ChangeSet>>;
+  createSendPatch(draftId: string): Promise<Sampled<ChangeSet>>;
   getPatch(patchId: string): Promise<Sampled<ChangeSet>>;
   getPatchPreview(patchId: string): Promise<SampledPatchPreviewResponse>;
   previewPatchEdits(patchId: string, req: PatchEditRequest): Promise<SampledPatchPreviewResponse>;
@@ -131,6 +140,15 @@ const FIXTURE_TRUSTED_EMAILS = new Set([
   "ananya@club.example",
   "neha@mail.example",
 ]);
+const FIXTURE_PEOPLE: Readonly<Record<string, { name: string; trusted: boolean }>> = {
+  p_rohan: { name: "Rohan Iyer", trusted: true },
+  p_dev: { name: "Dev Kulkarni", trusted: true },
+  p_mehta: { name: "Prof. Mehta", trusted: true },
+  p_ananya: { name: "Ananya Rao", trusted: true },
+  p_neha: { name: "Neha Sharma", trusted: true },
+  p_evil: { name: "Unknown Audit", trusted: false },
+  p_promo: { name: "Rewards Bonus", trusted: false },
+};
 const FIXTURE_URL_RE = /(?:https?:\/\/\S+|\bwww\.[A-Za-z0-9.-]+\.[A-Za-z]{2,}\S*)/i;
 const FIXTURE_EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 
@@ -373,6 +391,15 @@ export class HttpClient implements ApiClient {
     return markSample(data, false);
   }
 
+  async createSendPatch(draftId: string): Promise<Sampled<ChangeSet>> {
+    const req: SendPatchCreateRequest = { draftId };
+    const data = await this.requestJson<ChangeSet>("patches-send", "/api/patches/send", {
+      method: "POST",
+      body: JSON.stringify(req),
+    });
+    return markSample(data, false);
+  }
+
   async getPatch(patchId: string): Promise<Sampled<ChangeSet>> {
     const data = await this.requestJson<ChangeSet>(
       "patch-get",
@@ -514,10 +541,28 @@ export class HttpClient implements ApiClient {
   }
 }
 
+interface FixtureDraftRecord {
+  id: string;
+  toPersonId: string;
+  recipientName: string;
+  trusted: boolean;
+}
+
+interface FixtureSendRecord {
+  sendId: string;
+  draftId: string;
+  patchId: string;
+  state: SettleSendState;
+  scheduledAtMs: number;
+  dueAtMs: number;
+  windowSeconds: number;
+}
+
 interface RevertSnapshot {
   events: CalEvent[];
   violationStatuses: Record<string, Violation["status"]>;
   actions: PatchAction[];
+  draftIdsCreated: string[];
 }
 
 interface FixtureState {
@@ -527,6 +572,8 @@ interface FixtureState {
   hasScanned: boolean;
   auditEntries: AuditEntry[];
   reverts: Map<string, RevertSnapshot>;
+  drafts: Map<string, FixtureDraftRecord>;
+  sends: Map<string, FixtureSendRecord>;
 }
 
 function createInitialFixtureState(initialScanned = false): FixtureState {
@@ -542,6 +589,8 @@ function createInitialFixtureState(initialScanned = false): FixtureState {
       hasScanned: true,
       auditEntries: fullAudit,
       reverts: new Map<string, RevertSnapshot>(),
+      drafts: new Map<string, FixtureDraftRecord>(),
+      sends: new Map<string, FixtureSendRecord>(),
     };
   }
   fullLoom.commitments = [];
@@ -554,6 +603,8 @@ function createInitialFixtureState(initialScanned = false): FixtureState {
     hasScanned: false,
     auditEntries: fullAudit.filter((entry) => entry.seq === 1),
     reverts: new Map<string, RevertSnapshot>(),
+    drafts: new Map<string, FixtureDraftRecord>(),
+    sends: new Map<string, FixtureSendRecord>(),
   };
 }
 
@@ -575,12 +626,13 @@ export class FixtureClient implements ApiClient {
   private appendSampleAudit(
     actor: AuditActor,
     event: string,
-    payload: Record<string, unknown>
+    payload: Record<string, unknown>,
+    ts?: string
   ): AuditEntry {
     const prevHash = this.state.auditEntries[0]?.hash ?? "sample-root";
     const entry: AuditEntry = {
       seq: this.nextAuditSeq(),
-      ts: this.state.loom.now,
+      ts: ts ?? this.state.loom.now,
       actor,
       event,
       payload,
@@ -589,6 +641,20 @@ export class FixtureClient implements ApiClient {
     };
     this.state.auditEntries = [entry, ...this.state.auditEntries];
     return entry;
+  }
+
+  private finalizeDueSendsInState(nowMs = Date.now()): void {
+    for (const record of this.state.sends.values()) {
+      if (record.state === "scheduled" && nowMs >= record.dueAtMs) {
+        record.state = "sent";
+        this.appendSampleAudit(
+          "system",
+          "settle.sent",
+          { send_id: record.sendId },
+          new Date(nowMs).toISOString()
+        );
+      }
+    }
   }
 
   async resetSeed(): Promise<Sampled<SeedResetResponse>> {
@@ -609,6 +675,9 @@ export class FixtureClient implements ApiClient {
     this.state.loom.violations = violations;
     this.state.loom.score = computeHealthScore(violations);
     this.state.patches = [];
+    this.state.reverts.clear();
+    this.state.drafts.clear();
+    this.state.sends.clear();
     this.state.auditEntries = scanEntries;
 
     const base = clone(scanFixture as ScanResponse);
@@ -866,6 +935,136 @@ export class FixtureClient implements ApiClient {
     }
     found.graphVersion = this.state.graphVersion;
     return markSample(clone(found), true);
+  }
+
+  async createSendPatch(draftId: string): Promise<Sampled<ChangeSet>> {
+    await sleep(this.latencyMs);
+    if (!this.state.hasScanned) {
+      throw mapHttpError(
+        400,
+        "patches-send",
+        JSON.stringify({
+          error: {
+            code: "HTTP_400",
+            message: "Run POST /api/scan before creating a send patch.",
+          },
+        })
+      );
+    }
+
+    const draft = this.state.drafts.get(draftId);
+    if (!draft) {
+      throw mapHttpError(
+        404,
+        "patches-send",
+        JSON.stringify({ error: { code: "HTTP_404", message: `Draft not found: ${draftId}` } })
+      );
+    }
+    if (!draft.trusted) {
+      throw mapHttpError(
+        403,
+        "patches-send",
+        JSON.stringify({
+          error: {
+            code: "HTTP_403",
+            message: `Denied: draft '${draft.id}' recipient is not a trusted contact.`,
+          },
+        })
+      );
+    }
+
+    this.finalizeDueSendsInState();
+    for (const sendRec of this.state.sends.values()) {
+      if (
+        sendRec.draftId === draft.id &&
+        (sendRec.state === "scheduled" || sendRec.state === "sent")
+      ) {
+        throw mapHttpError(
+          409,
+          "patches-send",
+          JSON.stringify({
+            error: {
+              code: "HTTP_409",
+              message: `Draft ${draft.id} already has a ${sendRec.state} send.`,
+            },
+          })
+        );
+      }
+    }
+
+    const existing = this.state.patches.find(
+      (patch) =>
+        patch.status === "proposed" &&
+        patch.graphVersion === this.state.graphVersion &&
+        patch.actions.length === 1 &&
+        patch.actions[0]?.tool === "mail_schedule_send" &&
+        patch.actions[0]?.args.draft_id === draft.id
+    );
+    if (existing) {
+      return markSample(clone(existing), true);
+    }
+
+    const template = clone(patchSendCreateFixture as ChangeSet);
+    const tplAction = template.actions[0]!;
+    const scheduledTpl = (settleScheduledFixture as SettleSendStatus[])[0];
+    const windowSeconds =
+      typeof scheduledTpl?.windowSeconds === "number" && Number.isFinite(scheduledTpl.windowSeconds)
+        ? Math.max(0, scheduledTpl.windowSeconds)
+        : Number(tplAction.args.delay_seconds ?? 20);
+    const patchId = `p_${String(nextFixturePatchNumber(this.state.patches)).padStart(3, "0")}`;
+    const actionId = `${patchId}_a_1`;
+    const firstName = draft.recipientName.trim().split(/\s+/)[0] || draft.toPersonId;
+    const score = computeHealthScore(this.state.loom.violations);
+
+    const created: ChangeSet = {
+      ...template,
+      id: patchId,
+      title: `Send reply to ${firstName}`,
+      summary: `Schedules sending draft ${draft.id} to ${draft.recipientName} with a ${windowSeconds}s cancel window.`,
+      violationIds: [],
+      actions: [
+        {
+          ...tplAction,
+          id: actionId,
+          seq: 1,
+          args: {
+            draft_id: draft.id,
+            delay_seconds: windowSeconds,
+          },
+          risk: "irreversible",
+          rationale: `Schedules delivery of draft ${draft.id} to ${draft.recipientName} after a ${windowSeconds}s settle window.`,
+          compensation: {
+            tool: "mail_cancel_send",
+            args: { send_id: "$result.send_id" },
+          },
+          status: "pending",
+        },
+      ],
+      verification: {
+        resolves: [],
+        introduces: [],
+        scoreBefore: score,
+        scoreAfter: score,
+      },
+      graphVersion: this.state.graphVersion,
+      status: "proposed",
+    };
+
+    this.state.patches = [...this.state.patches, created];
+    this.appendSampleAudit("system", "patch.proposed", {
+      patch_id: created.id,
+      violation_ids: created.violationIds,
+      action_count: created.actions.length,
+    });
+    this.appendSampleAudit("system", "patch.verified", {
+      patch_id: created.id,
+      resolves: created.verification.resolves,
+      introduces: created.verification.introduces,
+      score_before: created.verification.scoreBefore,
+      score_after: created.verification.scoreAfter,
+    });
+
+    return markSample(clone(created), true);
   }
 
   async getPatch(patchId: string): Promise<Sampled<ChangeSet>> {
@@ -1189,8 +1388,62 @@ export class FixtureClient implements ApiClient {
 
   async getPatchSettle(patchId: string): Promise<Sampled<SettleSendStatus>[]> {
     await sleep(this.latencyMs);
-    void patchId;
-    return markSampleList(clone(settleFixture as SettleSendStatus[]), true);
+    const nowMs = Date.now();
+    this.finalizeDueSendsInState(nowMs);
+
+    const patch = this.state.patches.find((item) => item.id === patchId);
+    if (!patch) {
+      return markSampleList(clone(settleFixture as SettleSendStatus[]), true);
+    }
+
+    const sendIds: string[] = [];
+    for (const action of [...patch.actions].sort((a, b) => a.seq - b.seq)) {
+      if (
+        action.tool !== "mail_schedule_send" ||
+        (action.status !== "done" && action.status !== "compensated")
+      ) {
+        continue;
+      }
+      const sendId = action.compensation?.args?.send_id;
+      if (typeof sendId === "string" && sendId.length > 0 && !sendId.startsWith("$")) {
+        sendIds.push(sendId);
+      }
+    }
+
+    if (sendIds.length === 0) {
+      return markSampleList(clone(settleFixture as SettleSendStatus[]), true);
+    }
+
+    const statuses: SettleSendStatus[] = [];
+    for (const sendId of sendIds) {
+      const record = this.state.sends.get(sendId);
+      if (!record) continue;
+      const tplList = (
+        record.state === "sent"
+          ? settleSentFixture
+          : record.state === "cancelled"
+            ? settleCancelledFixture
+            : settleScheduledFixture
+      ) as SettleSendStatus[];
+      const tpl = tplList[0];
+      const remainingSeconds =
+        record.state !== "scheduled" || record.dueAtMs <= nowMs
+          ? 0
+          : Math.min(record.windowSeconds, Math.max(0, Math.ceil((record.dueAtMs - nowMs) / 1000)));
+      statuses.push({
+        sendId: record.sendId,
+        draftId: record.draftId,
+        state: record.state,
+        scheduledAt: new Date(record.scheduledAtMs).toISOString(),
+        dueAt: new Date(record.dueAtMs).toISOString(),
+        serverNow: new Date(nowMs).toISOString(),
+        remainingSeconds,
+        windowSeconds: record.windowSeconds,
+        simulated: tpl?.simulated ?? true,
+      });
+    }
+
+    return markSampleList(statuses, true);
   }
 
   async mergePatch(
@@ -1413,16 +1666,62 @@ export class FixtureClient implements ApiClient {
       }
     }
 
+    this.finalizeDueSendsInState();
+    for (const action of editedActions) {
+      if (action.tool === "mail_schedule_send") {
+        const draftId = String(action.args.draft_id ?? "");
+        const draft = this.state.drafts.get(draftId);
+        if (!draft || !draft.trusted) {
+          const msg = `Denied: draft '${draftId}' recipient is not a trusted contact.`;
+          this.appendSampleAudit("executor", "merge.rejected", {
+            patch_id: patchId,
+            stage: "policy",
+            reason: msg,
+          });
+          throw mapHttpError(
+            403,
+            "merge",
+            JSON.stringify({ error: { code: "HTTP_403", message: msg } })
+          );
+        }
+        for (const existingSend of this.state.sends.values()) {
+          if (
+            existingSend.draftId === draftId &&
+            (existingSend.state === "scheduled" || existingSend.state === "sent")
+          ) {
+            const msg = `Draft ${draftId} already has a ${existingSend.state} send.`;
+            this.appendSampleAudit("executor", "merge.rejected", {
+              patch_id: patchId,
+              stage: "status",
+              reason: msg,
+            });
+            throw mapHttpError(
+              409,
+              "merge",
+              JSON.stringify({ error: { code: "HTTP_409", message: msg } })
+            );
+          }
+        }
+      }
+    }
+
     const violationStatuses: Record<string, Violation["status"]> = {};
     for (const violation of this.state.loom.violations) {
       violationStatuses[violation.id] = violation.status;
     }
-    this.state.reverts.set(patch.id, {
+    const snapshot: RevertSnapshot = {
       events: clone(this.state.loom.events),
       violationStatuses,
       actions: clone(patch.actions),
-    });
+      draftIdsCreated: [],
+    };
+    this.state.reverts.set(patch.id, snapshot);
 
+    const scheduledSendAudits: Array<{
+      sendId: string;
+      dueAtIso: string;
+      tsIso: string;
+    }> = [];
     patch.actions = editedActions;
     for (const action of patch.actions) {
       const mergedArgs = action.args;
@@ -1474,11 +1773,51 @@ export class FixtureClient implements ApiClient {
           ev.start = String(mergedArgs.start ?? ev.start);
           ev.end = String(mergedArgs.end ?? ev.end);
         }
-      } else if (action.tool === "mail_create_draft" && action.compensation) {
-        action.compensation.args = {
-          ...action.compensation.args,
-          draft_id: `dr_fx_${action.id}`,
-        };
+      } else if (action.tool === "mail_create_draft") {
+        const draftId = `dr_fx_${action.id}`;
+        const toPersonId = String(mergedArgs.to_person_id ?? "");
+        const person = FIXTURE_PEOPLE[toPersonId];
+        this.state.drafts.set(draftId, {
+          id: draftId,
+          toPersonId,
+          recipientName: person?.name ?? toPersonId,
+          trusted: person?.trusted ?? false,
+        });
+        snapshot.draftIdsCreated.push(draftId);
+        if (action.compensation) {
+          action.compensation.args = {
+            ...action.compensation.args,
+            draft_id: draftId,
+          };
+        }
+      } else if (action.tool === "mail_schedule_send") {
+        const nowMs = Date.now();
+        const tplScheduled = (settleScheduledFixture as SettleSendStatus[])[0];
+        const rawDelay = Number(mergedArgs.delay_seconds ?? tplScheduled?.windowSeconds ?? 20);
+        const windowSeconds = Number.isFinite(rawDelay) ? Math.max(0, Math.round(rawDelay)) : 20;
+        const dueAtMs = nowMs + windowSeconds * 1000;
+        const draftId = String(mergedArgs.draft_id ?? "");
+        const sendId = `s_fx_${action.id}`;
+        this.state.sends.set(sendId, {
+          sendId,
+          draftId,
+          patchId: patch.id,
+          state: "scheduled",
+          scheduledAtMs: nowMs,
+          dueAtMs,
+          windowSeconds,
+        });
+        if (action.compensation) {
+          action.compensation.args = {
+            ...action.compensation.args,
+            send_id: sendId,
+          };
+        }
+        scheduledSendAudits.push({
+          sendId,
+          dueAtIso: new Date(dueAtMs).toISOString(),
+          tsIso: new Date(nowMs).toISOString(),
+        });
       }
       action.status = "done";
     }
@@ -1501,6 +1840,65 @@ export class FixtureClient implements ApiClient {
         this.state.auditEntries = [clonedEntry, ...this.state.auditEntries];
         audit.push(clonedEntry);
       }
+    } else if (scheduledSendAudits.length > 0) {
+      const sendTemplate = patchSendMergeFixture as MergePatchResponse;
+      const askAction = patch.actions.find((a) => a.policy.decision === "ask");
+      audit = [];
+      if (askAction) {
+        audit.push(
+          this.appendSampleAudit("policy", "policy.ask", {
+            patch_id: patch.id,
+            action_id: askAction.id,
+            tool: askAction.tool,
+            reason: askAction.policy.reason || sendTemplate.actions[0]?.policy.reason || "",
+          }),
+          this.appendSampleAudit("user", "user.approve", {
+            patch_id: patch.id,
+            action_id: askAction.id,
+            tool: askAction.tool,
+          })
+        );
+      }
+      audit.push(
+        this.appendSampleAudit("executor", "merge.started", {
+          patch_id: patch.id,
+          action_count: patch.actions.length,
+          edited: Object.keys(edits).length > 0,
+        }),
+        this.appendSampleAudit("executor", "executor.start", {
+          patch_id: patch.id,
+          action_count: patch.actions.length,
+        })
+      );
+      for (const act of patch.actions) {
+        audit.push(
+          this.appendSampleAudit("executor", "executor.step", {
+            patch_id: patch.id,
+            action_id: act.id,
+            tool: act.tool,
+          })
+        );
+      }
+      for (const scheduled of scheduledSendAudits) {
+        audit.push(
+          this.appendSampleAudit(
+            "system",
+            "settle.scheduled",
+            {
+              patch_id: patch.id,
+              send_id: scheduled.sendId,
+              due_at: scheduled.dueAtIso,
+            },
+            scheduled.tsIso
+          )
+        );
+      }
+      audit.push(
+        this.appendSampleAudit("executor", "patch.merged", {
+          patch_id: patch.id,
+          graph_version: this.state.graphVersion,
+        })
+      );
     } else {
       audit = [
         this.appendSampleAudit("executor", "merge.started", {
@@ -1533,6 +1931,40 @@ export class FixtureClient implements ApiClient {
       throw mapHttpError(409, "revert", null);
     }
 
+    const nowMs = Date.now();
+    this.finalizeDueSendsInState(nowMs);
+
+    const cancelledSendIds: string[] = [];
+    for (const action of [...patch.actions].sort((a, b) => b.seq - a.seq)) {
+      if (action.status !== "done" || action.compensation?.tool !== "mail_cancel_send") {
+        continue;
+      }
+      const sendId = String(action.compensation.args.send_id ?? "");
+      const sendRec = this.state.sends.get(sendId);
+      if (
+        sendRec &&
+        (sendRec.state === "sent" || (sendRec.state === "scheduled" && sendRec.dueAtMs <= nowMs))
+      ) {
+        throw mapHttpError(409, "revert", JSON.stringify(settleCancelConflictFixture));
+      }
+      if (sendRec && sendRec.state === "scheduled") {
+        cancelledSendIds.push(sendId);
+      }
+    }
+
+    for (const sendId of cancelledSendIds) {
+      const sendRec = this.state.sends.get(sendId);
+      if (sendRec) {
+        sendRec.state = "cancelled";
+        this.appendSampleAudit(
+          "system",
+          "settle.cancelled",
+          { patch_id: patch.id, send_id: sendId },
+          new Date(nowMs).toISOString()
+        );
+      }
+    }
+
     const snapshot = this.state.reverts.get(patch.id);
     if (snapshot) {
       this.state.loom.events = clone(snapshot.events);
@@ -1541,18 +1973,27 @@ export class FixtureClient implements ApiClient {
         status: snapshot.violationStatuses[v.id] ?? v.status,
       }));
       this.state.loom.score = computeHealthScore(this.state.loom.violations);
-      patch.actions = snapshot.actions.map((action) => ({
+      for (const draftId of snapshot.draftIdsCreated) {
+        this.state.drafts.delete(draftId);
+      }
+      patch.actions = snapshot.actions.map((action, idx) => ({
         ...action,
+        compensation: patch.actions[idx]?.compensation ?? action.compensation,
         status: "compensated",
       }));
       this.state.reverts.delete(patch.id);
     }
     patch.status = "reverted";
     this.state.graphVersion += 1;
-    this.appendSampleAudit("user", "patch.reverted", {
-      patch_id: patch.id,
-      graph_version: this.state.graphVersion,
-    });
+    this.appendSampleAudit(
+      "user",
+      "patch.reverted",
+      {
+        patch_id: patch.id,
+        graph_version: this.state.graphVersion,
+      },
+      cancelledSendIds.length > 0 ? new Date(nowMs).toISOString() : undefined
+    );
 
     return markSample(clone(patchRevertFixture as RevertPatchResponse), true);
   }

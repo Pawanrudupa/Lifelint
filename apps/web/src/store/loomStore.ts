@@ -22,11 +22,13 @@ import {
   type ApiClient,
   type MergeRecoveryAction,
   type Sampled,
+  type SampledAuditListResponse,
   type SampledDevAttackResponse,
   type SampledLoomResponse,
   type SampledPatchPreviewResponse,
 } from "@/lib/api";
 import { orderPatches, orderPatchesInPlanOrder } from "@/lib/patch-text";
+import { SETTLE_ALREADY_SENT_MESSAGE, isSendPatch, isSettleAlreadySentError } from "@/lib/settle";
 import { addWeeks, parseWeekKey, weekContaining, weekRange, type WeekKey } from "@/lib/weeks";
 import { subscribeScanEvents, type SubscribeScanEventsOptions } from "@/lib/sse";
 import {
@@ -77,6 +79,12 @@ export const DEFAULT_SANDBOX_WEEK: WeekKey = "2026-11-30";
 /** Visual notification auto-dismiss duration (ms). */
 export const TOAST_AUTO_DISMISS_MS = 6000;
 
+function monotonicNow(): number {
+  return typeof performance !== "undefined" && typeof performance.now === "function"
+    ? performance.now()
+    : Date.now();
+}
+
 export interface LoomStoreState {
   isSampleMode: boolean;
   hasScanned: boolean;
@@ -107,6 +115,10 @@ export interface LoomStoreState {
   loadingPreviewId: string | null;
   previewError: string | null;
   settleByPatchId: Record<string, Sampled<SettleSendStatus>[]>;
+  settleReceiptMsByPatchId: Record<string, number>;
+  preparingSendDraftId: string | null;
+  cancellingPatchId: string | null;
+  settleOutcomeMessageByPatchId: Record<string, string>;
   selectedEventId: string | null;
   selectedViolationId: string | null;
   selectedPatchId: string | null;
@@ -178,6 +190,9 @@ export interface LoomStoreState {
   toggleActionApproval: (patchId: string, actionId: string, approved?: boolean) => void;
   mergePatch: (patchId: string, req?: MergePatchRequest) => Promise<boolean>;
   revertPatch: (patchId: string) => Promise<boolean>;
+  prepareSendPatch: (draftId: string) => Promise<Sampled<ChangeSet> | null>;
+  fetchPatchSettle: (patchId: string) => Promise<Sampled<SettleSendStatus>[]>;
+  cancelScheduledSend: (patchId: string) => Promise<boolean>;
   refreshSettle: (patchId: string) => Promise<Sampled<SettleSendStatus>[]>;
   loadAudit: (actor?: AuditActor | null) => Promise<void>;
   runSafetyCheck: () => Promise<boolean>;
@@ -259,15 +274,73 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
   };
 
   return createStore<LoomStoreState>()((set, get) => {
+    const fetchSettleSnapshotForPatches = async (
+      api: ApiClient,
+      patches: readonly ChangeSet[],
+      options?: {
+        includePatchIds?: ReadonlySet<string>;
+        skipPatchIds?: ReadonlySet<string>;
+      }
+    ): Promise<{
+      settleByPatchId: Record<string, Sampled<SettleSendStatus>[]>;
+      receiptMsByPatchId: Record<string, number>;
+      finalizedSendIds: string[];
+    }> => {
+      const targets = patches.filter((patch) => {
+        if (options?.skipPatchIds?.has(patch.id)) return false;
+        if (options?.includePatchIds?.has(patch.id)) {
+          return isSendPatch(patch) && (patch.status === "merged" || patch.status === "reverted");
+        }
+        return patch.status === "merged" && isSendPatch(patch);
+      });
+      if (targets.length === 0) {
+        return { settleByPatchId: {}, receiptMsByPatchId: {}, finalizedSendIds: [] };
+      }
+      const settledEntries = await Promise.all(
+        targets.map(async (patch) => {
+          const items = await api.getPatchSettle(patch.id).catch(() => null);
+          return items ? { patchId: patch.id, items, receiptMs: monotonicNow() } : null;
+        })
+      );
+      const settleByPatchId: Record<string, Sampled<SettleSendStatus>[]> = {};
+      const receiptMsByPatchId: Record<string, number> = {};
+      const finalizedSendIds: string[] = [];
+      for (const entry of settledEntries) {
+        if (!entry) continue;
+        settleByPatchId[entry.patchId] = entry.items;
+        receiptMsByPatchId[entry.patchId] = entry.receiptMs;
+        for (const item of entry.items) {
+          if (item.state === "sent") {
+            finalizedSendIds.push(item.sendId);
+          }
+        }
+      }
+      return { settleByPatchId, receiptMsByPatchId, finalizedSendIds };
+    };
+
+    const hasMissingSentAudit = (
+      audit: SampledAuditListResponse,
+      sentIds: readonly string[]
+    ): boolean => {
+      if (sentIds.length === 0) return false;
+      const recordedSentIds = new Set(
+        audit.entries
+          .filter((entry) => entry.event === "settle.sent")
+          .map((entry) => String(entry.payload?.send_id ?? ""))
+      );
+      return sentIds.some((id) => !recordedSentIds.has(id));
+    };
+
     const syncWorkspaceState = async (
       api: ApiClient,
       preloadedPatches?: Sampled<ChangeSet>[],
-      explicitWeek?: WeekKey
+      explicitWeek?: WeekKey,
+      options?: { skipSettlePatchIds?: ReadonlySet<string> }
     ) => {
       const targetWeek = explicitWeek ?? get().selectedWeek;
       const range = weekRange(targetWeek);
       const filter = get().auditActorFilter ?? undefined;
-      const [loom, score, patches, audit] = await Promise.all([
+      const [loom, score, patches, rawAudit] = await Promise.all([
         api.getLoom({ from: range.from, to: range.to }),
         api.getScore(),
         preloadedPatches ? Promise.resolve(preloadedPatches) : api.getPatches(),
@@ -277,17 +350,25 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
       const nextHomeWeek = weekContaining(loom.now) ?? get().homeWeek;
       const scanned =
         scanDoneObserved ||
-        audit.entries.some((entry) => entry.event === "scan.finished") ||
+        rawAudit.entries.some((entry) => entry.event === "scan.finished") ||
         loom.violations.length > 0 ||
         loom.commitments.length > 0 ||
         patches.length > 0;
       const nextPatches = scanned ? patches : [];
+      const settleSnap = scanned
+        ? await fetchSettleSnapshotForPatches(api, nextPatches, {
+            skipPatchIds: options?.skipSettlePatchIds,
+          })
+        : { settleByPatchId: {}, receiptMsByPatchId: {}, finalizedSendIds: [] };
+      const audit = hasMissingSentAudit(rawAudit, settleSnap.finalizedSendIds)
+        ? await api.getAudit(filter).catch(() => rawAudit)
+        : rawAudit;
       const pruned = pruneEditsForPatches(
         nextPatches,
         get().editsByPatchId,
         get().editedPreviewByPatchId
       );
-      set({
+      set((state) => ({
         isSampleMode: api.isSampleMode || loom.isSample,
         hasScanned: scanned,
         homeWeek: nextHomeWeek,
@@ -298,10 +379,14 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
         patches: nextPatches,
         editsByPatchId: pruned.editsByPatchId,
         editedPreviewByPatchId: pruned.editedPreviewByPatchId,
+        settleByPatchId: scanned ? { ...state.settleByPatchId, ...settleSnap.settleByPatchId } : {},
+        settleReceiptMsByPatchId: scanned
+          ? { ...state.settleReceiptMsByPatchId, ...settleSnap.receiptMsByPatchId }
+          : {},
         auditEntries: audit.entries,
         chainValid: audit.chainValid,
         auditIsSample: audit.isSample,
-      });
+      }));
     };
 
     const buildToastFields = (
@@ -362,6 +447,10 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
       loadingPreviewId: null,
       previewError: null,
       settleByPatchId: {},
+      settleReceiptMsByPatchId: {},
+      preparingSendDraftId: null,
+      cancellingPatchId: null,
+      settleOutcomeMessageByPatchId: {},
       selectedEventId: null,
       selectedViolationId: null,
       selectedPatchId: null,
@@ -451,7 +540,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
         const reqId = weekRequestSeq;
         set({ selectedWeek: targetWeek, loadingWorkspace: true, errorMessage: null });
         try {
-          const [loom, score, patches, audit] = await Promise.all([
+          const [loom, score, patches, rawAudit] = await Promise.all([
             api.getLoom({ from: range.from, to: range.to }),
             api.getScore(),
             api.getPatches(),
@@ -464,11 +553,23 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           const nextHomeWeek = weekContaining(loom.now) ?? get().homeWeek;
           const scanned =
             scanDoneObserved ||
-            audit.entries.some((entry) => entry.event === "scan.finished") ||
+            rawAudit.entries.some((entry) => entry.event === "scan.finished") ||
             loom.violations.length > 0 ||
             loom.commitments.length > 0 ||
             patches.length > 0;
           const orderedPatches = scanned ? orderSampledPatches(patches, loom.violations) : [];
+          const settleSnap = scanned
+            ? await fetchSettleSnapshotForPatches(api, orderedPatches)
+            : { settleByPatchId: {}, receiptMsByPatchId: {}, finalizedSendIds: [] };
+          if (reqId !== weekRequestSeq || get().selectedWeek !== targetWeek) {
+            return;
+          }
+          const audit = hasMissingSentAudit(rawAudit, settleSnap.finalizedSendIds)
+            ? await api.getAudit(filter).catch(() => rawAudit)
+            : rawAudit;
+          if (reqId !== weekRequestSeq || get().selectedWeek !== targetWeek) {
+            return;
+          }
           set((state) => {
             const pruned = pruneEditsForPatches(
               orderedPatches,
@@ -486,6 +587,12 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
               patches: orderedPatches,
               editsByPatchId: pruned.editsByPatchId,
               editedPreviewByPatchId: pruned.editedPreviewByPatchId,
+              settleByPatchId: scanned
+                ? { ...state.settleByPatchId, ...settleSnap.settleByPatchId }
+                : {},
+              settleReceiptMsByPatchId: scanned
+                ? { ...state.settleReceiptMsByPatchId, ...settleSnap.receiptMsByPatchId }
+                : {},
               selectedViolationId:
                 weekOpts?.selectViolationId !== undefined
                   ? weekOpts.selectViolationId
@@ -615,6 +722,11 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             previewByPatchId: {},
             loadingPreviewId: null,
             previewError: null,
+            settleByPatchId: {},
+            settleReceiptMsByPatchId: {},
+            preparingSendDraftId: null,
+            cancellingPatchId: null,
+            settleOutcomeMessageByPatchId: {},
             mergingPatchId: null,
             mergeStatus: "idle",
             mergeError: null,
@@ -634,7 +746,6 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             selectedEventId: null,
             selectedViolationId: null,
             selectedPatchId: null,
-            settleByPatchId: {},
             safetyCheckResult: null,
           });
           get().showToast("Sandbox week cleared.", "apricot");
@@ -798,6 +909,11 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             previewByPatchId: {},
             loadingPreviewId: null,
             previewError: null,
+            settleByPatchId: {},
+            settleReceiptMsByPatchId: {},
+            preparingSendDraftId: null,
+            cancellingPatchId: null,
+            settleOutcomeMessageByPatchId: {},
             mergingPatchId: null,
             mergeStatus: "idle",
             mergeError: null,
@@ -974,15 +1090,35 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             return null;
           }
 
+          const rawAudit = workspaceResult?.[3] ?? null;
+          const fetchedList = workspaceResult?.[2] ?? get().patches;
+          const mergedMapForSettle = new Map<string, Sampled<ChangeSet>>();
+          for (const item of fetchedList) mergedMapForSettle.set(item.id, item);
+          mergedMapForSettle.set(patchResult.id, patchResult);
+          const settleSnap = await fetchSettleSnapshotForPatches(
+            api,
+            Array.from(mergedMapForSettle.values()),
+            { includePatchIds: new Set([patchResult.id]) }
+          );
+          if (reqId !== patchFetchSeq) {
+            return null;
+          }
+          const refreshedAudit =
+            rawAudit && hasMissingSentAudit(rawAudit, settleSnap.finalizedSendIds)
+              ? await api.getAudit(filter).catch(() => rawAudit)
+              : rawAudit;
+          if (reqId !== patchFetchSeq) {
+            return null;
+          }
+
           set((state) => {
             const loom = workspaceResult?.[0] ?? state.loom;
             const score = workspaceResult?.[1] ?? state.score;
-            const fetchedList = workspaceResult?.[2] ?? state.patches;
-            const audit = workspaceResult?.[3];
+            const audit = refreshedAudit ?? undefined;
             const violations =
               loom && loom.violations.length > 0 ? loom.violations : state.violations;
             const mergedMap = new Map<string, Sampled<ChangeSet>>();
-            for (const item of fetchedList) mergedMap.set(item.id, item);
+            for (const item of workspaceResult?.[2] ?? state.patches) mergedMap.set(item.id, item);
             mergedMap.set(patchResult.id, patchResult);
             const ordered = orderSampledPatches(Array.from(mergedMap.values()), violations);
             const pruned = pruneEditsForPatches(
@@ -990,6 +1126,10 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
               state.editsByPatchId,
               state.editedPreviewByPatchId
             );
+            const nextOutcome = { ...state.settleOutcomeMessageByPatchId };
+            if (patchResult.status === "reverted") {
+              delete nextOutcome[patchResult.id];
+            }
             const serverIsMerging = patchResult.status === "merging";
             const nextMergingId = serverIsMerging
               ? patchResult.id
@@ -1012,6 +1152,15 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
               patches: ordered,
               editsByPatchId: pruned.editsByPatchId,
               editedPreviewByPatchId: pruned.editedPreviewByPatchId,
+              settleByPatchId: {
+                ...state.settleByPatchId,
+                ...settleSnap.settleByPatchId,
+              },
+              settleReceiptMsByPatchId: {
+                ...state.settleReceiptMsByPatchId,
+                ...settleSnap.receiptMsByPatchId,
+              },
+              settleOutcomeMessageByPatchId: nextOutcome,
               auditEntries: audit ? audit.entries : state.auditEntries,
               chainValid: audit ? audit.chainValid : state.chainValid,
               auditIsSample: audit ? audit.isSample : state.auditIsSample,
@@ -1333,9 +1482,17 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             return false;
           }
 
-          const [settle] = await Promise.all([
-            api.getPatchSettle(patchId).catch(() => []),
-            syncWorkspaceState(api),
+          const [settleResult] = await Promise.all([
+            api
+              .getPatchSettle(patchId)
+              .then((items) => ({ items, receiptMs: monotonicNow() }))
+              .catch(() => ({
+                items: [] as Sampled<SettleSendStatus>[],
+                receiptMs: monotonicNow(),
+              })),
+            syncWorkspaceState(api, undefined, undefined, {
+              skipSettlePatchIds: new Set([patchId]),
+            }),
           ]);
           if (reqSeq !== mergeRequestSeq) {
             return false;
@@ -1359,30 +1516,39 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           const outcomeMessage = `Merged. Your week now has ${snagsResolved} ${snagNoun}. Score ${scoreBefore} to ${liveScore}.`;
 
           clearToastTimer();
-          set((state) => ({
-            mergingPatchId: null,
-            mergeStatus: "merged",
-            mergeError: null,
-            mergeErrorStatus: null,
-            mergeErrorCode: null,
-            mergeRecoveryAction: null,
-            toast: null,
-            toastRoute: null,
-            settleByPatchId: {
-              ...state.settleByPatchId,
-              [patchId]: settle,
-            },
-            lastMergeOutcome: {
-              patchId,
-              status: result.status,
-              scoreBefore,
-              scoreAfter: liveScore,
-              snagsResolved,
-              nextFixId,
-              replannedCount: orderedNext.length,
-              message: outcomeMessage,
-            },
-          }));
+          set((state) => {
+            const nextOutcome = { ...state.settleOutcomeMessageByPatchId };
+            delete nextOutcome[patchId];
+            return {
+              mergingPatchId: null,
+              mergeStatus: "merged",
+              mergeError: null,
+              mergeErrorStatus: null,
+              mergeErrorCode: null,
+              mergeRecoveryAction: null,
+              toast: null,
+              toastRoute: null,
+              settleByPatchId: {
+                ...state.settleByPatchId,
+                [patchId]: settleResult.items,
+              },
+              settleReceiptMsByPatchId: {
+                ...state.settleReceiptMsByPatchId,
+                [patchId]: settleResult.receiptMs,
+              },
+              settleOutcomeMessageByPatchId: nextOutcome,
+              lastMergeOutcome: {
+                patchId,
+                status: result.status,
+                scoreBefore,
+                scoreAfter: liveScore,
+                snagsResolved,
+                nextFixId,
+                replannedCount: orderedNext.length,
+                message: outcomeMessage,
+              },
+            };
+          });
           return true;
         } catch (error) {
           if (reqSeq !== mergeRequestSeq) {
@@ -1412,12 +1578,18 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           const result = await api.revertPatch(patchId);
           set((state) => {
             const nextSettle = { ...state.settleByPatchId };
+            const nextReceipt = { ...state.settleReceiptMsByPatchId };
+            const nextOutcome = { ...state.settleOutcomeMessageByPatchId };
             delete nextSettle[patchId];
+            delete nextReceipt[patchId];
+            delete nextOutcome[patchId];
             return {
               patches: state.patches.map((patch) =>
                 patch.id === patchId ? { ...patch, status: result.status } : patch
               ),
               settleByPatchId: nextSettle,
+              settleReceiptMsByPatchId: nextReceipt,
+              settleOutcomeMessageByPatchId: nextOutcome,
             };
           });
           await syncWorkspaceState(api);
@@ -1432,26 +1604,215 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           get().showToast("Changes undone with the seam ripper.", "apricot");
           return true;
         } catch (error) {
+          if (isSettleAlreadySentError(error)) {
+            const [freshSettle] = await Promise.all([
+              api.getPatchSettle(patchId).catch(() => null),
+              syncWorkspaceState(api).catch(() => null),
+            ]);
+            const receiptMs = monotonicNow();
+            set((state) => {
+              const existingSettle = state.settleByPatchId[patchId] ?? [];
+              const nextSettleForPatch =
+                freshSettle && freshSettle.length > 0
+                  ? freshSettle
+                  : existingSettle.map((item) => ({
+                      ...item,
+                      state: "sent" as const,
+                      remainingSeconds: 0,
+                    }));
+              return {
+                settleByPatchId: {
+                  ...state.settleByPatchId,
+                  [patchId]: nextSettleForPatch,
+                },
+                settleReceiptMsByPatchId: {
+                  ...state.settleReceiptMsByPatchId,
+                  [patchId]: receiptMs,
+                },
+                settleOutcomeMessageByPatchId: {
+                  ...state.settleOutcomeMessageByPatchId,
+                  [patchId]: SETTLE_ALREADY_SENT_MESSAGE,
+                },
+                revertingPatchId: null,
+                errorMessage: null,
+              };
+            });
+            return false;
+          }
           failWith(error, { revertingPatchId: null });
           return false;
         }
       },
 
-      refreshSettle: async (patchId) => {
+      prepareSendPatch: async (draftId) => {
+        if (get().preparingSendDraftId !== null) {
+          return null;
+        }
+        const api = getClient();
+        set({ preparingSendDraftId: draftId, errorMessage: null });
+        try {
+          const created = await api.createSendPatch(draftId);
+          const filter = get().auditActorFilter ?? undefined;
+          const [fetchedPatches, audit] = await Promise.all([
+            api.getPatches().catch(() => null),
+            api.getAudit(filter).catch(() => null),
+          ]);
+          set((state) => {
+            const baseList = fetchedPatches ?? state.patches;
+            const byId = new Map<string, Sampled<ChangeSet>>();
+            for (const item of baseList) byId.set(item.id, item);
+            byId.set(created.id, created);
+            const ordered = orderSampledPatches(Array.from(byId.values()), state.violations);
+            return {
+              patches: ordered,
+              preparingSendDraftId: null,
+              ...(audit
+                ? {
+                    auditEntries: audit.entries,
+                    chainValid: audit.chainValid,
+                    auditIsSample: audit.isSample,
+                  }
+                : {}),
+            };
+          });
+          return created;
+        } catch (error) {
+          failWith(error, { preparingSendDraftId: null });
+          return null;
+        }
+      },
+
+      fetchPatchSettle: async (patchId) => {
         const api = getClient();
         try {
           const items = await api.getPatchSettle(patchId);
+          const receiptMs = monotonicNow();
+          const hadSent =
+            get().settleByPatchId[patchId]?.some((item) => item.state === "sent") ?? false;
+          const hasSentNow = items.some((item) => item.state === "sent");
+          const audit =
+            hasSentNow && !hadSent
+              ? await api.getAudit(get().auditActorFilter ?? undefined).catch(() => null)
+              : null;
           set((state) => ({
             settleByPatchId: {
               ...state.settleByPatchId,
               [patchId]: items,
             },
+            settleReceiptMsByPatchId: {
+              ...state.settleReceiptMsByPatchId,
+              [patchId]: receiptMs,
+            },
+            ...(audit
+              ? {
+                  auditEntries: audit.entries,
+                  chainValid: audit.chainValid,
+                  auditIsSample: audit.isSample,
+                }
+              : {}),
           }));
           return items;
         } catch (error) {
           failWith(error);
           return [];
         }
+      },
+
+      cancelScheduledSend: async (patchId) => {
+        if (get().cancellingPatchId !== null || get().revertingPatchId !== null) {
+          return false;
+        }
+        const api = getClient();
+        set({ cancellingPatchId: patchId, errorMessage: null });
+        try {
+          const result = await api.revertPatch(patchId);
+          const [freshSettle] = await Promise.all([
+            api.getPatchSettle(patchId).catch(() => null),
+            syncWorkspaceState(api, undefined, undefined, {
+              skipSettlePatchIds: new Set([patchId]),
+            }),
+          ]);
+          const receiptMs = monotonicNow();
+          set((state) => {
+            const existingSettle = state.settleByPatchId[patchId] ?? [];
+            const nextSettleForPatch =
+              freshSettle && freshSettle.length > 0
+                ? freshSettle
+                : existingSettle.map((item) => ({
+                    ...item,
+                    state: "cancelled" as const,
+                    remainingSeconds: 0,
+                  }));
+            const nextOutcome = { ...state.settleOutcomeMessageByPatchId };
+            delete nextOutcome[patchId];
+            return {
+              patches: state.patches.map((patch) =>
+                patch.id === patchId ? { ...patch, status: result.status } : patch
+              ),
+              settleByPatchId: {
+                ...state.settleByPatchId,
+                [patchId]: nextSettleForPatch,
+              },
+              settleReceiptMsByPatchId: {
+                ...state.settleReceiptMsByPatchId,
+                [patchId]: receiptMs,
+              },
+              settleOutcomeMessageByPatchId: nextOutcome,
+              cancellingPatchId: null,
+              errorMessage: null,
+              editsByPatchId: {},
+              editedPreviewByPatchId: {},
+              previewByPatchId: {},
+              loadingPreviewId: null,
+              previewError: null,
+            };
+          });
+          return true;
+        } catch (error) {
+          if (isSettleAlreadySentError(error)) {
+            const [freshSettle] = await Promise.all([
+              api.getPatchSettle(patchId).catch(() => null),
+              syncWorkspaceState(api, undefined, undefined, {
+                skipSettlePatchIds: new Set([patchId]),
+              }).catch(() => null),
+            ]);
+            const receiptMs = monotonicNow();
+            set((state) => {
+              const existingSettle = state.settleByPatchId[patchId] ?? [];
+              const nextSettleForPatch =
+                freshSettle && freshSettle.length > 0
+                  ? freshSettle
+                  : existingSettle.map((item) => ({
+                      ...item,
+                      state: "sent" as const,
+                      remainingSeconds: 0,
+                    }));
+              return {
+                settleByPatchId: {
+                  ...state.settleByPatchId,
+                  [patchId]: nextSettleForPatch,
+                },
+                settleReceiptMsByPatchId: {
+                  ...state.settleReceiptMsByPatchId,
+                  [patchId]: receiptMs,
+                },
+                settleOutcomeMessageByPatchId: {
+                  ...state.settleOutcomeMessageByPatchId,
+                  [patchId]: SETTLE_ALREADY_SENT_MESSAGE,
+                },
+                cancellingPatchId: null,
+                errorMessage: null,
+              };
+            });
+            return false;
+          }
+          failWith(error, { cancellingPatchId: null });
+          return false;
+        }
+      },
+
+      refreshSettle: async (patchId) => {
+        return get().fetchPatchSettle(patchId);
       },
 
       loadAudit: async (actor = get().auditActorFilter) => {

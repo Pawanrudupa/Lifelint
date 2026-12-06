@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { ChangeSet, EditableFields, PatchAction } from "@contracts/types";
 import { CareLabel } from "@/components/CareLabel";
 import { SnagKnotMark } from "@/components/RisoIllustrations";
@@ -27,6 +28,7 @@ import {
   orderPatchesInPlanOrder,
 } from "@/lib/patch-text";
 import { orderSnags } from "@/lib/snags";
+import { SETTLE_SENT_MESSAGE, isSendPatch } from "@/lib/settle";
 import { weekContaining } from "@/lib/weeks";
 import { useLoomStore } from "@/store/loomStore";
 
@@ -101,6 +103,7 @@ export function SupersededPatchNotice({
 }
 
 export function AppPatchView({ patchId }: { patchId: string }) {
+  const router = useRouter();
   const loom = useLoomStore((s) => s.loom);
   const violations = useLoomStore((s) => s.violations);
   const patches = useLoomStore((s) => s.patches);
@@ -130,6 +133,14 @@ export function AppPatchView({ patchId }: { patchId: string }) {
   const toggleActionApproval = useLoomStore((s) => s.toggleActionApproval);
   const mergePatch = useLoomStore((s) => s.mergePatch);
   const replanPatches = useLoomStore((s) => s.replanPatches);
+  const settleByPatchId = useLoomStore((s) => s.settleByPatchId);
+  const settleReceiptMsByPatchId = useLoomStore((s) => s.settleReceiptMsByPatchId);
+  const settleOutcomeMessageByPatchId = useLoomStore((s) => s.settleOutcomeMessageByPatchId);
+  const preparingSendDraftId = useLoomStore((s) => s.preparingSendDraftId);
+  const cancellingPatchId = useLoomStore((s) => s.cancellingPatchId);
+  const prepareSendPatch = useLoomStore((s) => s.prepareSendPatch);
+  const fetchPatchSettle = useLoomStore((s) => s.fetchPatchSettle);
+  const cancelScheduledSend = useLoomStore((s) => s.cancelScheduledSend);
 
   const headingRef = useRef<HTMLHeadingElement | null>(null);
   const [editingTarget, setEditingTarget] = useState<{
@@ -528,9 +539,32 @@ export function AppPatchView({ patchId }: { patchId: string }) {
     }
   }
 
+  async function handlePrepareSend(draftId: string) {
+    const created = await prepareSendPatch(draftId);
+    if (created) {
+      router.push(`/app/patch/${encodeURIComponent(created.id)}`);
+    }
+  }
+
+  const patchIsSend = patch ? isSendPatch(patch) : false;
+  const primarySendSettle = patch && patchIsSend ? (settleByPatchId[patch.id]?.[0] ?? null) : null;
+  const sendOutcomeMsg =
+    patch && patchIsSend ? (settleOutcomeMessageByPatchId[patch.id] ?? null) : null;
+
   const verificationLabelText = useMemo(() => {
     if (!planPosition || !effectiveVerification) return "";
+    if (patch?.status === "reverted") {
+      return patchIsSend
+        ? "Cancelled before sending. Nothing was sent."
+        : "Undone. Your week is back as it was.";
+    }
     if (showMergedState && patch?.status === "merged") {
+      if (patchIsSend) {
+        if (primarySendSettle?.state === "sent") {
+          return sendOutcomeMsg ?? SETTLE_SENT_MESSAGE;
+        }
+        return "Merged. Waiting for the settle window before sending.";
+      }
       const fixes = effectiveVerification.resolves.length;
       const before =
         lastMergeOutcome?.patchId === patch.id
@@ -555,7 +589,10 @@ export function AppPatchView({ patchId }: { patchId: string }) {
     lastMergeOutcome,
     patch?.id,
     patch?.status,
+    patchIsSend,
     planPosition,
+    primarySendSettle?.state,
+    sendOutcomeMsg,
     showMergedState,
   ]);
 
@@ -597,7 +634,18 @@ export function AppPatchView({ patchId }: { patchId: string }) {
             <section className="rounded-xl border-2 border-ink bg-paper p-5 shadow-print sm:p-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div data-testid="patch-verification-label">
-                  <CareLabel tone={introducesCount > 0 ? "snag" : "healed"}>
+                  <CareLabel
+                    tone={
+                      introducesCount > 0
+                        ? "snag"
+                        : patch.status === "reverted" ||
+                            (showMergedState &&
+                              patchIsSend &&
+                              primarySendSettle?.state === "scheduled")
+                          ? "apricot"
+                          : "healed"
+                    }
+                  >
                     {verificationLabelText}
                   </CareLabel>
                 </div>
@@ -606,7 +654,17 @@ export function AppPatchView({ patchId }: { patchId: string }) {
                     data-testid="patch-page-position"
                     className="rounded border border-ink/25 bg-cotton px-2 py-0.5 font-semibold text-ink"
                   >
-                    {showMergedState ? "Merged" : planPosition.positionLabel}
+                    {patch.status === "reverted"
+                      ? patchIsSend
+                        ? "Cancelled"
+                        : "Undone"
+                      : showMergedState
+                        ? patchIsSend
+                          ? primarySendSettle?.state === "sent"
+                            ? "Sent"
+                            : "Scheduled"
+                          : "Merged"
+                        : planPosition.positionLabel}
                   </span>
                   {hasEdits && !showMergedState ? (
                     <button
@@ -636,6 +694,7 @@ export function AppPatchView({ patchId }: { patchId: string }) {
               <div data-testid="patch-merge-slot">
                 <PatchMergePanel
                   patch={patch}
+                  allPatches={patches}
                   nextProposedFix={nextProposedFix}
                   mergeStatus={mergeStatus}
                   mergeOutcome={lastMergeOutcome}
@@ -648,8 +707,16 @@ export function AppPatchView({ patchId }: { patchId: string }) {
                   approvalBlockedMessage={approvalBlockedMessage}
                   remainingApprovals={policyCounts.remainingApprovals}
                   deniedCount={policyCounts.deniedCount}
+                  settleByPatchId={settleByPatchId}
+                  settleReceiptMsByPatchId={settleReceiptMsByPatchId}
+                  settleOutcomeMessageByPatchId={settleOutcomeMessageByPatchId}
+                  preparingSendDraftId={preparingSendDraftId}
+                  cancellingPatchId={cancellingPatchId}
                   onMerge={() => void handleMergeClick()}
                   onRecoveryAction={(kind) => void handleMergeRecoveryAction(kind)}
+                  onPrepareSend={(draftId) => void handlePrepareSend(draftId)}
+                  onRefreshSettle={fetchPatchSettle}
+                  onCancelSend={cancelScheduledSend}
                 />
               </div>
 

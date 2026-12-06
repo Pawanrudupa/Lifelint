@@ -51,7 +51,7 @@ M1 backend core, M2 lint and fix, M3 safety and saga, M4 landing journey (commit
 - [x] B8 feat(api): server-computed patch preview (projected week from the shadow world) and its before and after UI
 - [x] B9 feat(patch): action edit drawer with validated inputs
 - [x] B10 feat(patch): merge flow with needle-and-thread animation driven by the server response, stale (409) and denial handling (merging changes the week, so the other patches become stale: after a merge, re-plan automatically; the next fix in the queue is the primary action)
-- [ ] B11 feat(patch): settle countdown from the server due time, with cancel
+- [x] B11 feat(patch): settle countdown from the server due time, with cancel
 - [ ] B12 feat(patch): undo with the seam ripper and recovery messages for sent mail
 - [ ] B12b feat(api): expose a read-only trusted people display map (id to name) and show real names in drafts, counterparties and audit entries (requires small backend route and contract change)
 - [ ] B13 feat(audit): audit page with chain status, actor filter and suspicious highlighting; fixture mode shows a "sample data" label
@@ -83,7 +83,7 @@ M1 backend core, M2 lint and fix, M3 safety and saga, M4 landing journey (commit
 
 ## Phase E. Core hardening (7)
 - [ ] E1 refactor(domain): injected Clock and UTC storage with timezone conversion at the edges (settle already uses the real UTC Clock from app/clock.py; E1 should extend this Clock across the remaining domain/routes)
-- [ ] E2 feat(db): migration runner, baseline migration and a migration for real-world calendar and mail fields
+- [ ] E2 feat(db): migration runner, baseline migration and a migration for real-world calendar and mail fields (note: replace inline ALTER TABLE migrations (sends.scheduled_at) with the versioned runner)
 - [ ] E3 feat(logging): structured logs with request ids and a redaction filter; error taxonomy and uniform errors
 - [ ] E4 feat(executor): write-ahead merge journal and startup recovery for patches left merging (patch stuck at merging, steps applied without compensation ids, crash between the workspace write and the compensation record)
 - [ ] E5 feat(settle): persistent settle queue; never send late silently (re-approval past tolerance)

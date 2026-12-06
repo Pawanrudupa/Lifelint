@@ -1,0 +1,13 @@
+[
+  {
+    "sendId": "s_db8856e7b6",
+    "draftId": "d_129ab0ad3f",
+    "state": "scheduled",
+    "scheduledAt": "2026-12-05T14:44:13.176348+00:00",
+    "dueAt": "2026-12-05T14:44:33.176348+00:00",
+    "serverNow": "2026-12-05T14:44:13.459916+00:00",
+    "remainingSeconds": 20,
+    "windowSeconds": 20,
+    "simulated": true
+  }
+]

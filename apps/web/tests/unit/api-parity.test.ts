@@ -5,11 +5,13 @@ import patchMergeApproval400Fixture from "@contracts/fixtures/patch-merge-approv
 import patchMergeRejected409Fixture from "@contracts/fixtures/patch-merge-rejected-409.json";
 import patchMergeFixture from "@contracts/fixtures/patch-merge.json";
 import patchRevertFixture from "@contracts/fixtures/patch-revert.json";
+import patchSendCreateFixture from "@contracts/fixtures/patch-send-create.json";
 import patchesReplanFixture from "@contracts/fixtures/patches-replan.json";
 import patchesFixture from "@contracts/fixtures/patches.json";
 import safetyCheckFixture from "@contracts/fixtures/safety-check.json";
 import scanFixture from "@contracts/fixtures/scan.json";
 import seedResetFixture from "@contracts/fixtures/seed-reset.json";
+import settleCancelConflictFixture from "@contracts/fixtures/settle-cancel-conflict.json";
 import settleFixture from "@contracts/fixtures/settle.json";
 import violationsFixture from "@contracts/fixtures/violations.json";
 import type {
@@ -19,6 +21,9 @@ import type {
   MergePatchRequest,
   ScanResponse,
   ScoreResponse,
+  SendPatchCreateRequest,
+  SettleSendState,
+  SettleSendStatus,
   Violation,
 } from "@contracts/types";
 import {
@@ -62,6 +67,55 @@ function createStatefulMockFetch(): typeof fetch {
   };
   let preMergeEvents = structuredClone(loom.events);
   let preMergeStatuses: Record<string, Violation["status"]> = {};
+  const drafts = new Map<string, { id: string; toPersonId: string }>();
+  const sends = new Map<
+    string,
+    {
+      sendId: string;
+      draftId: string;
+      patchId: string;
+      state: SettleSendState;
+      scheduledAtMs: number;
+      dueAtMs: number;
+      windowSeconds: number;
+    }
+  >();
+
+  const appendAudit = (
+    actor: AuditListResponse["entries"][number]["actor"],
+    event: string,
+    payload: Record<string, unknown>,
+    ts = loom.now
+  ) => {
+    const nextSeq =
+      audit.entries.length === 0 ? 1 : Math.max(...audit.entries.map((e) => e.seq)) + 1;
+    audit.entries = [
+      {
+        seq: nextSeq,
+        ts,
+        actor,
+        event,
+        payload,
+        hash: `mock-${nextSeq}`,
+        prevHash: audit.entries[0]?.hash ?? "root",
+      },
+      ...audit.entries,
+    ];
+  };
+
+  const finalizeDueSends = (nowMs = Date.now()) => {
+    for (const send of sends.values()) {
+      if (send.state === "scheduled" && nowMs >= send.dueAtMs) {
+        send.state = "sent";
+        appendAudit(
+          "system",
+          "settle.sent",
+          { send_id: send.sendId },
+          new Date(nowMs).toISOString()
+        );
+      }
+    }
+  };
 
   const computeScore = (violations: Violation[]): ScoreResponse => {
     const open = { high: 0, medium: 0, low: 0 };
@@ -87,6 +141,8 @@ function createStatefulMockFetch(): typeof fetch {
       patches = [];
       hasScanned = false;
       graphVersion = 1;
+      drafts.clear();
+      sends.clear();
       audit = {
         entries: structuredClone((auditFixture as AuditListResponse).entries).filter(
           (e) => e.seq === 1
@@ -101,6 +157,8 @@ function createStatefulMockFetch(): typeof fetch {
       loom.commitments = structuredClone((loomFixture as LoomResponse).commitments);
       loom.violations = structuredClone(violationsFixture as Violation[]);
       patches = [];
+      drafts.clear();
+      sends.clear();
       audit = {
         entries: structuredClone((auditFixture as AuditListResponse).entries).filter(
           (e) => e.seq <= 12
@@ -161,8 +219,106 @@ function createStatefulMockFetch(): typeof fetch {
       return jsonResponse(200, patches);
     }
 
+    if (method === "POST" && pathname === "/api/patches/send") {
+      if (!hasScanned) {
+        return errorResponse(400, "Run POST /api/scan before creating a send patch.");
+      }
+      const req = (init?.body ? JSON.parse(String(init.body)) : {}) as SendPatchCreateRequest;
+      const draft = drafts.get(req.draftId);
+      if (!draft) {
+        return errorResponse(404, `Draft not found: ${req.draftId}`);
+      }
+      finalizeDueSends();
+      for (const s of sends.values()) {
+        if (s.draftId === draft.id && (s.state === "scheduled" || s.state === "sent")) {
+          return errorResponse(409, `Draft ${draft.id} already has a ${s.state} send.`);
+        }
+      }
+      const existing = patches.find(
+        (p) =>
+          p.status === "proposed" &&
+          p.graphVersion === graphVersion &&
+          p.actions[0]?.tool === "mail_schedule_send" &&
+          p.actions[0]?.args.draft_id === draft.id
+      );
+      if (existing) {
+        return jsonResponse(200, existing);
+      }
+      const maxNum = patches.reduce((max, p) => {
+        const m = /^p_(\d+)$/.exec(p.id);
+        return m ? Math.max(max, Number.parseInt(m[1]!, 10)) : max;
+      }, 0);
+      const id = `p_${String(maxNum + 1).padStart(3, "0")}`;
+      const tpl = structuredClone(patchSendCreateFixture as ChangeSet);
+      const created: ChangeSet = {
+        ...tpl,
+        id,
+        title: "Send reply to Neha",
+        summary: `Schedules sending draft ${draft.id} to Neha Sharma with a 20s cancel window.`,
+        actions: [
+          {
+            ...tpl.actions[0]!,
+            id: `${id}_a_1`,
+            args: { draft_id: draft.id, delay_seconds: 20 },
+            status: "pending",
+          },
+        ],
+        verification: {
+          resolves: [],
+          introduces: [],
+          scoreBefore: computeScore(loom.violations).score,
+          scoreAfter: computeScore(loom.violations).score,
+        },
+        graphVersion,
+        status: "proposed",
+      };
+      patches = [...patches, created];
+      appendAudit("system", "patch.proposed", {
+        patch_id: created.id,
+        violation_ids: [],
+        action_count: 1,
+      });
+      return jsonResponse(200, created);
+    }
+
     if (method === "GET" && pathname.startsWith("/api/patches/") && pathname.endsWith("/settle")) {
-      return jsonResponse(200, settleFixture);
+      const id = decodeURIComponent(pathname.split("/")[3] ?? "");
+      const nowMs = Date.now();
+      finalizeDueSends(nowMs);
+      const patch = patches.find((p) => p.id === id);
+      if (!patch) {
+        return jsonResponse(200, settleFixture);
+      }
+      const statuses: SettleSendStatus[] = [];
+      for (const act of patch.actions) {
+        if (
+          act.tool === "mail_schedule_send" &&
+          (act.status === "done" || act.status === "compensated")
+        ) {
+          const sendId = String(act.compensation?.args?.send_id ?? "");
+          const rec = sends.get(sendId);
+          if (rec) {
+            statuses.push({
+              sendId: rec.sendId,
+              draftId: rec.draftId,
+              state: rec.state,
+              scheduledAt: new Date(rec.scheduledAtMs).toISOString(),
+              dueAt: new Date(rec.dueAtMs).toISOString(),
+              serverNow: new Date(nowMs).toISOString(),
+              remainingSeconds:
+                rec.state !== "scheduled" || rec.dueAtMs <= nowMs
+                  ? 0
+                  : Math.min(
+                      rec.windowSeconds,
+                      Math.max(0, Math.ceil((rec.dueAtMs - nowMs) / 1000))
+                    ),
+              windowSeconds: rec.windowSeconds,
+              simulated: true,
+            });
+          }
+        }
+      }
+      return jsonResponse(200, statuses);
     }
 
     if (method === "GET" && pathname.endsWith("/preview")) {
@@ -298,7 +454,51 @@ function createStatefulMockFetch(): typeof fetch {
         resolved.has(v.id) ? { ...v, status: "merged" } : v
       );
       patch.status = "merged";
-      patch.actions = patch.actions.map((a) => ({ ...a, status: "done" }));
+      patch.actions = patch.actions.map((a) => {
+        if (a.tool === "mail_create_draft") {
+          const draftId = `dr_fx_${a.id}`;
+          drafts.set(draftId, {
+            id: draftId,
+            toPersonId: String(a.args.to_person_id ?? "p_neha"),
+          });
+          return {
+            ...a,
+            status: "done",
+            compensation: a.compensation
+              ? { ...a.compensation, args: { ...a.compensation.args, draft_id: draftId } }
+              : null,
+          };
+        }
+        if (a.tool === "mail_schedule_send") {
+          const nowMs = Date.now();
+          const windowSeconds = Number(a.args.delay_seconds ?? 20);
+          const dueAtMs = nowMs + windowSeconds * 1000;
+          const sendId = `s_fx_${a.id}`;
+          sends.set(sendId, {
+            sendId,
+            draftId: String(a.args.draft_id ?? ""),
+            patchId: patch.id,
+            state: "scheduled",
+            scheduledAtMs: nowMs,
+            dueAtMs,
+            windowSeconds,
+          });
+          appendAudit(
+            "system",
+            "settle.scheduled",
+            { patch_id: patch.id, send_id: sendId, due_at: new Date(dueAtMs).toISOString() },
+            new Date(nowMs).toISOString()
+          );
+          return {
+            ...a,
+            status: "done",
+            compensation: a.compensation
+              ? { ...a.compensation, args: { ...a.compensation.args, send_id: sendId } }
+              : null,
+          };
+        }
+        return { ...a, status: "done" };
+      });
       graphVersion += 1;
       return jsonResponse(200, {
         status: "merged",
@@ -314,13 +514,38 @@ function createStatefulMockFetch(): typeof fetch {
       if (patch.status !== "merged") {
         return errorResponse(409, `Patch ${id} cannot be reverted from status ${patch.status}.`);
       }
+      const nowMs = Date.now();
+      finalizeDueSends(nowMs);
+      for (const act of patch.actions) {
+        if (act.tool === "mail_schedule_send") {
+          const sendId = String(act.compensation?.args?.send_id ?? "");
+          const rec = sends.get(sendId);
+          if (
+            rec &&
+            (rec.state === "sent" || (rec.state === "scheduled" && rec.dueAtMs <= nowMs))
+          ) {
+            return jsonResponse(409, settleCancelConflictFixture);
+          }
+          if (rec && rec.state === "scheduled") {
+            rec.state = "cancelled";
+            appendAudit(
+              "system",
+              "settle.cancelled",
+              { patch_id: patch.id, send_id: sendId },
+              new Date(nowMs).toISOString()
+            );
+          }
+        }
+      }
       loom.events = preMergeEvents;
       loom.violations = loom.violations.map((v) => ({
         ...v,
         status: preMergeStatuses[v.id] ?? v.status,
       }));
+      patch.actions = patch.actions.map((a) => ({ ...a, status: "compensated" }));
       patch.status = "reverted";
       graphVersion += 1;
+      appendAudit("user", "patch.reverted", { patch_id: patch.id, graph_version: graphVersion });
       return jsonResponse(200, patchRevertFixture);
     }
 
@@ -349,6 +574,7 @@ function runParitySuite(modeLabel: string, expectedIsSample: boolean, makeClient
     });
 
     afterEach(() => {
+      vi.useRealTimers();
       vi.unstubAllEnvs();
     });
 
@@ -557,6 +783,110 @@ function runParitySuite(modeLabel: string, expectedIsSample: boolean, makeClient
         status: 403,
         code: "DEV_TOOLS_DISABLED",
       });
+    });
+
+    it("supports send-patch creation, approval gating, settle window cancel, expiry finalization, and 409 SETTLE_ALREADY_SENT", async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date("2026-12-05T14:00:00.000Z"));
+      const client = makeClient();
+      await client.resetSeed();
+      await expect(client.createSendPatch("dr_missing")).rejects.toMatchObject({
+        status: 400,
+        code: "SCAN_REQUIRED",
+      });
+
+      await client.runScan();
+      await client.planPatches();
+      await expect(client.createSendPatch("dr_missing")).rejects.toMatchObject({
+        status: 404,
+        code: "NOT_FOUND",
+      });
+
+      const mergedDraft = await client.mergePatch("p_005", { approvedActionIds: [] });
+      const draftId = String(mergedDraft.actions[0]?.compensation?.args?.draft_id ?? "");
+      expect(draftId).toBeTruthy();
+
+      const sendPatch1 = await client.createSendPatch(draftId);
+      expect(sendPatch1.title).toBe("Send reply to Neha");
+      expect(sendPatch1.status).toBe("proposed");
+      expect(sendPatch1.isSample).toBe(expectedIsSample);
+      expect(sendPatch1.actions[0]?.tool).toBe("mail_schedule_send");
+      expect(sendPatch1.actions[0]?.risk).toBe("irreversible");
+      expect(sendPatch1.actions[0]?.policy.decision).toBe("ask");
+      expect(await client.getPatchSettle(sendPatch1.id)).toEqual([]);
+
+      await expect(
+        client.mergePatch(sendPatch1.id, { approvedActionIds: [] })
+      ).rejects.toMatchObject({
+        status: 400,
+        code: "APPROVAL_REQUIRED",
+      });
+
+      const sendMerged1 = await client.mergePatch(sendPatch1.id, {
+        approvedActionIds: [sendPatch1.actions[0]!.id],
+      });
+      expect(sendMerged1.status).toBe("merged");
+
+      const scheduled1 = await client.getPatchSettle(sendPatch1.id);
+      expect(scheduled1).toHaveLength(1);
+      expect(scheduled1[0]).toMatchObject({
+        draftId,
+        state: "scheduled",
+        windowSeconds: 20,
+        remainingSeconds: 20,
+        simulated: true,
+        isSample: expectedIsSample,
+      });
+
+      await expect(client.createSendPatch(draftId)).rejects.toMatchObject({
+        status: 409,
+        code: "DRAFT_ALREADY_SCHEDULED",
+      });
+
+      await vi.advanceTimersByTimeAsync(5000);
+      const reverted1 = await client.revertPatch(sendPatch1.id);
+      expect(reverted1.status).toBe("reverted");
+      const cancelled1 = await client.getPatchSettle(sendPatch1.id);
+      expect(cancelled1[0]).toMatchObject({
+        draftId,
+        state: "cancelled",
+        remainingSeconds: 0,
+        isSample: expectedIsSample,
+      });
+
+      // Cancelled draft returns to normal state and can be prepared & scheduled again
+      const sendPatch2 = await client.createSendPatch(draftId);
+      expect(sendPatch2.id).not.toBe(sendPatch1.id);
+      await client.mergePatch(sendPatch2.id, {
+        approvedActionIds: [sendPatch2.actions[0]!.id],
+      });
+
+      await vi.advanceTimersByTimeAsync(21_000);
+      const finalized = await client.getPatchSettle(sendPatch2.id);
+      expect(finalized[0]).toMatchObject({
+        draftId,
+        state: "sent",
+        remainingSeconds: 0,
+        windowSeconds: 20,
+        isSample: expectedIsSample,
+      });
+
+      await expect(client.revertPatch(sendPatch2.id)).rejects.toMatchObject({
+        status: 409,
+        code: "SETTLE_ALREADY_SENT",
+        message: "It was already sent. This can no longer be undone.",
+      });
+
+      const auditEvents = new Set((await client.getAudit()).entries.map((e) => e.event));
+      for (const expected of [
+        "patch.proposed",
+        "settle.scheduled",
+        "settle.cancelled",
+        "settle.sent",
+        "patch.reverted",
+      ]) {
+        expect(auditEvents.has(expected)).toBe(true);
+      }
     });
   });
 }

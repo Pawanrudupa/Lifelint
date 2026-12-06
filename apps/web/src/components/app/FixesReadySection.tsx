@@ -2,12 +2,17 @@
 
 import React, { useMemo } from "react";
 import Link from "next/link";
-import type { ChangeSet, Risk, Violation } from "@contracts/types";
+import type { ChangeSet, Risk, SettleSendStatus, Violation } from "@contracts/types";
+import { SettleCountdown } from "@/components/app/SettleCountdown";
+import { Button } from "@/components/ui/Button";
 import {
   describePatchPlanPosition,
   orderPatchesInPlanOrder,
   summarisePatch,
 } from "@/lib/patch-text";
+import { findActiveOrSentSendPatches, findMergedDrafts } from "@/lib/settle";
+
+const EMPTY_SETTLE_MAP: Readonly<Record<string, readonly SettleSendStatus[]>> = {};
 
 function formatRiskSummary(riskCounts: Readonly<Record<Risk, number>>): string {
   const parts: string[] = [];
@@ -21,19 +26,49 @@ function formatRiskSummary(riskCounts: Readonly<Record<Risk, number>>): string {
 interface FixesReadySectionProps {
   patches: readonly ChangeSet[];
   violations: readonly Violation[];
+  settleByPatchId?: Readonly<Record<string, readonly SettleSendStatus[]>>;
+  settleReceiptMsByPatchId?: Readonly<Record<string, number>>;
+  settleOutcomeMessageByPatchId?: Readonly<Record<string, string>>;
+  preparingSendDraftId?: string | null;
+  cancellingPatchId?: string | null;
+  onPrepareSend?: (draftId: string) => void;
+  onRefreshSettle?: (patchId: string) => Promise<unknown>;
+  onCancelSend?: (patchId: string) => Promise<boolean>;
 }
 
-export function FixesReadySection({ patches, violations }: FixesReadySectionProps) {
+export function FixesReadySection({
+  patches,
+  violations,
+  settleByPatchId = EMPTY_SETTLE_MAP,
+  settleReceiptMsByPatchId = {},
+  settleOutcomeMessageByPatchId = {},
+  preparingSendDraftId = null,
+  cancellingPatchId = null,
+  onPrepareSend,
+  onRefreshSettle,
+  onCancelSend,
+}: FixesReadySectionProps) {
   void violations;
   const proposedPatches = useMemo(
     () => patches.filter((patch) => patch.status === "proposed"),
     [patches]
   );
   const ordered = useMemo(() => orderPatchesInPlanOrder(proposedPatches), [proposedPatches]);
+  const mergedDrafts = useMemo(
+    () => findMergedDrafts(patches, settleByPatchId),
+    [patches, settleByPatchId]
+  );
+  const activeOrSentSends = useMemo(
+    () => findActiveOrSentSendPatches(patches, settleByPatchId),
+    [patches, settleByPatchId]
+  );
 
-  if (ordered.length === 0) {
+  if (ordered.length === 0 && mergedDrafts.length === 0 && activeOrSentSends.length === 0) {
     return null;
   }
+
+  const hasProposed = ordered.length > 0;
+  const secondaryCount = activeOrSentSends.length + mergedDrafts.length;
 
   return (
     <section
@@ -43,85 +78,194 @@ export function FixesReadySection({ patches, violations }: FixesReadySectionProp
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="fixes-ready-heading" className="font-serif text-2xl leading-tight text-ink">
-          Fixes ready to review
+          {hasProposed ? "Fixes ready to review" : "Email replies"}
         </h2>
         <span className="font-mono text-xs text-ink/80">
-          {ordered.length} {ordered.length === 1 ? "fix" : "fixes"} ready
+          {hasProposed
+            ? `${ordered.length} ${ordered.length === 1 ? "fix" : "fixes"} ready`
+            : `${secondaryCount} ${secondaryCount === 1 ? "reply" : "replies"}`}
         </span>
       </div>
 
-      <p className="mt-1.5 text-[15px] text-ink/85">
-        Ordered by plan sequence. Fix 1 starts from your current week; later fixes assume earlier
-        ones are merged first.
-      </p>
+      {hasProposed ? (
+        <>
+          <p className="mt-1.5 text-[15px] text-ink/85">
+            Ordered by plan sequence. Fix 1 starts from your current week; later fixes assume
+            earlier ones are merged first.
+          </p>
 
-      <ul aria-label="Fixes ready to review" className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
-        {ordered.map((patch) => {
-          const stats = summarisePatch(patch);
-          const planPos = describePatchPlanPosition(patch, ordered);
-          const riskSummary = formatRiskSummary(stats.riskCounts);
-          const href = `/app/patch/${encodeURIComponent(patch.id)}`;
+          <ul
+            aria-label="Fixes ready to review"
+            className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2"
+          >
+            {ordered.map((patch) => {
+              const stats = summarisePatch(patch);
+              const planPos = describePatchPlanPosition(patch, ordered);
+              const riskSummary = formatRiskSummary(stats.riskCounts);
+              const href = `/app/patch/${encodeURIComponent(patch.id)}`;
 
-          return (
-            <li key={patch.id} className="text-[15px]">
-              <article
-                data-patch-card={patch.id}
-                className="care-label relative flex h-full flex-col justify-between bg-cotton p-4 pl-5 text-ink has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-apricot-deep has-[a:focus-visible]:ring-offset-1 has-[a:focus-visible]:ring-offset-paper"
-              >
-                <div>
-                  <span
-                    data-testid={`patch-card-position-${patch.id}`}
-                    className="mb-1 inline-block font-mono text-xs font-semibold text-apricot-deep"
+              return (
+                <li key={patch.id} className="text-[15px]">
+                  <article
+                    data-patch-card={patch.id}
+                    className="care-label relative flex h-full flex-col justify-between bg-cotton p-4 pl-5 text-ink has-[a:focus-visible]:ring-2 has-[a:focus-visible]:ring-apricot-deep has-[a:focus-visible]:ring-offset-1 has-[a:focus-visible]:ring-offset-paper"
                   >
-                    {planPos.positionLabel}
-                  </span>
-                  <h3 className="font-serif text-xl leading-snug text-ink">
-                    <Link
-                      href={href}
-                      className="stitched-link font-serif text-xl text-ink focus:outline-none after:absolute after:inset-0"
-                    >
-                      {patch.title}
-                    </Link>
-                  </h3>
-                  <p className="mt-1.5 text-[15px] leading-snug text-ink/85">{patch.summary}</p>
-                  <p
-                    data-testid={`patch-card-verification-${patch.id}`}
-                    className="mt-2 border-l-2 border-healed/60 pl-2.5 text-[15px] leading-snug text-ink"
-                  >
-                    {planPos.verificationSentence}
-                  </p>
-                </div>
+                    <div>
+                      <span
+                        data-testid={`patch-card-position-${patch.id}`}
+                        className="mb-1 inline-block font-mono text-xs font-semibold text-apricot-deep"
+                      >
+                        {planPos.positionLabel}
+                      </span>
+                      <h3 className="font-serif text-xl leading-snug text-ink">
+                        <Link
+                          href={href}
+                          className="stitched-link font-serif text-xl text-ink focus:outline-none after:absolute after:inset-0"
+                        >
+                          {patch.title}
+                        </Link>
+                      </h3>
+                      <p className="mt-1.5 text-[15px] leading-snug text-ink/85">{patch.summary}</p>
+                      <p
+                        data-testid={`patch-card-verification-${patch.id}`}
+                        className="mt-2 border-l-2 border-healed/60 pl-2.5 text-[15px] leading-snug text-ink"
+                      >
+                        {planPos.verificationSentence}
+                      </p>
+                    </div>
 
-                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-dashed border-thread pt-3 font-mono text-xs">
-                  <span className="rounded border border-ink/25 bg-paper px-2 py-0.5 text-ink">
-                    {stats.actionCount} {stats.actionCount === 1 ? "action" : "actions"}
-                  </span>
-                  <span
-                    className={
-                      stats.approvalNeededCount > 0
-                        ? "rounded border border-ink/45 bg-apricot-wash px-2 py-0.5 font-semibold text-ink"
-                        : "rounded border border-ink/25 bg-paper px-2 py-0.5 text-ink"
-                    }
-                  >
-                    {stats.approvalNeededCount} needs your OK
-                  </span>
-                  <span className="rounded border border-healed/55 bg-paper px-2 py-0.5 font-medium text-healed">
-                    Score {stats.scoreBefore} to {stats.scoreAfter}
-                  </span>
-                  <span className="rounded border border-ink/25 bg-paper px-2 py-0.5 text-ink">
-                    {riskSummary}
-                  </span>
-                  {stats.deniedCount > 0 ? (
-                    <span className="rounded border border-snag/55 bg-paper px-2 py-0.5 font-semibold text-snag">
-                      {stats.deniedCount} blocked
-                    </span>
-                  ) : null}
-                </div>
-              </article>
-            </li>
-          );
-        })}
-      </ul>
+                    <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-dashed border-thread pt-3 font-mono text-xs">
+                      <span className="rounded border border-ink/25 bg-paper px-2 py-0.5 text-ink">
+                        {stats.actionCount} {stats.actionCount === 1 ? "action" : "actions"}
+                      </span>
+                      <span
+                        className={
+                          stats.approvalNeededCount > 0
+                            ? "rounded border border-ink/45 bg-apricot-wash px-2 py-0.5 font-semibold text-ink"
+                            : "rounded border border-ink/25 bg-paper px-2 py-0.5 text-ink"
+                        }
+                      >
+                        {stats.approvalNeededCount} needs your OK
+                      </span>
+                      <span className="rounded border border-healed/55 bg-paper px-2 py-0.5 font-medium text-healed">
+                        Score {stats.scoreBefore} to {stats.scoreAfter}
+                      </span>
+                      <span className="rounded border border-ink/25 bg-paper px-2 py-0.5 text-ink">
+                        {riskSummary}
+                      </span>
+                      {stats.deniedCount > 0 ? (
+                        <span className="rounded border border-snag/55 bg-paper px-2 py-0.5 font-semibold text-snag">
+                          {stats.deniedCount} blocked
+                        </span>
+                      ) : null}
+                    </div>
+                  </article>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      ) : null}
+
+      {activeOrSentSends.length > 0 ? (
+        <div
+          data-testid="fixes-send-status-section"
+          className={hasProposed ? "mt-6 border-t border-ink/15 pt-5" : "mt-4"}
+        >
+          <h3 className="font-serif text-xl leading-snug text-ink">Send status</h3>
+          <ul
+            aria-label="Scheduled and sent replies"
+            className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2"
+          >
+            {activeOrSentSends.map(({ patch, settle }) => (
+              <li key={patch.id} data-send-card={patch.id} className="text-[15px]">
+                <article className="flex h-full flex-col justify-between rounded-xl border-2 border-ink bg-cotton p-4 text-ink shadow-print">
+                  <div>
+                    <h4 className="font-serif text-xl leading-snug text-ink">{patch.title}</h4>
+                    <SettleCountdown
+                      patchId={patch.id}
+                      settle={settle}
+                      receivedAtMonotonic={settleReceiptMsByPatchId[patch.id] ?? null}
+                      outcomeMessage={settleOutcomeMessageByPatchId[patch.id] ?? null}
+                      isCancelling={cancellingPatchId === patch.id}
+                      onRefreshSettle={onRefreshSettle}
+                      onCancelSend={onCancelSend}
+                      reviewHref={`/app/patch/${encodeURIComponent(patch.id)}`}
+                      showAuditLink
+                      variant="card"
+                    />
+                  </div>
+                </article>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+
+      {mergedDrafts.length > 0 ? (
+        <div
+          data-testid="fixes-send-reply-section"
+          className={
+            hasProposed || activeOrSentSends.length > 0
+              ? "mt-6 border-t border-ink/15 pt-5"
+              : "mt-4"
+          }
+        >
+          <h3 className="font-serif text-xl leading-snug text-ink">Send reply</h3>
+          <ul
+            aria-label="Draft replies ready to send"
+            className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2"
+          >
+            {mergedDrafts.map((draft) => {
+              const isPreparing = preparingSendDraftId === draft.draftId;
+              return (
+                <li
+                  key={draft.draftId}
+                  data-draft-card={draft.draftId}
+                  data-draft-patch={draft.patch.id}
+                  className="text-[15px]"
+                >
+                  <article className="flex h-full flex-col justify-between gap-3 rounded-xl border-2 border-ink bg-cotton p-4 text-ink shadow-print">
+                    <div>
+                      <span className="mb-1 inline-block font-mono text-xs font-semibold text-apricot-deep">
+                        Draft saved
+                      </span>
+                      <h4 className="font-serif text-xl leading-snug text-ink">
+                        {draft.patch.title}
+                      </h4>
+                      {draft.subject ? (
+                        <p className="mt-1 text-[15px] leading-snug text-ink/85">
+                          Subject: {draft.subject}
+                        </p>
+                      ) : null}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 border-t border-dashed border-thread pt-3">
+                      <Button
+                        type="button"
+                        tone="primary"
+                        size="sm"
+                        data-testid={`prepare-send-btn-${draft.draftId}`}
+                        disabled={preparingSendDraftId !== null}
+                        aria-busy={isPreparing}
+                        onClick={() => onPrepareSend?.(draft.draftId)}
+                      >
+                        {isPreparing ? "Preparing..." : "Prepare to send"}
+                      </Button>
+                      <Link
+                        href={`/app/patch/${encodeURIComponent(draft.patch.id)}`}
+                        className="stitched-link text-[15px] font-semibold"
+                      >
+                        Review draft
+                      </Link>
+                    </div>
+                  </article>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
     </section>
   );
 }

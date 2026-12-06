@@ -26,6 +26,7 @@ import {
 } from "@/lib/api";
 import { getSupersededRedirectTarget, patchForViolation } from "@/lib/patch-text";
 import { SCAN_ACTIVE_STATUS_LABEL } from "@/lib/scan-machine";
+import { SETTLE_ALREADY_SENT_MESSAGE, findMergedDraftIds } from "@/lib/settle";
 import { TOAST_AUTO_DISMISS_MS, createLoomStore } from "@/store/loomStore";
 
 function createDeferred<T>() {
@@ -964,5 +965,105 @@ describe("loomStore", () => {
     expect(queueHtml).toContain('data-patch-card="p_006"');
     expect(queueHtml).not.toContain('data-patch-card="p_002"');
     expect(queueHtml).not.toContain('data-patch-card="p_001"');
+  });
+
+  it("manages send-patch preparation, settle reload truth, in-window cancel restoring draft, and 409 SETTLE_ALREADY_SENT race", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-05T14:00:00.000Z"));
+    const client = new FixtureClient({ latencyMs: 0, initialScanned: true });
+    const store = createLoomStore({ client });
+    await store.getState().loadWorkspace();
+
+    // Merge p_005 draft patch -> draft becomes eligible for "Prepare to send"
+    expect(await store.getState().mergePatch("p_005", { approvedActionIds: [] })).toBe(true);
+    const eligibleDraftIds = findMergedDraftIds(
+      store.getState().patches,
+      store.getState().settleByPatchId
+    );
+    expect(eligibleDraftIds).toEqual(["dr_fx_p_005_a_1"]);
+    const draftId = eligibleDraftIds[0]!;
+
+    // prepareSendPatch tracks preparingSendDraftId while pending and blocks double click
+    const deferredSend = createDeferred<Awaited<ReturnType<typeof client.createSendPatch>>>();
+    const origCreateSend = client.createSendPatch.bind(client);
+    const createSendSpy = vi
+      .spyOn(client, "createSendPatch")
+      .mockImplementationOnce(() => deferredSend.promise);
+
+    const pPrepare = store.getState().prepareSendPatch(draftId);
+    expect(store.getState().preparingSendDraftId).toBe(draftId);
+    expect(await store.getState().prepareSendPatch(draftId)).toBeNull();
+    expect(createSendSpy).toHaveBeenCalledTimes(1);
+
+    deferredSend.resolve(await origCreateSend(draftId));
+    const sendPatch1 = await pPrepare;
+    expect(sendPatch1?.title).toBe("Send reply to Neha");
+    expect(store.getState().preparingSendDraftId).toBeNull();
+    // Draft is locked while proposed send patch exists
+    expect(findMergedDraftIds(store.getState().patches, store.getState().settleByPatchId)).toEqual(
+      []
+    );
+
+    // Merge send patch -> settle status and monotonic receipt timestamp stored
+    expect(
+      await store.getState().mergePatch(sendPatch1!.id, {
+        approvedActionIds: [sendPatch1!.actions[0]!.id],
+      })
+    ).toBe(true);
+    expect(store.getState().settleByPatchId[sendPatch1!.id]?.[0]?.state).toBe("scheduled");
+    expect(store.getState().settleReceiptMsByPatchId[sendPatch1!.id]).toEqual(expect.any(Number));
+
+    // Reloading workspace on a fresh store fetches server settle truth for merged send patches
+    const reloadedStore = createLoomStore({ client });
+    await reloadedStore.getState().loadWorkspace();
+    expect(reloadedStore.getState().settleByPatchId[sendPatch1!.id]?.[0]?.state).toBe("scheduled");
+    expect(reloadedStore.getState().settleReceiptMsByPatchId[sendPatch1!.id]).toEqual(
+      expect.any(Number)
+    );
+
+    // Cancel inside window tracks cancellingPatchId, reverts patch, sets settle cancelled, and restores draft
+    await vi.advanceTimersByTimeAsync(4000);
+    const deferredCancel = createDeferred<Awaited<ReturnType<typeof client.revertPatch>>>();
+    const origRevert = client.revertPatch.bind(client);
+    vi.spyOn(client, "revertPatch").mockImplementationOnce(() => deferredCancel.promise);
+
+    const pCancel = store.getState().cancelScheduledSend(sendPatch1!.id);
+    expect(store.getState().cancellingPatchId).toBe(sendPatch1!.id);
+    expect(await store.getState().cancelScheduledSend(sendPatch1!.id)).toBe(false);
+
+    deferredCancel.resolve(await origRevert(sendPatch1!.id));
+    expect(await pCancel).toBe(true);
+    expect(store.getState().cancellingPatchId).toBeNull();
+    expect(store.getState().patches.find((p) => p.id === sendPatch1!.id)?.status).toBe("reverted");
+    expect(store.getState().settleByPatchId[sendPatch1!.id]?.[0]?.state).toBe("cancelled");
+    expect(store.getState().errorMessage).toBeNull();
+    expect(findMergedDraftIds(store.getState().patches, store.getState().settleByPatchId)).toEqual([
+      draftId,
+    ]);
+
+    // Reschedule, advance past settle window without polling first, then cancel -> 409 SETTLE_ALREADY_SENT race
+    const sendPatch2 = await store.getState().prepareSendPatch(draftId);
+    expect(sendPatch2).not.toBeNull();
+    expect(
+      await store.getState().mergePatch(sendPatch2!.id, {
+        approvedActionIds: [sendPatch2!.actions[0]!.id],
+      })
+    ).toBe(true);
+    expect(store.getState().settleByPatchId[sendPatch2!.id]?.[0]?.state).toBe("scheduled");
+
+    await vi.advanceTimersByTimeAsync(25_000);
+    const raceOk = await store.getState().cancelScheduledSend(sendPatch2!.id);
+    expect(raceOk).toBe(false);
+    expect(store.getState().cancellingPatchId).toBeNull();
+    expect(store.getState().settleByPatchId[sendPatch2!.id]?.[0]?.state).toBe("sent");
+    expect(store.getState().settleOutcomeMessageByPatchId[sendPatch2!.id]).toBe(
+      SETTLE_ALREADY_SENT_MESSAGE
+    );
+    expect(store.getState().mergeError).toBeNull();
+    expect(store.getState().errorMessage).toBeNull();
+    expect(store.getState().toast).toBeNull();
+    expect(findMergedDraftIds(store.getState().patches, store.getState().settleByPatchId)).toEqual(
+      []
+    );
   });
 });

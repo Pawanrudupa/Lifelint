@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo } from "react";
+import { useRouter } from "next/navigation";
 import cn from "clsx";
 import { CareLabel } from "@/components/CareLabel";
 import { SnagKnotMark } from "@/components/RisoIllustrations";
@@ -27,6 +28,7 @@ function syncUrlWeek(weekKey: string, mode: "push" | "replace"): void {
 }
 
 export function AppLoomView() {
+  const router = useRouter();
   const hasScanned = useLoomStore((s) => s.hasScanned);
   const scanStatus = useLoomStore((s) => s.scanStatus);
   const scanStepIndex = useLoomStore((s) => s.scanStepIndex);
@@ -52,6 +54,14 @@ export function AppLoomView() {
   const goToThisWeek = useLoomStore((s) => s.goToThisWeek);
   const goToWeekContaining = useLoomStore((s) => s.goToWeekContaining);
   const cancelScanStream = useLoomStore((s) => s.cancelScanStream);
+  const settleByPatchId = useLoomStore((s) => s.settleByPatchId);
+  const settleReceiptMsByPatchId = useLoomStore((s) => s.settleReceiptMsByPatchId);
+  const settleOutcomeMessageByPatchId = useLoomStore((s) => s.settleOutcomeMessageByPatchId);
+  const preparingSendDraftId = useLoomStore((s) => s.preparingSendDraftId);
+  const cancellingPatchId = useLoomStore((s) => s.cancellingPatchId);
+  const prepareSendPatch = useLoomStore((s) => s.prepareSendPatch);
+  const fetchPatchSettle = useLoomStore((s) => s.fetchPatchSettle);
+  const cancelScheduledSend = useLoomStore((s) => s.cancelScheduledSend);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -159,6 +169,16 @@ export function AppLoomView() {
       syncUrlWeek(loomStore.getState().selectedWeek, "push");
     }
   }, [goToNextWeek]);
+
+  const handlePrepareSend = useCallback(
+    async (draftId: string) => {
+      const created = await prepareSendPatch(draftId);
+      if (created) {
+        router.push(`/app/patch/${encodeURIComponent(created.id)}`);
+      }
+    },
+    [prepareSendPatch, router]
+  );
 
   const handleShowViolationWeek = useCallback(
     async (violation: PlacedSnag["violation"]) => {
@@ -346,8 +366,19 @@ export function AppLoomView() {
                 }}
               />
 
-              {hasScanned && proposedPatches.length > 0 ? (
-                <FixesReadySection patches={proposedPatches} violations={violations} />
+              {hasScanned ? (
+                <FixesReadySection
+                  patches={patches}
+                  violations={violations}
+                  settleByPatchId={settleByPatchId}
+                  settleReceiptMsByPatchId={settleReceiptMsByPatchId}
+                  settleOutcomeMessageByPatchId={settleOutcomeMessageByPatchId}
+                  preparingSendDraftId={preparingSendDraftId}
+                  cancellingPatchId={cancellingPatchId}
+                  onPrepareSend={(draftId) => void handlePrepareSend(draftId)}
+                  onRefreshSettle={fetchPatchSettle}
+                  onCancelSend={cancelScheduledSend}
+                />
               ) : null}
             </div>
 
@@ -366,9 +397,18 @@ export function AppLoomView() {
           </div>
         ) : hasScanned ? (
           <div className="mt-5 space-y-5">
-            {proposedPatches.length > 0 ? (
-              <FixesReadySection patches={proposedPatches} violations={violations} />
-            ) : null}
+            <FixesReadySection
+              patches={patches}
+              violations={violations}
+              settleByPatchId={settleByPatchId}
+              settleReceiptMsByPatchId={settleReceiptMsByPatchId}
+              settleOutcomeMessageByPatchId={settleOutcomeMessageByPatchId}
+              preparingSendDraftId={preparingSendDraftId}
+              cancellingPatchId={cancellingPatchId}
+              onPrepareSend={(draftId) => void handlePrepareSend(draftId)}
+              onRefreshSettle={fetchPatchSettle}
+              onCancelSend={cancelScheduledSend}
+            />
             <SnagRail
               hasScanned={hasScanned}
               snags={snagPlacement?.snags ?? []}

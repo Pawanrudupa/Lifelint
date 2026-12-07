@@ -10,9 +10,14 @@ import type {
   PolicyResult,
 } from "@contracts/types";
 import { CareLabel } from "@/components/CareLabel";
-import { NeedleSvg, SnagKnotMark } from "@/components/RisoIllustrations";
+import { NeedleSvg, SeamRipperSvg, SnagKnotMark } from "@/components/RisoIllustrations";
 import { PolicyBadge, RiskBadge } from "@/components/app/PatchBadges";
-import { getMergeThreadProgress, type MergeVisualPhase } from "@/lib/merge-animation";
+import {
+  getMergeThreadProgress,
+  getUndoThreadProgress,
+  type MergeVisualPhase,
+  type UndoVisualPhase,
+} from "@/lib/merge-animation";
 import { applyEditsToAction, describeActionEditDiff, isActionEditable } from "@/lib/patch-edits";
 import { describeAction, describePolicy, orderPatchActions } from "@/lib/patch-text";
 
@@ -26,6 +31,8 @@ interface StitchPlanProps {
   approvedActionIds: readonly string[];
   mergeVisualPhase?: MergeVisualPhase;
   activeStitchStepIndex?: number | null;
+  undoVisualPhase?: UndoVisualPhase;
+  activeUnpickStepIndex?: number | null;
   reducedMotion?: boolean;
   controlsDisabled?: boolean;
   onToggleActionApproval: (actionId: string, approved: boolean) => void;
@@ -49,6 +56,8 @@ export function StitchPlan({
   approvedActionIds,
   mergeVisualPhase = "idle",
   activeStitchStepIndex = null,
+  undoVisualPhase = "idle",
+  activeUnpickStepIndex = null,
   reducedMotion = false,
   controlsDisabled = false,
   onToggleActionApproval,
@@ -80,21 +89,44 @@ export function StitchPlan({
           ? "holding"
           : "idle";
 
-  const isHealedAll = resolvedPhase === "healed" || resolvedPhase === "merged";
+  const resolvedUndoPhase: UndoVisualPhase =
+    undoVisualPhase !== "idle"
+      ? undoVisualPhase
+      : patch.status === "reverted"
+        ? "reverted"
+        : "idle";
+  const isUndoAnimating =
+    resolvedUndoPhase === "unpicking" ||
+    resolvedUndoPhase === "holding" ||
+    resolvedUndoPhase === "unpicked";
+  const isReverted =
+    patch.status === "reverted" ||
+    resolvedUndoPhase === "unpicked" ||
+    resolvedUndoPhase === "reverted";
+
+  const isHealedAll =
+    !isReverted && !isUndoAnimating && (resolvedPhase === "healed" || resolvedPhase === "merged");
   const isAnimating =
     resolvedPhase === "stitching" || resolvedPhase === "holding" || resolvedPhase === "healed";
-  const showNeedle = !reducedMotion && isAnimating && orderedActions.length > 0;
-  const threadProgress = getMergeThreadProgress(
-    orderedActions.length,
-    activeStitchStepIndex,
-    resolvedPhase
-  );
+  const showNeedle = !reducedMotion && !isUndoAnimating && isAnimating && orderedActions.length > 0;
+  const showRipper = !reducedMotion && isUndoAnimating && orderedActions.length > 0;
+  const threadProgress =
+    resolvedUndoPhase !== "idle"
+      ? getUndoThreadProgress(orderedActions.length, activeUnpickStepIndex, resolvedUndoPhase)
+      : getMergeThreadProgress(orderedActions.length, activeStitchStepIndex, resolvedPhase);
 
   useLayoutEffect(() => {
-    if (!showNeedle || orderedActions.length === 0) return;
-    const targetIdx = isHealedAll
-      ? orderedActions.length - 1
-      : Math.max(0, Math.min(orderedActions.length - 1, activeStitchStepIndex ?? 0));
+    if ((!showNeedle && !showRipper) || orderedActions.length === 0) return;
+    const targetIdx = showRipper
+      ? resolvedUndoPhase === "unpicked"
+        ? 0
+        : Math.max(
+            0,
+            Math.min(orderedActions.length - 1, activeUnpickStepIndex ?? orderedActions.length - 1)
+          )
+      : isHealedAll
+        ? orderedActions.length - 1
+        : Math.max(0, Math.min(orderedActions.length - 1, activeStitchStepIndex ?? 0));
     const targetAction = orderedActions[targetIdx];
     const containerEl = containerRef.current;
     const knotEl = targetAction ? knotRefs.current[targetAction.id] : null;
@@ -102,33 +134,43 @@ export function StitchPlan({
       const offset = knotEl.getBoundingClientRect().top - containerEl.getBoundingClientRect().top;
       setNeedleY(Math.max(0, Math.round(offset - 3)));
     }
-  }, [activeStitchStepIndex, isHealedAll, orderedActions, showNeedle]);
+  }, [
+    activeStitchStepIndex,
+    activeUnpickStepIndex,
+    isHealedAll,
+    orderedActions,
+    resolvedUndoPhase,
+    showNeedle,
+    showRipper,
+  ]);
 
   const askActions = effectivePairs.filter((pair) => pair.effectivePolicy.decision === "ask");
   const remainingApprovals = askActions.filter((pair) => !approvedSet.has(pair.orig.id)).length;
-  const isReverted = patch.status === "reverted";
   const isSend = orderedActions.some((action) => action.tool === "mail_schedule_send");
-  const actionsLocked = controlsDisabled || patch.status !== "proposed" || isAnimating;
+  const actionsLocked =
+    controlsDisabled || patch.status !== "proposed" || isAnimating || isUndoAnimating;
 
   const approvalsSummaryText = isReverted
     ? isSend
       ? "Cancelled before sending. Nothing was sent."
       : "Undone with the seam ripper. No changes remain applied."
-    : isHealedAll
-      ? isSend
-        ? "Send fix merged. Check send status above."
-        : "Merged into your week. All steps completed."
-      : askActions.length === 0
-        ? "No extra approvals needed for this fix."
-        : remainingApprovals > 0
-          ? `${remainingApprovals} ${remainingApprovals === 1 ? "approval" : "approvals"} still needed before merging.`
-          : "0 approvals left. All required checks confirmed.";
+    : isUndoAnimating
+      ? "Unpicking stitched steps with the seam ripper..."
+      : isHealedAll
+        ? isSend
+          ? "Send fix merged. Check send status above."
+          : "Merged into your week. All steps completed."
+        : askActions.length === 0
+          ? "No extra approvals needed for this fix."
+          : remainingApprovals > 0
+            ? `${remainingApprovals} ${remainingApprovals === 1 ? "approval" : "approvals"} still needed before merging.`
+            : "0 approvals left. All required checks confirmed.";
 
   return (
     <section
       aria-labelledby="stitch-plan-heading"
       data-testid="stitch-plan"
-      data-stitch-phase={resolvedPhase}
+      data-stitch-phase={resolvedUndoPhase !== "idle" ? resolvedUndoPhase : resolvedPhase}
       className="rounded-xl border-2 border-ink bg-paper p-5 shadow-print sm:p-6"
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-ink/15 pb-3">
@@ -184,6 +226,23 @@ export function StitchPlan({
             </div>
           </div>
         ) : null}
+        {showRipper ? (
+          <div
+            aria-hidden="true"
+            data-testid="undo-seam-ripper-tool"
+            data-ripper-step={
+              resolvedUndoPhase === "unpicked"
+                ? 0
+                : (activeUnpickStepIndex ?? Math.max(0, orderedActions.length - 1))
+            }
+            className="pointer-events-none absolute left-0 top-0 z-20 transition-transform duration-300 ease-out motion-reduce:transition-none"
+            style={{ transform: `translate3d(-2px, ${needleY}px, 0)` }}
+          >
+            <div className="inline-flex h-8 w-8 items-center justify-center rounded-full border-2 border-ink bg-paper shadow-print">
+              <SeamRipperSvg className="h-5 w-5" />
+            </div>
+          </div>
+        ) : null}
 
         <ol aria-label="Stitch plan" data-testid="stitch-plan-list" className="relative space-y-4">
           {effectivePairs.map(
@@ -193,12 +252,25 @@ export function StitchPlan({
               const isDenied = policyInfo.decision === "deny";
               const needsApproval = policyInfo.decision === "ask";
               const isApproved = approvedSet.has(orig.id);
-              const isStepCompensated = orig.status === "compensated" || isReverted;
-              const isStepHealed = !isStepCompensated && (isHealedAll || orig.status === "done");
+              const isStepUnpicking =
+                (resolvedUndoPhase === "unpicking" || resolvedUndoPhase === "holding") &&
+                activeUnpickStepIndex === idx;
+              const isStepUnpicked =
+                isReverted ||
+                ((resolvedUndoPhase === "unpicking" || resolvedUndoPhase === "holding") &&
+                  activeUnpickStepIndex !== null &&
+                  idx > activeUnpickStepIndex);
+              const isStepCompensated = orig.status === "compensated" || isStepUnpicked;
+              const isStepHealed =
+                !isStepCompensated &&
+                !isStepUnpicking &&
+                (isHealedAll || isUndoAnimating || orig.status === "done");
               const isStepStitching =
+                !isUndoAnimating &&
                 (resolvedPhase === "stitching" || resolvedPhase === "holding") &&
                 activeStitchStepIndex === idx;
               const isStepThreaded =
+                !isUndoAnimating &&
                 (resolvedPhase === "stitching" || resolvedPhase === "holding") &&
                 activeStitchStepIndex !== null &&
                 idx < activeStitchStepIndex;
@@ -226,11 +298,15 @@ export function StitchPlan({
                     data-stitch-state={
                       isStepHealed
                         ? "healed"
-                        : isStepStitching
-                          ? "stitching"
-                          : isStepThreaded
-                            ? "threaded"
-                            : "idle"
+                        : isStepUnpicking
+                          ? "unpicking"
+                          : isStepUnpicked
+                            ? "reverted"
+                            : isStepStitching
+                              ? "stitching"
+                              : isStepThreaded
+                                ? "threaded"
+                                : "idle"
                     }
                     className={clsx(
                       "absolute left-[3px] top-4 flex h-6 w-6 items-center justify-center rounded-full border-2 transition-transform duration-200 motion-reduce:transition-none",
@@ -238,13 +314,15 @@ export function StitchPlan({
                         ? "border-snag bg-paper text-snag"
                         : isStepHealed
                           ? "border-ink bg-healed text-paper"
-                          : isStepStitching
+                          : isStepUnpicking
                             ? "scale-110 border-ink bg-apricot text-ink"
-                            : isStepThreaded
-                              ? "border-ink bg-apricot-wash text-ink"
-                              : needsApproval && isApproved
-                                ? "border-ink bg-healed text-paper"
-                                : "border-apricot-deep bg-paper text-apricot-deep"
+                            : isStepStitching
+                              ? "scale-110 border-ink bg-apricot text-ink"
+                              : isStepThreaded
+                                ? "border-ink bg-apricot-wash text-ink"
+                                : needsApproval && isApproved && !isStepUnpicked
+                                  ? "border-ink bg-healed text-paper"
+                                  : "border-apricot-deep bg-paper text-apricot-deep"
                     )}
                   >
                     {isDenied ? (

@@ -52,7 +52,7 @@ M1 backend core, M2 lint and fix, M3 safety and saga, M4 landing journey (commit
 - [x] B9 feat(patch): action edit drawer with validated inputs
 - [x] B10 feat(patch): merge flow with needle-and-thread animation driven by the server response, stale (409) and denial handling (merging changes the week, so the other patches become stale: after a merge, re-plan automatically; the next fix in the queue is the primary action)
 - [x] B11 feat(patch): settle countdown from the server due time, with cancel
-- [ ] B12 feat(patch): undo with the seam ripper and recovery messages for sent mail
+- [x] B12 feat(patch): undo with the seam ripper and recovery messages for sent mail
 - [ ] B12b feat(api): expose a read-only trusted people display map (id to name) and show real names in drafts, counterparties and audit entries (requires small backend route and contract change)
 - [ ] B13 feat(audit): audit page with chain status, actor filter and suspicious highlighting; fixture mode shows a "sample data" label
 - [ ] B14 feat(ux): empty, loading and error states in plain language

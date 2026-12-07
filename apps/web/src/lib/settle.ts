@@ -246,3 +246,107 @@ export function findActiveOrSentSendPatches(
   }
   return results;
 }
+
+export interface MergedPatchUndoLock {
+  locked: true;
+  reason: "sent" | "scheduled";
+  careLabel: "SENT MAIL CANNOT BE UNDONE" | "SCHEDULED SEND PENDING";
+  explanation: string;
+  recoveryHint: string;
+  sendPatchId: string | null;
+}
+
+/**
+ * Return lock info when a merged fix cannot currently be undone with the seam ripper
+ * because it sent mail or holds a draft queued in a settle window.
+ */
+export function getMergedPatchUndoLock(
+  patch: ChangeSet,
+  allPatches: readonly ChangeSet[],
+  settleByPatchId: Readonly<Record<string, readonly SettleSendStatus[]>> = {}
+): MergedPatchUndoLock | null {
+  if (patch.status !== "merged") {
+    return null;
+  }
+
+  if (isSendPatch(patch)) {
+    const primary = settleByPatchId[patch.id]?.[0] ?? null;
+    if (primary?.state === "sent") {
+      return {
+        locked: true,
+        reason: "sent",
+        careLabel: "SENT MAIL CANNOT BE UNDONE",
+        explanation: "This reply has already been sent, so the seam ripper cannot pull it back.",
+        recoveryHint:
+          "Send a follow-up note directly from your mail client if anything changed, and review the record in the audit trail.",
+        sendPatchId: patch.id,
+      };
+    }
+    return null;
+  }
+
+  for (const action of patch.actions) {
+    const draftId = getMergedDraftIdFromAction(action);
+    if (!draftId) continue;
+
+    const lockingSend = findActiveSendPatchForDraft(draftId, allPatches, settleByPatchId);
+    const settleFromPatch = lockingSend ? (settleByPatchId[lockingSend.id]?.[0] ?? null) : null;
+    let matchedState = settleFromPatch?.state ?? null;
+    let matchedSendPatchId = lockingSend?.id ?? null;
+
+    if (!matchedState) {
+      for (const [candidatePatchId, statuses] of Object.entries(settleByPatchId)) {
+        const candidatePatch = allPatches.find((item) => item.id === candidatePatchId);
+        if (
+          candidatePatch &&
+          (candidatePatch.status === "reverted" ||
+            candidatePatch.status === "superseded" ||
+            candidatePatch.status === "failed")
+        ) {
+          continue;
+        }
+        const hit = statuses.find(
+          (item) =>
+            item.draftId === draftId && (item.state === "sent" || item.state === "scheduled")
+        );
+        if (hit) {
+          matchedState = hit.state;
+          matchedSendPatchId = candidatePatchId;
+          break;
+        }
+      }
+    }
+
+    if (matchedState === "sent") {
+      return {
+        locked: true,
+        reason: "sent",
+        careLabel: "SENT MAIL CANNOT BE UNDONE",
+        explanation:
+          "The reply drafted by this fix has already been sent, so this fix cannot be undone with the seam ripper.",
+        recoveryHint:
+          "Send a follow-up email from your mail client if needed, or inspect the send record in the audit trail.",
+        sendPatchId: matchedSendPatchId,
+      };
+    }
+
+    if (
+      matchedState === "scheduled" ||
+      lockingSend?.status === "merged" ||
+      lockingSend?.status === "merging"
+    ) {
+      return {
+        locked: true,
+        reason: "scheduled",
+        careLabel: "SCHEDULED SEND PENDING",
+        explanation:
+          "This draft is currently queued in a settle window. Cancel the scheduled send before undoing this fix.",
+        recoveryHint:
+          "Open the scheduled send and click Cancel before the countdown ends if you want to pull it back.",
+        sendPatchId: matchedSendPatchId,
+      };
+    }
+  }
+
+  return null;
+}

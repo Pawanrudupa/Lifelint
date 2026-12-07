@@ -59,6 +59,8 @@ export function AppLoomView() {
   const settleOutcomeMessageByPatchId = useLoomStore((s) => s.settleOutcomeMessageByPatchId);
   const preparingSendDraftId = useLoomStore((s) => s.preparingSendDraftId);
   const cancellingPatchId = useLoomStore((s) => s.cancellingPatchId);
+  const revertingPatchId = useLoomStore((s) => s.revertingPatchId);
+  const revertPatch = useLoomStore((s) => s.revertPatch);
   const prepareSendPatch = useLoomStore((s) => s.prepareSendPatch);
   const fetchPatchSettle = useLoomStore((s) => s.fetchPatchSettle);
   const cancelScheduledSend = useLoomStore((s) => s.cancelScheduledSend);
@@ -375,9 +377,11 @@ export function AppLoomView() {
                   settleOutcomeMessageByPatchId={settleOutcomeMessageByPatchId}
                   preparingSendDraftId={preparingSendDraftId}
                   cancellingPatchId={cancellingPatchId}
+                  revertingPatchId={revertingPatchId}
                   onPrepareSend={(draftId) => void handlePrepareSend(draftId)}
                   onRefreshSettle={fetchPatchSettle}
                   onCancelSend={cancelScheduledSend}
+                  onRevertPatch={(targetId) => void revertPatch(targetId)}
                 />
               ) : null}
             </div>

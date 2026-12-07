@@ -398,7 +398,11 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
       "Sent. This can no longer be undone."
     );
     await expect(page.getByTestId("settle-audit-link")).toHaveAttribute("href", "/app/audit");
-    await expect(page.getByRole("button", { name: /undo|cancel/i })).toHaveCount(0);
+    await expect(page.getByTestId("settle-cancel-button")).toHaveCount(0);
+    await expect(page.getByTestId("sent-mail-recovery")).toContainText(
+      "SENT MAIL CANNOT BE UNDONE"
+    );
+    await expect(page.getByTestId("undo-seam-ripper-button")).toBeDisabled();
 
     await page.getByTestId("merge-back-to-loom-link").click();
     await expect(page).toHaveURL(/\/app$/);
@@ -424,7 +428,15 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
     await expect(page.getByTestId("settle-outcome-text")).toHaveText(
       "Sent. This can no longer be undone."
     );
-    await expect(page.getByRole("button", { name: /undo|cancel/i })).toHaveCount(0);
+    await expect(page.getByTestId("settle-cancel-button")).toHaveCount(0);
+    await expect(page.getByTestId("undo-seam-ripper-button")).toBeDisabled();
+
+    // Draft patch p_005 is also permanently locked against undo in SQLite after send.
+    await page.goto(`${webBaseUrl}/app/patch/p_005`, { waitUntil: "networkidle" });
+    await expect(page.getByTestId("sent-mail-recovery")).toContainText(
+      "SENT MAIL CANNOT BE UNDONE"
+    );
+    await expect(page.getByTestId("undo-seam-ripper-button")).toBeDisabled();
 
     await context.close();
   });
@@ -529,6 +541,90 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
     };
     expect(auditBody.chainValid).toBe(true);
     expect(auditBody.entries.some((e) => e.event === "settle.sent")).toBe(true);
+
+    await context.close();
+  });
+
+  test("live seam-ripper undo handles 409 recovery, >1s server wait, and persists reverted score 43 across reload", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+    });
+    const page = await context.newPage();
+
+    const resetRes = await fetch(`${apiBaseUrl}/api/seed/reset`, { method: "POST" });
+    expect(resetRes.ok).toBe(true);
+
+    await page.goto(`${webBaseUrl}/app`, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Scan my week" }).click();
+    await expect(page.getByRole("button", { name: "Scan my week" })).toBeEnabled({
+      timeout: 15_000,
+    });
+    await page.getByRole("button", { name: "Plan fixes" }).click();
+    await expect(page.getByTestId("fixes-ready-section")).toBeVisible({ timeout: 15_000 });
+
+    await page.locator('[data-patch-card="p_001"] a').click();
+    await expect(page).toHaveURL(/\/app\/patch\/p_001$/);
+    await expect(page.getByTestId("patch-week-preview")).toBeVisible({ timeout: 10_000 });
+    await page.getByTestId("merge-fix-button").click();
+    await expect(page.getByTestId("patch-merged-state")).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator("header").getByLabel(/Week health:/)).toHaveAttribute(
+      "aria-label",
+      "Week health: 67 out of 100"
+    );
+
+    // First attempt returns a transient 409 error -> calm inline recovery UI without losing state.
+    let revertCallCount = 0;
+    await page.route("**/api/patches/p_001/revert", async (route) => {
+      if (route.request().method() !== "POST") {
+        await route.continue();
+        return;
+      }
+      revertCallCount += 1;
+      if (revertCallCount === 1) {
+        await route.fulfill({
+          status: 409,
+          contentType: "application/json",
+          body: JSON.stringify({
+            error: { code: "REVERT_BLOCKED", message: "Revert temporarily blocked." },
+          }),
+        });
+        return;
+      }
+      // Second attempt holds >1s so "Waiting for the server..." renders cleanly before SQLite revert completes.
+      await new Promise((r) => setTimeout(r, 1250));
+      await route.continue();
+    });
+
+    await page.getByTestId("undo-seam-ripper-button").click();
+    await expect(page.getByTestId("patch-revert-error")).toBeVisible({ timeout: 5000 });
+    await expect(page.getByTestId("revert-recovery-refresh")).toBeVisible();
+
+    await page.getByTestId("undo-seam-ripper-button").click();
+    await expect(page.getByTestId("undo-waiting-server")).toHaveText("Waiting for the server...", {
+      timeout: 5000,
+    });
+    await expect(page.getByTestId("patch-reverted-state")).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId("patch-reverted-status")).toHaveText(
+      "Changes undone. Your week is back as it was."
+    );
+    await expect(page.locator("header").getByLabel(/Week health:/)).toHaveAttribute(
+      "aria-label",
+      "Week health: 43 out of 100"
+    );
+    await page.unroute("**/api/patches/p_001/revert");
+
+    // Hard reload verifies reverted status, 8 snags, and score 43 persisted in live SQLite.
+    await page.reload({ waitUntil: "networkidle" });
+    await expect(page.getByTestId("patch-reverted-state")).toBeVisible();
+    await expect(page.locator("header").getByLabel(/Week health:/)).toHaveAttribute(
+      "aria-label",
+      "Week health: 43 out of 100"
+    );
+    await page.getByTestId("reverted-back-to-loom-link").click();
+    await expect(page).toHaveURL(/\/app$/);
+    await expect(page.getByTestId("loom-rail")).toContainText("Snags (8)");
 
     await context.close();
   });

@@ -243,7 +243,13 @@ test.describe("Settle countdown & cancel flow (fixture mode with page.clock)", (
       "Sent. This can no longer be undone."
     );
     await expect(page.getByTestId("settle-cancel-button")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /undo|cancel/i })).toHaveCount(0);
+    await expect(page.getByTestId("sent-mail-recovery")).toBeVisible();
+    await expect(page.getByTestId("sent-mail-recovery")).toContainText(
+      "SENT MAIL CANNOT BE UNDONE"
+    );
+    const lockedUndoBtn = page.getByTestId("undo-seam-ripper-button");
+    await expect(lockedUndoBtn).toBeDisabled();
+    await expect(lockedUndoBtn).toHaveAttribute("aria-disabled", "true");
     await expect(page.getByTestId("settle-audit-link")).toHaveAttribute("href", "/app/audit");
 
     const recordedAnnouncements = await page.evaluate(
@@ -288,7 +294,7 @@ test.describe("Settle countdown & cancel flow (fixture mode with page.clock)", (
     await assertLegibleAndNoOverflow(page);
     await maybeSaveScreenshot(page, "b11b-sent-loom-1440.png");
 
-    // Re-entering patch view re-fetches state and preserves final Sent outcome without Cancel/Undo.
+    // Re-entering patch view re-fetches state and preserves final Sent outcome with disabled Undo.
     await sendCard.getByTestId(`send-review-link-${sendPatchId}`).click();
     await expect(page).toHaveURL(new RegExp(`/app/patch/${sendPatchId}$`));
     await expect(page.getByTestId(`settle-countdown-${sendPatchId}`)).toHaveAttribute(
@@ -298,7 +304,8 @@ test.describe("Settle countdown & cancel flow (fixture mode with page.clock)", (
     await expect(page.getByTestId("settle-outcome-text")).toHaveText(
       "Sent. This can no longer be undone."
     );
-    await expect(page.getByRole("button", { name: /undo|cancel/i })).toHaveCount(0);
+    await expect(page.getByTestId("settle-cancel-button")).toHaveCount(0);
+    await expect(page.getByTestId("undo-seam-ripper-button")).toBeDisabled();
 
     expect(consoleErrors).toEqual([]);
     expect(pageErrors).toEqual([]);

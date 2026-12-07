@@ -8,6 +8,7 @@ import {
   findActiveSendPatchForDraft,
   findMergedDraftIds,
   findMergedDrafts,
+  getMergedPatchUndoLock,
   getSettleProgressScale,
   getSettleWindowSeconds,
   isDraftLockedBySend,
@@ -229,5 +230,48 @@ describe("lib/settle", () => {
     // Reverted draft patch itself is NOT eligible
     const revertedDraft = makeDraftPatch("p_005", "reverted", draftId, "compensated");
     expect(findMergedDraftIds([revertedDraft])).toEqual([]);
+  });
+
+  it("computes merged-patch undo locks accurately across scheduled, sent, and cancelled sends", () => {
+    const draftId = "dr_fx_p_005_a_1";
+    const mergedDraft = makeDraftPatch("p_005", "merged", draftId, "done");
+
+    expect(getMergedPatchUndoLock(mergedDraft, [mergedDraft])).toBeNull();
+
+    // Unmerged proposed send patch does NOT lock the saved draft against undo
+    const proposedSend = makeSendPatch("p_010", "proposed", draftId);
+    expect(getMergedPatchUndoLock(mergedDraft, [mergedDraft, proposedSend])).toBeNull();
+
+    // Scheduled send locks draft until cancelled
+    const mergedSend = makeSendPatch("p_010", "merged", draftId);
+    const scheduledMap = { p_010: [makeSettleStatus({ state: "scheduled" })] };
+    expect(
+      getMergedPatchUndoLock(mergedDraft, [mergedDraft, mergedSend], scheduledMap)
+    ).toMatchObject({
+      locked: true,
+      reason: "scheduled",
+      careLabel: "SCHEDULED SEND PENDING",
+      sendPatchId: "p_010",
+    });
+
+    // Sent mail permanently locks BOTH the send patch and the draft patch
+    const sentMap = { p_010: [makeSettleStatus({ state: "sent", remainingSeconds: 0 })] };
+    expect(getMergedPatchUndoLock(mergedDraft, [mergedDraft, mergedSend], sentMap)).toMatchObject({
+      locked: true,
+      reason: "sent",
+      careLabel: "SENT MAIL CANNOT BE UNDONE",
+    });
+    expect(getMergedPatchUndoLock(mergedSend, [mergedDraft, mergedSend], sentMap)).toMatchObject({
+      locked: true,
+      reason: "sent",
+      careLabel: "SENT MAIL CANNOT BE UNDONE",
+    });
+
+    // Cancelled send releases the draft lock
+    const revertedSend = makeSendPatch("p_010", "reverted", draftId);
+    const cancelledMap = { p_010: [makeSettleStatus({ state: "cancelled", remainingSeconds: 0 })] };
+    expect(
+      getMergedPatchUndoLock(mergedDraft, [mergedDraft, revertedSend], cancelledMap)
+    ).toBeNull();
   });
 });

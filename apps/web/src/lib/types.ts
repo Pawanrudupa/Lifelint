@@ -8,6 +8,7 @@ import type {
   PatchPreviewResponse,
   PreviewWorldState,
   ScanResponse,
+  TrustedPeopleResponse,
   Violation,
 } from "@contracts/types";
 
@@ -49,6 +50,7 @@ export type SampledPatchPreviewResponse = Omit<PatchPreviewResponse, "before" | 
 };
 
 export type SampledEvalSummary = Sampled<EvalSummary>;
+export type SampledTrustedPeopleResponse = Sampled<TrustedPeopleResponse>;
 
 export function markSample<T extends object>(value: T, isSample: boolean): Sampled<T> {
   return { ...value, isSample };

@@ -10,6 +10,7 @@ Static JSON responses captured directly from the Lifelint FastAPI backend runnin
 - `scan.json` — `POST /api/scan`
 - `events.json` — `GET /api/events` (the 5 SSE `ScanEvent` frames captured as a JSON array)
 - `loom.json` — `GET /api/loom`
+- `people.json` — `GET /api/people` (read-only trusted `person_id` -> display name map, no emails)
 - `violations.json` — `GET /api/violations`
 - `patches.json` — `POST /api/patches/plan` (`p_001` through `p_005`)
 - `patch.json` — first planned patch (`p_001`)
@@ -50,6 +51,7 @@ Execute these HTTP requests in order against `http://127.0.0.1:8019` and format 
 2. `POST /api/scan` -> `scan.json`
 3. `GET /api/events` (parse each `data: ` SSE line) -> `events.json`
 4. `GET /api/loom` -> matches `loom.json`
+   - `GET /api/people` -> `people.json`
 5. `GET /api/violations` -> matches `violations.json`
 6. `POST /api/patches/plan` -> matches `patches.json` (`patches[0]` matches `patch.json`)
 7. Before merging (while all patches are `proposed` at `graphVersion: 1`), capture read-only edit previews:

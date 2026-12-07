@@ -3,16 +3,19 @@
 import React, { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import cn from "clsx";
-import type { ChangeSet } from "@contracts/types";
+import type { ChangeSet, Commitment, PeopleDisplayMap } from "@contracts/types";
 import { CareLabel } from "@/components/CareLabel";
 import { SnagKnotMark } from "@/components/RisoIllustrations";
 import { Button } from "@/components/ui/Button";
 import { describePatchPlanPosition, patchForViolation } from "@/lib/patch-text";
+import { getCounterpartyForViolation } from "@/lib/people";
 import { formatSnagEvidence, formatSnagLabels, type PlacedSnag } from "@/lib/snags";
 
 interface SnagRailProps {
   hasScanned: boolean;
   snags: readonly PlacedSnag[];
+  commitments?: readonly Commitment[];
+  peopleById?: PeopleDisplayMap;
   patches?: readonly ChangeSet[];
   planningPatches?: boolean;
   planAnnouncement?: string;
@@ -26,6 +29,8 @@ interface SnagRailProps {
 export function SnagRail({
   hasScanned,
   snags,
+  commitments = [],
+  peopleById,
   patches = [],
   planningPatches = false,
   planAnnouncement = "",
@@ -169,6 +174,11 @@ export function SnagRail({
               const matchingPlanPos = matchingPatch
                 ? describePatchPlanPosition(matchingPatch, patches)
                 : null;
+              const counterpartyName = getCounterpartyForViolation(
+                violation,
+                commitments,
+                peopleById
+              );
               const threadHeightClass =
                 violation.severity === "high"
                   ? "h-[3px]"
@@ -233,6 +243,12 @@ export function SnagRail({
                       <span className="text-ink/80">
                         {anchor.dueLabel ? `Due ${anchor.dueLabel}` : "No due date"}
                       </span>
+
+                      {counterpartyName ? (
+                        <span data-snag-counterparty={violation.id} className="text-ink/85">
+                          With {counterpartyName}
+                        </span>
+                      ) : null}
 
                       {!isActive ? (
                         <span className="rounded border border-ink/25 bg-cotton px-1.5 py-0.5 text-ink/80">

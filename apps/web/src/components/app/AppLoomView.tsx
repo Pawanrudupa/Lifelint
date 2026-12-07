@@ -38,6 +38,7 @@ export function AppLoomView() {
   const homeWeek = useLoomStore((s) => s.homeWeek);
   const isSampleMode = useLoomStore((s) => s.isSampleMode);
   const loom = useLoomStore((s) => s.loom);
+  const peopleById = useLoomStore((s) => s.peopleById);
   const violations = useLoomStore((s) => s.violations);
   const patches = useLoomStore((s) => s.patches);
   const planningPatches = useLoomStore((s) => s.planningPatches);
@@ -372,6 +373,7 @@ export function AppLoomView() {
                 <FixesReadySection
                   patches={patches}
                   violations={violations}
+                  peopleById={peopleById}
                   settleByPatchId={settleByPatchId}
                   settleReceiptMsByPatchId={settleReceiptMsByPatchId}
                   settleOutcomeMessageByPatchId={settleOutcomeMessageByPatchId}
@@ -389,6 +391,8 @@ export function AppLoomView() {
             <SnagRail
               hasScanned={hasScanned}
               snags={snagPlacement?.snags ?? []}
+              commitments={loom?.commitments}
+              peopleById={peopleById}
               patches={proposedPatches}
               planningPatches={planningPatches}
               planAnnouncement={planAnnouncement}
@@ -404,18 +408,23 @@ export function AppLoomView() {
             <FixesReadySection
               patches={patches}
               violations={violations}
+              peopleById={peopleById}
               settleByPatchId={settleByPatchId}
               settleReceiptMsByPatchId={settleReceiptMsByPatchId}
               settleOutcomeMessageByPatchId={settleOutcomeMessageByPatchId}
               preparingSendDraftId={preparingSendDraftId}
               cancellingPatchId={cancellingPatchId}
+              revertingPatchId={revertingPatchId}
               onPrepareSend={(draftId) => void handlePrepareSend(draftId)}
               onRefreshSettle={fetchPatchSettle}
               onCancelSend={cancelScheduledSend}
+              onRevertPatch={(targetId) => void revertPatch(targetId)}
             />
             <SnagRail
               hasScanned={hasScanned}
               snags={snagPlacement?.snags ?? []}
+              commitments={loom?.commitments}
+              peopleById={peopleById}
               patches={proposedPatches}
               planningPatches={planningPatches}
               planAnnouncement={planAnnouncement}

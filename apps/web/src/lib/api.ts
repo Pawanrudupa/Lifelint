@@ -14,6 +14,7 @@ import type {
   PatchEditRequest,
   PatchPlanRequest,
   PatchPreviewResponse,
+  PeopleDisplayMap,
   RevertPatchResponse,
   ScanResponse,
   ScoreResponse,
@@ -21,6 +22,7 @@ import type {
   SendPatchCreateRequest,
   SettleSendState,
   SettleSendStatus,
+  TrustedPeopleResponse,
   Violation,
 } from "@contracts/types";
 import auditFixture from "@contracts/fixtures/audit.json";
@@ -39,6 +41,7 @@ import patchSendCreateFixture from "@contracts/fixtures/patch-send-create.json";
 import patchSendMergeFixture from "@contracts/fixtures/patch-send-merge.json";
 import patchesReplanFixture from "@contracts/fixtures/patches-replan.json";
 import patchesFixture from "@contracts/fixtures/patches.json";
+import peopleFixture from "@contracts/fixtures/people.json";
 import safetyCheckFixture from "@contracts/fixtures/safety-check.json";
 import scanFixture from "@contracts/fixtures/scan.json";
 import seedResetFixture from "@contracts/fixtures/seed-reset.json";
@@ -63,6 +66,7 @@ import {
   type SampledMergePatchResponse,
   type SampledPatchPreviewResponse,
   type SampledScanResponse,
+  type SampledTrustedPeopleResponse,
 } from "@/lib/types";
 
 export { ApiError, classifyMergeError, mapHttpError, toUserErrorMessage } from "@/lib/errors";
@@ -76,6 +80,7 @@ export type {
   SampledMergePatchResponse,
   SampledPatchPreviewResponse,
   SampledScanResponse,
+  SampledTrustedPeopleResponse,
 } from "@/lib/types";
 
 export interface ApiClient {
@@ -83,6 +88,7 @@ export interface ApiClient {
   resetSeed(): Promise<Sampled<SeedResetResponse>>;
   runScan(): Promise<SampledScanResponse>;
   getLoom(range?: { from?: string; to?: string }): Promise<SampledLoomResponse>;
+  getPeople(): Promise<SampledTrustedPeopleResponse>;
   getViolations(): Promise<Sampled<Violation>[]>;
   getScore(): Promise<Sampled<ScoreResponse>>;
   planPatches(req?: PatchPlanRequest): Promise<Sampled<ChangeSet>[]>;
@@ -502,6 +508,11 @@ export class HttpClient implements ApiClient {
     };
   }
 
+  async getPeople(): Promise<SampledTrustedPeopleResponse> {
+    const data = await this.requestJson<TrustedPeopleResponse>("people", "/api/people");
+    return markSample(data, false);
+  }
+
   async runSafetyCheck(): Promise<SampledDevAttackResponse> {
     guardDevToolsEnabled();
     const data = await this.requestJson<DevAttackResponse>("safety-check", "/api/dev/attack", {
@@ -729,6 +740,25 @@ export class FixtureClient implements ApiClient {
   async getViolations(): Promise<Sampled<Violation>[]> {
     await sleep(this.latencyMs);
     return markSampleList(clone(this.state.loom.violations), true);
+  }
+
+  async getPeople(): Promise<SampledTrustedPeopleResponse> {
+    await sleep(this.latencyMs);
+    const people: PeopleDisplayMap = {};
+    for (const [id, record] of Object.entries(FIXTURE_PEOPLE).sort(([a], [b]) =>
+      a.localeCompare(b)
+    )) {
+      if (record.trusted && record.name.trim()) {
+        people[id] = record.name.trim();
+      }
+    }
+    const fixturePeople = (peopleFixture as TrustedPeopleResponse).people;
+    for (const [id, name] of Object.entries(fixturePeople)) {
+      if (FIXTURE_PEOPLE[id]?.trusted) {
+        people[id] = name;
+      }
+    }
+    return markSample({ people }, true);
   }
 
   async getScore(): Promise<Sampled<ScoreResponse>> {
@@ -1900,17 +1930,57 @@ export class FixtureClient implements ApiClient {
         })
       );
     } else {
-      audit = [
+      audit = [];
+      for (const act of patch.actions) {
+        audit.push(
+          this.appendSampleAudit("policy", `policy.${act.policy.decision}`, {
+            patch_id: patch.id,
+            action_id: act.id,
+            tool: act.tool,
+            reason: act.policy.reason,
+          })
+        );
+        if (act.policy.decision === "ask" || approved.has(act.id)) {
+          audit.push(
+            this.appendSampleAudit("user", "user.approve", {
+              patch_id: patch.id,
+              action_id: act.id,
+              tool: act.tool,
+            })
+          );
+        }
+      }
+      audit.push(
         this.appendSampleAudit("executor", "merge.started", {
           patch_id: patch.id,
           action_count: patch.actions.length,
           edited: Object.keys(edits).length > 0,
         }),
+        this.appendSampleAudit("executor", "executor.start", {
+          patch_id: patch.id,
+          action_count: patch.actions.length,
+        })
+      );
+      for (const act of patch.actions) {
+        const stepPayload: Record<string, unknown> = {
+          patch_id: patch.id,
+          action_id: act.id,
+          tool: act.tool,
+        };
+        if (act.tool === "mail_create_draft") {
+          const toPersonId = String(act.args.to_person_id ?? "").trim();
+          if (toPersonId) {
+            stepPayload.to_person_id = toPersonId;
+          }
+        }
+        audit.push(this.appendSampleAudit("executor", "executor.step", stepPayload));
+      }
+      audit.push(
         this.appendSampleAudit("executor", "patch.merged", {
           patch_id: patch.id,
           graph_version: this.state.graphVersion,
-        }),
-      ];
+        })
+      );
     }
 
     return {
@@ -2015,6 +2085,23 @@ export class FixtureClient implements ApiClient {
           this.state.drafts.delete(draftId);
         }
       }
+      const compPayload: Record<string, unknown> = {
+        patch_id: patch.id,
+        action_id: action.id,
+        tool: compTool,
+      };
+      if (action.tool === "mail_create_draft") {
+        const toPersonId = String(action.args.to_person_id ?? "").trim();
+        if (toPersonId) {
+          compPayload.to_person_id = toPersonId;
+        }
+      }
+      this.appendSampleAudit(
+        "executor",
+        "executor.compensate",
+        compPayload,
+        cancelledSendIds.length > 0 ? new Date(nowMs).toISOString() : undefined
+      );
       action.status = "compensated";
     }
     const reopenedIds = new Set(

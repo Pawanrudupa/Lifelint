@@ -3,13 +3,14 @@
 import React, { useId } from "react";
 import Link from "next/link";
 import clsx from "clsx";
-import type { ChangeSet, SettleSendStatus } from "@contracts/types";
+import type { ChangeSet, PeopleDisplayMap, SettleSendStatus } from "@contracts/types";
 import { CareLabel } from "@/components/CareLabel";
 import { SeamRipperSvg, SnagKnotMark } from "@/components/RisoIllustrations";
 import { SettleCountdown } from "@/components/app/SettleCountdown";
 import { Button } from "@/components/ui/Button";
 import type { MergeRecoveryAction } from "@/lib/api";
 import { formatMergeErrorForDisplay } from "@/lib/merge-animation";
+import { resolveTrustedPersonName } from "@/lib/people";
 import {
   findActiveSendPatchForDraft,
   findMergedDrafts,
@@ -26,6 +27,7 @@ const EMPTY_SETTLE_MAP: Readonly<Record<string, readonly SettleSendStatus[]>> = 
 export interface PatchMergePanelProps {
   patch: ChangeSet;
   allPatches?: readonly ChangeSet[];
+  peopleById?: PeopleDisplayMap;
   nextProposedFix: { patch: ChangeSet; positionLabel: string } | null;
   mergeStatus: MergeStatus;
   mergeOutcome: MergeOutcomeSummary | null;
@@ -86,6 +88,7 @@ function recoveryButtonLabel(action: MergeRecoveryAction): string {
 export function PatchMergePanel({
   patch,
   allPatches = EMPTY_PATCHES,
+  peopleById,
   nextProposedFix,
   mergeStatus,
   mergeOutcome,
@@ -361,7 +364,15 @@ export function PatchMergePanel({
             <div className="min-w-0">
               <p className="font-serif text-lg leading-snug text-ink">Send reply</p>
               <p className="text-[15px] text-ink/85">
-                Your draft is saved. Create a separate send fix to review before sending.
+                {(() => {
+                  const recipientName = resolveTrustedPersonName(
+                    eligibleDraft.toPersonId,
+                    peopleById
+                  );
+                  return recipientName
+                    ? `Your draft to ${recipientName} is saved. Create a separate send fix to review before sending.`
+                    : "Your draft is saved. Create a separate send fix to review before sending.";
+                })()}
               </p>
             </div>
             <Button

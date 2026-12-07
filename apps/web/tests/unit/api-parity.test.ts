@@ -8,6 +8,7 @@ import patchRevertFixture from "@contracts/fixtures/patch-revert.json";
 import patchSendCreateFixture from "@contracts/fixtures/patch-send-create.json";
 import patchesReplanFixture from "@contracts/fixtures/patches-replan.json";
 import patchesFixture from "@contracts/fixtures/patches.json";
+import peopleFixture from "@contracts/fixtures/people.json";
 import safetyCheckFixture from "@contracts/fixtures/safety-check.json";
 import scanFixture from "@contracts/fixtures/scan.json";
 import seedResetFixture from "@contracts/fixtures/seed-reset.json";
@@ -24,6 +25,7 @@ import type {
   SendPatchCreateRequest,
   SettleSendState,
   SettleSendStatus,
+  TrustedPeopleResponse,
   Violation,
 } from "@contracts/types";
 import {
@@ -1102,5 +1104,28 @@ describe("Error mapping and factory edge cases", () => {
       message: patchMergeApproval400Fixture.error.message,
       recovery: "approve",
     });
+  });
+
+  it("FixtureClient and HttpClient expose identical read-only trusted people maps without untrusted contacts or emails", async () => {
+    const fixtureClient = new FixtureClient({ latencyMs: 0, initialScanned: true });
+    const fixturePeople = await fixtureClient.getPeople();
+    expect(fixturePeople.isSample).toBe(true);
+    expect(fixturePeople.people).toEqual((peopleFixture as TrustedPeopleResponse).people);
+    expect(fixturePeople.people.p_evil).toBeUndefined();
+    expect(fixturePeople.people.p_promo).toBeUndefined();
+
+    const httpClient = new HttpClient({
+      baseUrl: "http://localhost:8000",
+      fetchFn: async (input) => {
+        const url = new URL(typeof input === "string" ? input : input.toString());
+        if (url.pathname === "/api/people") {
+          return jsonResponse(200, peopleFixture);
+        }
+        return jsonResponse(404, { error: { code: "HTTP_404", message: "Not found" } });
+      },
+    });
+    const httpPeople = await httpClient.getPeople();
+    expect(httpPeople.isSample).toBe(false);
+    expect(httpPeople.people).toEqual(fixturePeople.people);
   });
 });

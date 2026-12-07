@@ -8,6 +8,7 @@ import type {
   ChangeSet,
   EditableFields,
   MergePatchRequest,
+  PeopleDisplayMap,
   ScanEvent,
   ScoreResponse,
   SettleSendStatus,
@@ -99,6 +100,7 @@ export interface LoomStoreState {
   scanProgressLabel: string | null;
   scanEvents: ScanEvent[];
   loom: SampledLoomResponse | null;
+  peopleById: PeopleDisplayMap;
   violations: Sampled<Violation>[];
   score: Sampled<ScoreResponse> | null;
   patches: Sampled<ChangeSet>[];
@@ -343,11 +345,12 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
       const targetWeek = explicitWeek ?? get().selectedWeek;
       const range = weekRange(targetWeek);
       const filter = get().auditActorFilter ?? undefined;
-      const [loom, score, patches, rawAudit] = await Promise.all([
+      const [loom, score, patches, rawAudit, peopleRes] = await Promise.all([
         api.getLoom({ from: range.from, to: range.to }),
         api.getScore(),
         preloadedPatches ? Promise.resolve(preloadedPatches) : api.getPatches(),
         api.getAudit(filter),
+        api.getPeople().catch(() => null),
       ]);
       lastCommittedWeek = targetWeek;
       const nextHomeWeek = weekContaining(loom.now) ?? get().homeWeek;
@@ -377,6 +380,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
         homeWeek: nextHomeWeek,
         selectedWeek: targetWeek,
         loom: { ...loom, days: range.days },
+        peopleById: peopleRes?.people ?? state.peopleById,
         violations: scanned ? loom.violations : [],
         score: scanned ? score : null,
         patches: nextPatches,
@@ -434,6 +438,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
       scanProgressLabel: null,
       scanEvents: [],
       loom: null,
+      peopleById: {},
       violations: [],
       score: null,
       patches: [],
@@ -546,11 +551,14 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
         const reqId = weekRequestSeq;
         set({ selectedWeek: targetWeek, loadingWorkspace: true, errorMessage: null });
         try {
-          const [loom, score, patches, rawAudit] = await Promise.all([
+          const [loom, score, patches, rawAudit, peopleRes] = await Promise.all([
             api.getLoom({ from: range.from, to: range.to }),
             api.getScore(),
             api.getPatches(),
             api.getAudit(filter),
+            Object.keys(get().peopleById).length === 0
+              ? api.getPeople().catch(() => null)
+              : Promise.resolve(null),
           ]);
           if (reqId !== weekRequestSeq || get().selectedWeek !== targetWeek) {
             return;
@@ -588,6 +596,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
               homeWeek: nextHomeWeek,
               selectedWeek: targetWeek,
               loom: { ...loom, days: range.days },
+              peopleById: peopleRes?.people ?? state.peopleById,
               violations: scanned ? loom.violations : [],
               score: scanned ? score : null,
               patches: orderedPatches,
@@ -856,11 +865,12 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           const filter = get().auditActorFilter ?? undefined;
           const scanWeek = get().selectedWeek;
           const scanRange = weekRange(scanWeek);
-          const [loom, score, currentPatches, audit] = await Promise.all([
+          const [loom, score, currentPatches, audit, peopleRes] = await Promise.all([
             api.getLoom({ from: scanRange.from, to: scanRange.to }),
             api.getScore(),
             api.getPatches(),
             api.getAudit(filter),
+            api.getPeople().catch(() => null),
           ]);
 
           if (cancelled || runId !== scanRunSeq) {
@@ -903,6 +913,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             hasScanned: true,
             homeWeek: weekContaining(loom.now) ?? get().homeWeek,
             loom: syncedLoom,
+            peopleById: peopleRes?.people ?? get().peopleById,
             violations: scanResult.violations,
             score,
             patches: orderSampledPatches(currentPatches, scanResult.violations),
@@ -1087,7 +1098,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
         try {
           const range = weekRange(get().selectedWeek);
           const filter = get().auditActorFilter ?? undefined;
-          const [patchResult, workspaceResult] = await Promise.all([
+          const [patchResult, workspaceResult, peopleRes] = await Promise.all([
             api.getPatch(patchId),
             Promise.all([
               api.getLoom({ from: range.from, to: range.to }),
@@ -1095,6 +1106,9 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
               api.getPatches(),
               api.getAudit(filter),
             ]).catch(() => null),
+            Object.keys(get().peopleById).length === 0
+              ? api.getPeople().catch(() => null)
+              : Promise.resolve(null),
           ]);
 
           if (reqId !== patchFetchSeq) {
@@ -1158,6 +1172,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
               isSampleMode: api.isSampleMode || patchResult.isSample,
               hasScanned: true,
               loom: loom ? { ...loom, days: range.days } : state.loom,
+              peopleById: peopleRes?.people ?? state.peopleById,
               violations,
               score,
               patches: ordered,
@@ -1865,13 +1880,17 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
         const api = getClient();
         set({ auditActorFilter: actor ?? null, errorMessage: null });
         try {
-          const audit = await api.getAudit(actor ?? undefined);
-          set({
+          const [audit, peopleRes] = await Promise.all([
+            api.getAudit(actor ?? undefined),
+            api.getPeople().catch(() => null),
+          ]);
+          set((state) => ({
             auditEntries: audit.entries,
             chainValid: audit.chainValid,
             auditIsSample: audit.isSample,
             isSampleMode: api.isSampleMode || audit.isSample,
-          });
+            peopleById: peopleRes?.people ?? state.peopleById,
+          }));
         } catch (error) {
           failWith(error);
         }

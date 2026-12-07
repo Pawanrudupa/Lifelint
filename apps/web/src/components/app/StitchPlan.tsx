@@ -20,9 +20,11 @@ import {
 } from "@/lib/merge-animation";
 import { applyEditsToAction, describeActionEditDiff, isActionEditable } from "@/lib/patch-edits";
 import { describeAction, describePolicy, orderPatchActions } from "@/lib/patch-text";
+import { buildDraftRecipientMap } from "@/lib/people";
 
 interface StitchPlanProps {
   patch: ChangeSet;
+  allPatches?: readonly ChangeSet[];
   events?: readonly Pick<CalEvent, "id" | "title" | "start" | "end">[];
   peopleById?: Readonly<Record<string, string>>;
   actionEdits?: Readonly<Record<string, EditableFields>>;
@@ -48,6 +50,7 @@ function formatUntrustedTitleLabel(label: string): string {
 
 export function StitchPlan({
   patch,
+  allPatches,
   events,
   peopleById,
   actionEdits,
@@ -64,6 +67,10 @@ export function StitchPlan({
   onEditAction,
 }: StitchPlanProps) {
   const orderedActions = orderPatchActions(patch.actions);
+  const draftRecipientByDraftId = buildDraftRecipientMap(
+    allPatches && allPatches.length > 0 ? allPatches : [patch],
+    peopleById
+  );
   const editedActionById = new Map<string, PatchAction>(
     (editedActions ?? []).map((item) => [item.id, item])
   );
@@ -247,7 +254,11 @@ export function StitchPlan({
         <ol aria-label="Stitch plan" data-testid="stitch-plan-list" className="relative space-y-4">
           {effectivePairs.map(
             ({ orig, appliedFields, isEdited, effective, effectivePolicy }, idx) => {
-              const described = describeAction(effective, { events, peopleById });
+              const described = describeAction(effective, {
+                events,
+                peopleById,
+                draftRecipientByDraftId,
+              });
               const policyInfo = describePolicy(effectivePolicy);
               const isDenied = policyInfo.decision === "deny";
               const needsApproval = policyInfo.decision === "ask";
@@ -278,7 +289,11 @@ export function StitchPlan({
                 ? policyInfo.reason
                 : `Denied: ${policyInfo.reason}`;
               const changedFromText = isEdited
-                ? describeActionEditDiff(orig, appliedFields, { events, peopleById })
+                ? describeActionEditDiff(orig, appliedFields, {
+                    events,
+                    peopleById,
+                    draftRecipientByDraftId,
+                  })
                 : null;
 
               return (

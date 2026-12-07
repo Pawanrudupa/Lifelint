@@ -46,7 +46,7 @@ lifelint/
       fixer/ solver.py drafts.py grouping.py shadow.py
       safety/ trust.py policy.py audit.py
       executor/ saga.py settle.py
-      routes/ scan.py loom.py patches.py audit.py evals.py events.py
+      routes/ scan.py loom.py people.py patches.py audit.py evals.py events.py
     tests/
   apps/web/                      # Next.js app (see doc 04)
   evals/ run_evals.py naive_agent.py injection_suite.json extraction_set.json fault_injection_test.py
@@ -85,6 +85,7 @@ Roles: **extractor** (model `LLM_MODEL_EXTRACTOR`, no tools, JSON-schema output)
 - `POST /api/scan` -> `{scanId, graphVersion, factsCount, suspiciousCount, violations: Violation[], score, scoreIsStub}` (`ScanResponse`; `scoreIsStub` is currently `false` and scheduled for cleanup in E7 if unused)
 - `GET /api/events` (SSE) -> fixed `ScanEvent` replay (`ingest`, `extract`, `graph`, `lint`, `done`) built from stored counts, closing immediately; it does not report live progress. Used by the landing inspection preview, while the app UI paces its step labels from it and takes all counts from the scan response.
 - `GET /api/loom?from=&to=` -> `LoomResponse`
+- `GET /api/people` -> `TrustedPeopleResponse` (`{people: Record<string, string>}`; read-only map from trusted `person_id` to display name, excluding untrusted contacts and omitting email addresses)
 - `GET /api/violations` -> `Violation[]`
 - `POST /api/patches` body `{violationIds}` -> `ChangeSet` (verified, status proposed)
 - `POST /api/patches/send` body `SendPatchCreateRequest` (`{draftId}`) -> `ChangeSet` (creates a proposed `mail_schedule_send` patch for an existing draft with a trusted recipient; rejects missing draft `404`, untrusted recipient `403`, or already scheduled/sent draft `409`)

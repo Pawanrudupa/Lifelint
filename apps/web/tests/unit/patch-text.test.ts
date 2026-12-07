@@ -121,6 +121,16 @@ describe("patch-text pure descriptions, summaries, and ordering", () => {
     ).toBe("Queue an email draft to send after a 20-second wait");
 
     expect(
+      describeAction(
+        {
+          tool: "mail_schedule_send",
+          args: { draft_id: "d_1", delay_seconds: 20 },
+        },
+        { draftRecipientByDraftId: { d_1: "Neha Sharma" } }
+      ).summary
+    ).toBe("Queue an email draft to Neha Sharma to send after a 20-second wait");
+
+    expect(
       describeAction({
         tool: "mail_delete_draft",
         args: { draft_id: "$result.draft_id" },

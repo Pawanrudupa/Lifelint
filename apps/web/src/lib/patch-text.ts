@@ -19,6 +19,7 @@ export interface UntrustedTextField {
 export interface ActionDescribeContext {
   events?: readonly Pick<CalEvent, "id" | "title" | "start" | "end">[];
   peopleById?: Readonly<Record<string, string>>;
+  draftRecipientByDraftId?: Readonly<Record<string, string>>;
   timeZone?: string;
 }
 
@@ -323,13 +324,20 @@ function formatCreateDraftAction(
 }
 
 function formatScheduleSendAction(
-  args: Record<string, unknown> | null | undefined
+  args: Record<string, unknown> | null | undefined,
+  context: ActionDescribeContext | undefined
 ): DescribedAction {
   const delaySeconds = readFiniteNumber(args, "delay_seconds");
+  const draftId = readNonEmptyString(args, "draft_id");
+  const recipientName =
+    draftId && context?.draftRecipientByDraftId
+      ? context.draftRecipientByDraftId[draftId]?.trim() || null
+      : null;
+  const recipientClause = recipientName ? ` to ${recipientName}` : "";
   const summary =
     delaySeconds !== null && delaySeconds > 0
-      ? `Queue an email draft to send after a ${Math.round(delaySeconds)}-second wait`
-      : "Queue an email draft to send";
+      ? `Queue an email draft${recipientClause} to send after a ${Math.round(delaySeconds)}-second wait`
+      : `Queue an email draft${recipientClause} to send`;
 
   return {
     summary,
@@ -363,7 +371,7 @@ export function describeAction(
     case "mail_create_draft":
       return formatCreateDraftAction(args, context);
     case "mail_schedule_send":
-      return formatScheduleSendAction(args);
+      return formatScheduleSendAction(args, context);
     case "mail_delete_draft":
       return {
         summary: "Delete an unsent email draft",

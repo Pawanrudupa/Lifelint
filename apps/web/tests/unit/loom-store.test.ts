@@ -1131,5 +1131,11 @@ describe("loomStore", () => {
     expect(await store.getState().revertPatch(draftPatch!.id)).toBe(false);
     expect(store.getState().revertErrorCode).toBe("SETTLE_ALREADY_SENT");
     expect(store.getState().revertError).toBe(SETTLE_ALREADY_SENT_MESSAGE);
+    expect(store.getState().peopleById).toMatchObject({
+      p_dev: "Dev Kulkarni",
+      p_neha: "Neha Sharma",
+      p_rohan: "Rohan Iyer",
+    });
+    expect(store.getState().peopleById.p_evil).toBeUndefined();
   });
 });

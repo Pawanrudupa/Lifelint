@@ -10,7 +10,7 @@
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit",
     "test": "node scripts/run-unit-tests.mjs",
-    "test:e2e": "playwright test tests/journey.spec.ts tests/app-shell.spec.ts tests/week-loom.spec.ts tests/snags.spec.ts tests/scan-flow.spec.ts tests/week-navigation.spec.ts tests/patch-review.spec.ts tests/patch-merge.spec.ts tests/patch-undo.spec.ts tests/settle-countdown.spec.ts",
+    "test:e2e": "playwright test tests/journey.spec.ts tests/app-shell.spec.ts tests/week-loom.spec.ts tests/snags.spec.ts tests/scan-flow.spec.ts tests/week-navigation.spec.ts tests/patch-review.spec.ts tests/patch-merge.spec.ts tests/patch-undo.spec.ts tests/people-names.spec.ts tests/settle-countdown.spec.ts",
     "test:e2e:live": "playwright test --config=playwright.live.config.ts",
     "test:visual": "playwright test tests/visual.spec.ts",
     "lhci": "lhci autorun",

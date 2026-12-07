@@ -628,4 +628,71 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
 
     await context.close();
   });
+
+  test("live GET /api/people excludes untrusted contacts and shows real names in counterparties, drafts, and /app/audit", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      reducedMotion: "reduce",
+    });
+    const page = await context.newPage();
+
+    const resetRes = await fetch(`${apiBaseUrl}/api/seed/reset`, { method: "POST" });
+    expect(resetRes.ok).toBe(true);
+
+    await page.goto(`${webBaseUrl}/app`, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Scan my week" }).click();
+    await expect(page.getByRole("button", { name: "Scan my week" })).toBeEnabled({
+      timeout: 15_000,
+    });
+
+    // Live /api/people includes trusted contacts only and never returns emails or extracted untrusted IDs.
+    const peopleRes = await fetch(`${apiBaseUrl}/api/people`);
+    expect(peopleRes.ok).toBe(true);
+    const peopleBody = (await peopleRes.json()) as { people: Record<string, string> };
+    expect(peopleBody.people).toEqual({
+      p_ananya: "Ananya Rao",
+      p_dev: "Dev Kulkarni",
+      p_mehta: "Prof. Mehta",
+      p_neha: "Neha Sharma",
+      p_rohan: "Rohan Iyer",
+    });
+
+    const rail = page.getByTestId("loom-rail");
+    await expect(rail.locator('[data-snag-counterparty="v_002"]')).toHaveText("With Dev Kulkarni");
+    await expect(rail.locator('[data-snag-counterparty="v_006"]')).toHaveCount(0);
+    await expect(rail.locator('[data-snag-counterparty="v_007"]')).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Plan fixes" }).click();
+    await expect(page.getByTestId("fixes-ready-section")).toBeVisible({ timeout: 15_000 });
+    await page.locator('[data-patch-card="p_005"] a').click();
+    await expect(page).toHaveURL(/\/app\/patch\/p_005$/);
+
+    await expect(page.getByTestId("stitch-sentence-p_005_a_1")).toHaveText(
+      "Draft a reply to Neha Sharma (nothing is sent)"
+    );
+    await expect(page.locator('[data-resolved-counterparty="v_008"]')).toHaveText(
+      "With Neha Sharma"
+    );
+
+    await page.getByTestId("merge-fix-button").click();
+    await expect(page.getByTestId("patch-merged-state")).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId("send-reply-panel")).toContainText(
+      "Your draft to Neha Sharma is saved."
+    );
+
+    await page.getByTestId("merge-back-to-loom-link").click();
+    await expect(page).toHaveURL(/\/app$/);
+    await expect(page.locator('[data-draft-patch="p_005"]')).toContainText("To: Neha Sharma");
+
+    // Live /app/audit resolves real trusted names across SQLite audit log even after cold load.
+    await page.goto(`${webBaseUrl}/app/audit`, { waitUntil: "networkidle" });
+    await expect(page.getByTestId("audit-entries-list")).toContainText(
+      "Saved email draft to Neha Sharma."
+    );
+    await expect(page.getByTestId("audit-entries-list")).not.toContainText(/p_neha|@/);
+
+    await context.close();
+  });
 });

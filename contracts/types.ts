@@ -108,6 +108,8 @@ export interface AuditListResponse { entries: AuditEntry[]; chainValid: boolean 
 export interface DevAttackResponse { decision: PolicyDecision; reason: string; audit: AuditEntry }
 export interface ErrorDetail { code: string; message: string }
 export interface ErrorResponse { error: ErrorDetail }
+export type PeopleDisplayMap = Record<string, string>;
+export interface TrustedPeopleResponse { people: PeopleDisplayMap }
 export interface EvalSummary {
   status?: string;
   extractionPrecision: number | null;

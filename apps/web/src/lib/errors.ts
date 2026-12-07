@@ -4,6 +4,7 @@ export type ApiEndpointKind =
   | "seed-reset"
   | "scan"
   | "loom"
+  | "people"
   | "violations"
   | "score"
   | "patches-plan"

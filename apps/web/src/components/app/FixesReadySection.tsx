@@ -2,7 +2,13 @@
 
 import React, { useMemo } from "react";
 import Link from "next/link";
-import type { ChangeSet, Risk, SettleSendStatus, Violation } from "@contracts/types";
+import type {
+  ChangeSet,
+  PeopleDisplayMap,
+  Risk,
+  SettleSendStatus,
+  Violation,
+} from "@contracts/types";
 import { CareLabel } from "@/components/CareLabel";
 import { SeamRipperSvg } from "@/components/RisoIllustrations";
 import { SettleCountdown } from "@/components/app/SettleCountdown";
@@ -12,6 +18,7 @@ import {
   orderPatchesInPlanOrder,
   summarisePatch,
 } from "@/lib/patch-text";
+import { resolveTrustedPersonName } from "@/lib/people";
 import {
   findActiveOrSentSendPatches,
   findMergedDrafts,
@@ -33,6 +40,7 @@ function formatRiskSummary(riskCounts: Readonly<Record<Risk, number>>): string {
 interface FixesReadySectionProps {
   patches: readonly ChangeSet[];
   violations: readonly Violation[];
+  peopleById?: PeopleDisplayMap;
   settleByPatchId?: Readonly<Record<string, readonly SettleSendStatus[]>>;
   settleReceiptMsByPatchId?: Readonly<Record<string, number>>;
   settleOutcomeMessageByPatchId?: Readonly<Record<string, string>>;
@@ -48,6 +56,7 @@ interface FixesReadySectionProps {
 export function FixesReadySection({
   patches,
   violations,
+  peopleById,
   settleByPatchId = EMPTY_SETTLE_MAP,
   settleReceiptMsByPatchId = {},
   settleOutcomeMessageByPatchId = {},
@@ -147,7 +156,7 @@ export function FixesReadySection({
                       <h3 className="font-serif text-xl leading-snug text-ink">
                         <Link
                           href={href}
-                          className="stitched-link font-serif text-xl text-ink focus:outline-none after:absolute after:inset-0"
+                          className="stitched-link static font-serif text-xl text-ink focus:outline-none after:absolute after:inset-0"
                         >
                           {patch.title}
                         </Link>
@@ -245,6 +254,7 @@ export function FixesReadySection({
           >
             {mergedDrafts.map((draft) => {
               const isPreparing = preparingSendDraftId === draft.draftId;
+              const recipientName = resolveTrustedPersonName(draft.toPersonId, peopleById);
               return (
                 <li
                   key={draft.draftId}
@@ -260,6 +270,14 @@ export function FixesReadySection({
                       <h4 className="font-serif text-xl leading-snug text-ink">
                         {draft.patch.title}
                       </h4>
+                      {recipientName ? (
+                        <p
+                          data-testid={`draft-recipient-${draft.draftId}`}
+                          className="mt-1 font-mono text-xs font-semibold text-ink/85"
+                        >
+                          To: {recipientName}
+                        </p>
+                      ) : null}
                       {draft.subject ? (
                         <p className="mt-1 text-[15px] leading-snug text-ink/85">
                           Subject: {draft.subject}

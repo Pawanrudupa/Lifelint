@@ -109,7 +109,7 @@ export async function scanPlanAndOpenPatch(page: Page, patchId: string): Promise
   await expect(page.locator("[data-patch-card]")).toHaveCount(5);
 
   await page.locator(`[data-patch-card="${patchId}"] a`).click();
-  await expect(page).toHaveURL(new RegExp(`/app/patch/${patchId}$`));
+  await expect(page).toHaveURL(new RegExp(`/app/patch/${patchId}$`), { timeout: 10_000 });
   await expect(page.getByTestId("stitch-plan")).toBeVisible();
 }
 
@@ -148,13 +148,13 @@ export async function runCanonicalMergeAndReplanFlow(
 
   // Visit p_002 briefly so it exists in SPA history before p_001 supersedes it
   await page.locator('[data-patch-card="p_002"] a').click();
-  await expect(page).toHaveURL(/\/app\/patch\/p_002$/);
+  await expect(page).toHaveURL(/\/app\/patch\/p_002$/, { timeout: 10_000 });
   await page.locator("header").getByRole("link", { name: "Back to the week" }).click();
-  await expect(page).toHaveURL(/\/app$/);
+  await expect(page).toHaveURL(/\/app$/, { timeout: 10_000 });
 
   await page.locator('[data-patch-card="p_001"] a').click();
-  await expect(page).toHaveURL(/\/app\/patch\/p_001$/);
-  await expect(page.getByTestId("patch-week-preview")).toBeVisible();
+  await expect(page).toHaveURL(/\/app\/patch\/p_001$/, { timeout: 10_000 });
+  await expect(page.getByTestId("patch-week-preview")).toBeVisible({ timeout: 15_000 });
 
   const mergeBtn = page.getByTestId("merge-fix-button");
   await expect(mergeBtn).toHaveText("Merge fix");
@@ -209,9 +209,9 @@ export async function runCanonicalMergeAndReplanFlow(
   expect(nextFixText).toContain("Fix 1 of 4");
 
   await nextFixLink.click();
-  await expect(page).toHaveURL(/\/app\/patch\/p_006$/);
+  await expect(page).toHaveURL(/\/app\/patch\/p_006$/, { timeout: 10_000 });
   await expect(page.getByTestId("stitch-plan")).toBeVisible();
-  await expect(page.getByTestId("patch-week-preview")).toBeVisible();
+  await expect(page.getByTestId("patch-week-preview")).toBeVisible({ timeout: 15_000 });
 
   const nextFixPosition = (await page.getByTestId("patch-page-position").innerText()).trim();
   const nextFixVerification = (

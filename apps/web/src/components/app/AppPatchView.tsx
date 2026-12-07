@@ -28,6 +28,7 @@ import {
   orderPatchActions,
   orderPatchesInPlanOrder,
 } from "@/lib/patch-text";
+import { getCounterpartyForViolation } from "@/lib/people";
 import { orderSnags } from "@/lib/snags";
 import { SETTLE_SENT_MESSAGE, isSendPatch } from "@/lib/settle";
 import { weekContaining } from "@/lib/weeks";
@@ -113,6 +114,7 @@ export function SupersededPatchNotice({
 export function AppPatchView({ patchId }: { patchId: string }) {
   const router = useRouter();
   const loom = useLoomStore((s) => s.loom);
+  const peopleById = useLoomStore((s) => s.peopleById);
   const violations = useLoomStore((s) => s.violations);
   const patches = useLoomStore((s) => s.patches);
   const loadingPatchId = useLoomStore((s) => s.loadingPatchId);
@@ -304,10 +306,13 @@ export function AppPatchView({ patchId }: { patchId: string }) {
         number: matched?.number ?? null,
         title: matched?.violation.title ?? "Flagged commitment snag",
         severity: matched?.violation.severity ?? null,
+        counterpartyName: matched
+          ? getCounterpartyForViolation(matched.violation, loom?.commitments, peopleById)
+          : null,
         href: `/app?${params.toString()}`,
       };
     });
-  }, [effectiveVerification, orderedSnags, patch]);
+  }, [effectiveVerification, loom?.commitments, orderedSnags, patch, peopleById]);
 
   const rationales = useMemo(() => {
     if (!patch) return [];
@@ -894,6 +899,7 @@ export function AppPatchView({ patchId }: { patchId: string }) {
                 <PatchMergePanel
                   patch={patch}
                   allPatches={patches}
+                  peopleById={peopleById}
                   nextProposedFix={nextProposedFix}
                   mergeStatus={mergeStatus}
                   mergeOutcome={lastMergeOutcome}
@@ -944,7 +950,9 @@ export function AppPatchView({ patchId }: { patchId: string }) {
             <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
               <StitchPlan
                 patch={patch}
+                allPatches={patches}
                 events={loom?.events}
+                peopleById={peopleById}
                 actionEdits={patchEdits}
                 editedActions={hasEdits ? editedPreview?.actions : undefined}
                 actionPolicies={hasEdits ? editedPreview?.actionPolicies : undefined}
@@ -1005,6 +1013,14 @@ export function AppPatchView({ patchId }: { patchId: string }) {
                           {item.severity ? (
                             <span className="mt-1 block font-mono text-xs text-snag">
                               {item.severity} urgency
+                            </span>
+                          ) : null}
+                          {item.counterpartyName ? (
+                            <span
+                              data-resolved-counterparty={item.id}
+                              className="mt-0.5 block font-mono text-xs text-ink/80"
+                            >
+                              With {item.counterpartyName}
                             </span>
                           ) : null}
                         </li>
@@ -1104,6 +1120,7 @@ export function AppPatchView({ patchId }: { patchId: string }) {
         <ActionEditDialog
           patchId={patch.id}
           action={editingTarget.action}
+          peopleById={peopleById}
           existingPatchEdits={patchEdits}
           returnFocusEl={editingTarget.triggerEl}
           onTestEdits={previewPatchEdits}

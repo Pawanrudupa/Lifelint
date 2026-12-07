@@ -315,3 +315,9 @@ class ErrorDetail(CamelModel):
 
 class ErrorResponse(CamelModel):
     error: ErrorDetail
+
+
+class TrustedPeopleResponse(CamelModel):
+    """Read-only map from trusted person_id to display name."""
+
+    people: dict[str, str]

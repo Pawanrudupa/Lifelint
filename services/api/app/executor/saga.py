@@ -99,6 +99,16 @@ def _resolve_placeholders(value: Any, result: dict[str, Any]) -> Any:
     return value
 
 
+def _build_action_audit_payload(patch_id: str, act: PatchAction, tool: str) -> dict[str, Any]:
+    """Build non-PII executor audit payload, attributing draft actions by person_id."""
+    payload: dict[str, Any] = {"patch_id": patch_id, "action_id": act.id, "tool": tool}
+    if act.tool == "mail_create_draft":
+        person_id = str(act.args.get("to_person_id") or "").strip()
+        if person_id:
+            payload["to_person_id"] = person_id
+    return payload
+
+
 def _record_merge_rejected(
     lifelint_db: Path,
     *,
@@ -501,7 +511,7 @@ class SagaExecutor:
                     self._lifelint_db,
                     actor="executor",
                     event="executor.step",
-                    payload={"patch_id": patch_id, "action_id": act.id, "tool": act.tool},
+                    payload=_build_action_audit_payload(patch_id, act, act.tool),
                     ts=self._now_iso,
                 )
                 if act.tool == "mail_schedule_send":
@@ -556,11 +566,7 @@ class SagaExecutor:
                     self._lifelint_db,
                     actor="executor",
                     event="executor.compensate",
-                    payload={
-                        "patch_id": patch_id,
-                        "action_id": done_act.id,
-                        "tool": comp.tool,
-                    },
+                    payload=_build_action_audit_payload(patch_id, done_act, comp.tool),
                     ts=self._now_iso,
                 )
 
@@ -733,7 +739,7 @@ class SagaExecutor:
                     self._lifelint_db,
                     actor="executor",
                     event="executor.compensate",
-                    payload={"patch_id": patch_id, "action_id": act.id, "tool": comp.tool},
+                    payload=_build_action_audit_payload(patch_id, act, comp.tool),
                     ts=now,
                 )
                 if comp.tool == "mail_cancel_send":

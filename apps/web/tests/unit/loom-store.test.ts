@@ -1066,4 +1066,70 @@ describe("loomStore", () => {
       []
     );
   });
+
+  it("handles patch-route revert silence, concurrent double-revert guard, replanning, and draft lock errors", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-05T14:00:00.000Z"));
+    const client = new FixtureClient({ latencyMs: 0, initialScanned: true });
+    const store = createLoomStore({ client });
+    store.getState().setActiveRoute("/app/patch/p_001");
+    await store.getState().loadWorkspace();
+
+    const p1 = store.getState().patches.find((p) => p.id === "p_001");
+    expect(p1).toBeTruthy();
+    expect(await store.getState().mergePatch("p_001")).toBe(true);
+    expect(store.getState().score?.score).toBe(67);
+
+    // Concurrent double-revert call is ignored while first revert is in flight
+    const deferredRevert = createDeferred<Awaited<ReturnType<typeof client.revertPatch>>>();
+    const origRevert = client.revertPatch.bind(client);
+    const revertSpy = vi
+      .spyOn(client, "revertPatch")
+      .mockImplementationOnce(() => deferredRevert.promise);
+
+    const revertOne = store.getState().revertPatch("p_001");
+    expect(store.getState().revertingPatchId).toBe("p_001");
+    expect(await store.getState().revertPatch("p_001")).toBe(false);
+    expect(revertSpy).toHaveBeenCalledTimes(1);
+
+    deferredRevert.resolve(await origRevert("p_001"));
+    expect(await revertOne).toBe(true);
+
+    // On /app/patch/[id], toast is suppressed to keep patch-reverted-status single live announcement
+    expect(store.getState().toast).toBeNull();
+    expect(store.getState().patches.find((p) => p.id === "p_001")?.status).toBe("reverted");
+    expect(store.getState().score?.score).toBe(43);
+    expect(store.getState().patches.some((p) => p.status === "proposed")).toBe(true);
+
+    // Merge replanned draft patch, schedule a send, and verify reverting draft patch is blocked
+    const draftPatch = store
+      .getState()
+      .patches.find(
+        (p) => p.status === "proposed" && p.actions.some((a) => a.tool === "mail_create_draft")
+      );
+    expect(draftPatch).toBeTruthy();
+    expect(await store.getState().mergePatch(draftPatch!.id)).toBe(true);
+    const [draftId] = findMergedDraftIds(
+      store.getState().patches,
+      store.getState().settleByPatchId
+    );
+    expect(draftId).toBeTruthy();
+
+    const sendPatch = await store.getState().prepareSendPatch(draftId!);
+    expect(sendPatch).not.toBeNull();
+    expect(
+      await store.getState().mergePatch(sendPatch!.id, {
+        approvedActionIds: [sendPatch!.actions[0]!.id],
+      })
+    ).toBe(true);
+
+    expect(await store.getState().revertPatch(draftPatch!.id)).toBe(false);
+    expect(store.getState().revertError).toMatch(/queued in a settle window/i);
+
+    // After settle window expires, reverting the draft patch hits 409 SETTLE_ALREADY_SENT cleanly
+    await vi.advanceTimersByTimeAsync(25_000);
+    expect(await store.getState().revertPatch(draftPatch!.id)).toBe(false);
+    expect(store.getState().revertErrorCode).toBe("SETTLE_ALREADY_SENT");
+    expect(store.getState().revertError).toBe(SETTLE_ALREADY_SENT_MESSAGE);
+  });
 });

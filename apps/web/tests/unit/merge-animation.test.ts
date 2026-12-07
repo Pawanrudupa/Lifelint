@@ -14,6 +14,7 @@ import {
   formatNeedsApprovalMessage,
   getMergeStepIntervalMs,
   getMergeThreadProgress,
+  getUndoThreadProgress,
   stripApprovalPolicyPrefix,
 } from "@/lib/merge-animation";
 import type { SampledPatchPreviewResponse } from "@/lib/types";
@@ -308,5 +309,140 @@ describe("merge animation helpers and PatchMergePanel / StitchPlan rendering", (
     expect(withoutPreviewHtml).toContain('href="/app"');
     expect(withoutPreviewHtml).toContain("View your updated week on Week Loom");
     expect(withoutPreviewHtml).not.toContain("applied or rolled back");
+  });
+
+  it("renders reverse seam-ripper undo progress, waiting state, revert errors, and sent-mail locks", () => {
+    expect(getUndoThreadProgress(2, 1, "unpicking")).toBe(0.5);
+    expect(getUndoThreadProgress(2, 0, "holding")).toBe(0);
+    expect(getUndoThreadProgress(2, 0, "unpicked")).toBe(0);
+    expect(getUndoThreadProgress(2, null, "reverted")).toBe(0);
+    expect(getUndoThreadProgress(2, null, "idle")).toBe(1);
+
+    const mergedPatch: ChangeSet = { ...p1, status: "merged" };
+    const unpickingHtml = renderToStaticMarkup(
+      React.createElement(StitchPlan, {
+        patch: mergedPatch,
+        approvedActionIds: [],
+        undoVisualPhase: "unpicking",
+        activeUnpickStepIndex: 1,
+        onToggleActionApproval: () => {},
+      })
+    );
+    expect(unpickingHtml).toContain('data-stitch-phase="unpicking"');
+    expect(unpickingHtml).toContain('data-testid="undo-seam-ripper-tool"');
+    expect(unpickingHtml).toContain('data-ripper-step="1"');
+
+    const revertWaitingHtml = renderToStaticMarkup(
+      React.createElement(PatchMergePanel, {
+        patch: mergedPatch,
+        nextProposedFix: null,
+        mergeStatus: "merged",
+        mergeOutcome: null,
+        isMerging: false,
+        showMergedState: true,
+        waitingForServer: false,
+        isReverting: true,
+        undoWaitingForServer: true,
+        mergeError: null,
+        mergeErrorCode: null,
+        mergeRecoveryAction: null,
+        remainingApprovals: 0,
+        deniedCount: 0,
+        onMerge: () => {},
+        onRevert: () => {},
+        onRecoveryAction: () => {},
+      })
+    );
+    expect(revertWaitingHtml).toContain('data-testid="undo-seam-ripper-button"');
+    expect(revertWaitingHtml).toContain("Undoing...");
+    expect(revertWaitingHtml).toContain('data-testid="undo-waiting-server"');
+    expect(revertWaitingHtml).toContain("Waiting for the server...");
+
+    const revertErrorHtml = renderToStaticMarkup(
+      React.createElement(PatchMergePanel, {
+        patch: mergedPatch,
+        nextProposedFix: null,
+        mergeStatus: "merged",
+        mergeOutcome: null,
+        isMerging: false,
+        showMergedState: true,
+        waitingForServer: false,
+        revertError: "Could not undo right now.",
+        mergeError: null,
+        mergeErrorCode: null,
+        mergeRecoveryAction: null,
+        remainingApprovals: 0,
+        deniedCount: 0,
+        onMerge: () => {},
+        onRevert: () => {},
+        onRefreshPatch: () => {},
+        onRecoveryAction: () => {},
+      })
+    );
+    expect(revertErrorHtml).toContain('data-testid="patch-revert-error"');
+    expect(revertErrorHtml).toContain("Could not undo right now.");
+    expect(revertErrorHtml).toContain('data-testid="revert-recovery-refresh"');
+
+    const sentPatch: ChangeSet = {
+      id: "p_010",
+      title: "Send reply to Neha",
+      summary: "Schedules reply send",
+      violationIds: [],
+      actions: [
+        {
+          id: "p_010_a_1",
+          seq: 1,
+          tool: "mail_schedule_send",
+          args: { draft_id: "dr_fx_p_005_a_1", delay_seconds: 20 },
+          risk: "irreversible",
+          rationale: "Schedules reply send",
+          compensation: { tool: "mail_cancel_send", args: { send_id: "s_001" } },
+          policy: { decision: "ask", reason: "Needs approval." },
+          status: "done",
+        },
+      ],
+      verification: { resolves: [], introduces: [], scoreBefore: 100, scoreAfter: 100 },
+      graphVersion: 2,
+      status: "merged",
+    };
+    const sentPanelHtml = renderToStaticMarkup(
+      React.createElement(PatchMergePanel, {
+        patch: sentPatch,
+        allPatches: [sentPatch],
+        nextProposedFix: null,
+        mergeStatus: "merged",
+        mergeOutcome: null,
+        isMerging: false,
+        showMergedState: true,
+        waitingForServer: false,
+        mergeError: null,
+        mergeErrorCode: null,
+        mergeRecoveryAction: null,
+        remainingApprovals: 0,
+        deniedCount: 0,
+        settleByPatchId: {
+          p_010: [
+            {
+              sendId: "s_001",
+              draftId: "dr_fx_p_005_a_1",
+              state: "sent",
+              scheduledAt: "2026-12-05T14:00:00+00:00",
+              dueAt: "2026-12-05T14:00:20+00:00",
+              serverNow: "2026-12-05T14:00:25+00:00",
+              remainingSeconds: 0,
+              windowSeconds: 20,
+              simulated: true,
+            },
+          ],
+        },
+        onMerge: () => {},
+        onRecoveryAction: () => {},
+      })
+    );
+    expect(sentPanelHtml).toContain("SENT MAIL CANNOT BE UNDONE");
+    expect(sentPanelHtml).toContain('data-testid="sent-mail-recovery"');
+    expect(sentPanelHtml).toContain('data-testid="undo-seam-ripper-button"');
+    expect(sentPanelHtml).toContain('aria-disabled="true"');
+    expect(sentPanelHtml).not.toContain('data-testid="settle-cancel-button"');
   });
 });

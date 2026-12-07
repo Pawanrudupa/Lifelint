@@ -125,7 +125,13 @@ export function mapHttpError(
       return new ApiError(409, "STALE_PATCH", "This plan is out of date. Review it again.");
     }
     if (endpoint === "revert") {
-      const settled = Boolean(serverMessage && /settle window/i.test(serverMessage));
+      if (serverMessage && /queued in a settle window/i.test(serverMessage)) {
+        return new ApiError(409, "REVERT_BLOCKED", serverMessage);
+      }
+      if (serverMessage && /already.*(?:undone|reverted)/i.test(serverMessage)) {
+        return new ApiError(409, "REVERT_BLOCKED", "This fix has already been undone.");
+      }
+      const settled = Boolean(serverMessage && /settle window|already sent/i.test(serverMessage));
       return new ApiError(
         409,
         "REVERT_BLOCKED",

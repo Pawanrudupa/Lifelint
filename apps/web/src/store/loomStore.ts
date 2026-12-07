@@ -130,6 +130,8 @@ export interface LoomStoreState {
   mergeRecoveryAction: MergeRecoveryAction | null;
   lastMergeOutcome: MergeOutcomeSummary | null;
   revertingPatchId: string | null;
+  revertError: string | null;
+  revertErrorCode: string | null;
   runningSafetyCheck: boolean;
   auditEntries: Sampled<AuditEntry>[];
   chainValid: boolean | null;
@@ -171,6 +173,7 @@ export interface LoomStoreState {
   replanPatches: (violationIds?: string[]) => Promise<Sampled<ChangeSet>[] | null>;
   clearMergeError: () => void;
   clearMergeOutcome: () => void;
+  clearRevertError: () => void;
   fetchPatch: (patchId: string) => Promise<Sampled<ChangeSet> | null>;
   fetchPatchPreview: (
     patchId: string,
@@ -462,6 +465,8 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
       mergeRecoveryAction: null,
       lastMergeOutcome: null,
       revertingPatchId: null,
+      revertError: null,
+      revertErrorCode: null,
       runningSafetyCheck: false,
       auditEntries: [],
       chainValid: null,
@@ -513,6 +518,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           mergeStatus: get().mergingPatchId ? "merging" : "idle",
         }),
       clearMergeOutcome: () => set({ lastMergeOutcome: null }),
+      clearRevertError: () => set({ revertError: null, revertErrorCode: null }),
 
       cancelScanStream: () => {
         if (activeScanUnsubscribe) {
@@ -734,6 +740,9 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             mergeErrorCode: null,
             mergeRecoveryAction: null,
             lastMergeOutcome: null,
+            revertingPatchId: null,
+            revertError: null,
+            revertErrorCode: null,
             scanStatus: "idle",
             scanStepIndex: null,
             scanSummary: null,
@@ -1059,6 +1068,8 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           loadingPatchId: existing ? null : patchId,
           patchNotFoundId: null,
           patchError: null,
+          revertError: switchedPatch ? null : state.revertError,
+          revertErrorCode: switchedPatch ? null : state.revertErrorCode,
           errorMessage: null,
           mergeError: switchedPatch ? null : state.mergeError,
           mergeErrorStatus: switchedPatch ? null : state.mergeErrorStatus,
@@ -1418,6 +1429,8 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           mergeErrorStatus: null,
           mergeErrorCode: null,
           mergeRecoveryAction: null,
+          revertError: null,
+          revertErrorCode: null,
           errorMessage: null,
           toast: null,
           toastRoute: null,
@@ -1572,8 +1585,19 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
       },
 
       revertPatch: async (patchId) => {
+        if (get().revertingPatchId !== null || get().cancellingPatchId !== null) {
+          return false;
+        }
         const api = getClient();
-        set({ revertingPatchId: patchId, errorMessage: null });
+        clearToastTimer();
+        set({
+          revertingPatchId: patchId,
+          revertError: null,
+          revertErrorCode: null,
+          errorMessage: null,
+          toast: null,
+          toastRoute: null,
+        });
         try {
           const result = await api.revertPatch(patchId);
           set((state) => {
@@ -1592,16 +1616,30 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
               settleOutcomeMessageByPatchId: nextOutcome,
             };
           });
-          await syncWorkspaceState(api);
-          set({
+          await api.replanPatches().catch(() => null);
+          await syncWorkspaceState(api, undefined, undefined, {
+            skipSettlePatchIds: new Set([patchId]),
+          });
+          const onPatchRoute = get().activeRoute?.startsWith("/app/patch/") ?? false;
+          set((state) => ({
             revertingPatchId: null,
+            revertError: null,
+            revertErrorCode: null,
+            mergeStatus:
+              state.selectedPatchId === patchId || state.lastMergeOutcome?.patchId === patchId
+                ? "idle"
+                : state.mergeStatus,
+            lastMergeOutcome:
+              state.lastMergeOutcome?.patchId === patchId ? null : state.lastMergeOutcome,
             editsByPatchId: {},
             editedPreviewByPatchId: {},
             previewByPatchId: {},
             loadingPreviewId: null,
             previewError: null,
-          });
-          get().showToast("Changes undone with the seam ripper.", "apricot");
+          }));
+          if (!onPatchRoute) {
+            get().showToast("Changes undone with the seam ripper.", "apricot");
+          }
           return true;
         } catch (error) {
           if (isSettleAlreadySentError(error)) {
@@ -1634,12 +1672,20 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
                   [patchId]: SETTLE_ALREADY_SENT_MESSAGE,
                 },
                 revertingPatchId: null,
+                revertError: SETTLE_ALREADY_SENT_MESSAGE,
+                revertErrorCode: "SETTLE_ALREADY_SENT",
                 errorMessage: null,
               };
             });
             return false;
           }
-          failWith(error, { revertingPatchId: null });
+          const msg = toUserErrorMessage(error);
+          const code = error instanceof ApiError ? error.code : null;
+          failWith(error, {
+            revertingPatchId: null,
+            revertError: msg,
+            revertErrorCode: code,
+          });
           return false;
         }
       },

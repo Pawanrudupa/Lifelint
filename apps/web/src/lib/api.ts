@@ -1936,19 +1936,45 @@ export class FixtureClient implements ApiClient {
 
     const cancelledSendIds: string[] = [];
     for (const action of [...patch.actions].sort((a, b) => b.seq - a.seq)) {
-      if (action.status !== "done" || action.compensation?.tool !== "mail_cancel_send") {
+      if (action.status !== "done" || !action.compensation) {
         continue;
       }
-      const sendId = String(action.compensation.args.send_id ?? "");
-      const sendRec = this.state.sends.get(sendId);
-      if (
-        sendRec &&
-        (sendRec.state === "sent" || (sendRec.state === "scheduled" && sendRec.dueAtMs <= nowMs))
-      ) {
-        throw mapHttpError(409, "revert", JSON.stringify(settleCancelConflictFixture));
-      }
-      if (sendRec && sendRec.state === "scheduled") {
-        cancelledSendIds.push(sendId);
+      if (action.compensation.tool === "mail_cancel_send") {
+        const sendId = String(action.compensation.args.send_id ?? "");
+        const sendRec = this.state.sends.get(sendId);
+        if (
+          sendRec &&
+          (sendRec.state === "sent" || (sendRec.state === "scheduled" && sendRec.dueAtMs <= nowMs))
+        ) {
+          throw mapHttpError(409, "revert", JSON.stringify(settleCancelConflictFixture));
+        }
+        if (sendRec && sendRec.state === "scheduled") {
+          cancelledSendIds.push(sendId);
+        }
+      } else if (action.compensation.tool === "mail_delete_draft") {
+        const draftId = String(action.compensation.args.draft_id ?? "");
+        for (const sendRec of this.state.sends.values()) {
+          if (sendRec.draftId !== draftId) continue;
+          if (
+            sendRec.state === "sent" ||
+            (sendRec.state === "scheduled" && sendRec.dueAtMs <= nowMs)
+          ) {
+            throw mapHttpError(409, "revert", JSON.stringify(settleCancelConflictFixture));
+          }
+          if (sendRec.state === "scheduled") {
+            throw mapHttpError(
+              409,
+              "revert",
+              JSON.stringify({
+                error: {
+                  code: "HTTP_409",
+                  message:
+                    "This draft is queued in a settle window. Cancel the scheduled send before undoing the draft.",
+                },
+              })
+            );
+          }
+        }
       }
     }
 
@@ -1966,23 +1992,39 @@ export class FixtureClient implements ApiClient {
     }
 
     const snapshot = this.state.reverts.get(patch.id);
-    if (snapshot) {
-      this.state.loom.events = clone(snapshot.events);
-      this.state.loom.violations = this.state.loom.violations.map((v) => ({
-        ...v,
-        status: snapshot.violationStatuses[v.id] ?? v.status,
-      }));
-      this.state.loom.score = computeHealthScore(this.state.loom.violations);
-      for (const draftId of snapshot.draftIdsCreated) {
-        this.state.drafts.delete(draftId);
+    const reverseActions = [...patch.actions].sort((a, b) => b.seq - a.seq);
+    for (const action of reverseActions) {
+      if (action.status !== "done" || !action.compensation) continue;
+      const compTool = action.compensation.tool;
+      const compArgs = action.compensation.args;
+      if (compTool === "calendar_delete_event") {
+        const eventId = String(compArgs.event_id ?? "");
+        if (eventId) {
+          this.state.loom.events = this.state.loom.events.filter((ev) => ev.id !== eventId);
+        }
+      } else if (compTool === "calendar_move_event") {
+        const eventId = String(compArgs.event_id ?? "");
+        const prevStart = compArgs.start ? String(compArgs.start) : null;
+        const prevEnd = compArgs.end ? String(compArgs.end) : null;
+        this.state.loom.events = this.state.loom.events.map((ev) =>
+          ev.id === eventId && prevStart && prevEnd ? { ...ev, start: prevStart, end: prevEnd } : ev
+        );
+      } else if (compTool === "mail_delete_draft") {
+        const draftId = String(compArgs.draft_id ?? "");
+        if (draftId) {
+          this.state.drafts.delete(draftId);
+        }
       }
-      patch.actions = snapshot.actions.map((action, idx) => ({
-        ...action,
-        compensation: patch.actions[idx]?.compensation ?? action.compensation,
-        status: "compensated",
-      }));
-      this.state.reverts.delete(patch.id);
+      action.status = "compensated";
     }
+    const reopenedIds = new Set(
+      patch.verification.resolves.length > 0 ? patch.verification.resolves : patch.violationIds
+    );
+    this.state.loom.violations = this.state.loom.violations.map((v) =>
+      reopenedIds.has(v.id) ? { ...v, status: snapshot?.violationStatuses[v.id] ?? "open" } : v
+    );
+    this.state.loom.score = computeHealthScore(this.state.loom.violations);
+    this.state.reverts.delete(patch.id);
     patch.status = "reverted";
     this.state.graphVersion += 1;
     this.appendSampleAudit(

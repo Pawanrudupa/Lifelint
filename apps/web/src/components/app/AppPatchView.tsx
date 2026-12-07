@@ -19,6 +19,7 @@ import {
   formatNeedsApprovalMessage,
   getMergeStepIntervalMs,
   type MergeVisualPhase,
+  type UndoVisualPhase,
 } from "@/lib/merge-animation";
 import { applyEditsToAction, isActionEditable } from "@/lib/patch-edits";
 import {
@@ -38,6 +39,13 @@ const EMPTY_EDITS: Record<string, EditableFields> = {};
 interface LocalMergeAnimState {
   patchId: string;
   phase: "stepping" | "holding" | "healed" | "settled";
+  stepIndex: number;
+  waitingForServer: boolean;
+}
+
+interface LocalUndoAnimState {
+  patchId: string;
+  phase: "unpicking" | "holding" | "unpicked" | "settled";
   stepIndex: number;
   waitingForServer: boolean;
 }
@@ -138,6 +146,11 @@ export function AppPatchView({ patchId }: { patchId: string }) {
   const settleOutcomeMessageByPatchId = useLoomStore((s) => s.settleOutcomeMessageByPatchId);
   const preparingSendDraftId = useLoomStore((s) => s.preparingSendDraftId);
   const cancellingPatchId = useLoomStore((s) => s.cancellingPatchId);
+  const revertingPatchId = useLoomStore((s) => s.revertingPatchId);
+  const revertError = useLoomStore((s) => s.revertError);
+  const revertErrorCode = useLoomStore((s) => s.revertErrorCode);
+  const revertPatch = useLoomStore((s) => s.revertPatch);
+  const clearRevertError = useLoomStore((s) => s.clearRevertError);
   const prepareSendPatch = useLoomStore((s) => s.prepareSendPatch);
   const fetchPatchSettle = useLoomStore((s) => s.fetchPatchSettle);
   const cancelScheduledSend = useLoomStore((s) => s.cancelScheduledSend);
@@ -149,6 +162,7 @@ export function AppPatchView({ patchId }: { patchId: string }) {
   } | null>(null);
   const [reducedMotion, setReducedMotion] = useState(false);
   const [localAnim, setLocalAnim] = useState<LocalMergeAnimState | null>(null);
+  const [localUndoAnim, setLocalUndoAnim] = useState<LocalUndoAnimState | null>(null);
   const [approvalBlockedMessage, setApprovalBlockedMessage] = useState<string | null>(null);
 
   const mountedRef = useRef(true);
@@ -159,6 +173,14 @@ export function AppPatchView({ patchId }: { patchId: string }) {
   const stepTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const waitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const settleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const undoLockRef = useRef(false);
+  const undoStepIdxRef = useRef(0);
+  const undoOutcomeRef = useRef<"idle" | "pending" | "reverted" | "rejected">("idle");
+  const unpickedStartedRef = useRef(false);
+  const undoStepTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const undoWaitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const undoSettleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const clearMergeTimers = () => {
     if (stepTimerRef.current !== null) {
@@ -175,11 +197,27 @@ export function AppPatchView({ patchId }: { patchId: string }) {
     }
   };
 
+  const clearUndoTimers = () => {
+    if (undoStepTimerRef.current !== null) {
+      clearTimeout(undoStepTimerRef.current);
+      undoStepTimerRef.current = null;
+    }
+    if (undoWaitTimerRef.current !== null) {
+      clearTimeout(undoWaitTimerRef.current);
+      undoWaitTimerRef.current = null;
+    }
+    if (undoSettleTimerRef.current !== null) {
+      clearTimeout(undoSettleTimerRef.current);
+      undoSettleTimerRef.current = null;
+    }
+  };
+
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
       clearMergeTimers();
+      clearUndoTimers();
     };
   }, []);
 
@@ -204,11 +242,17 @@ export function AppPatchView({ patchId }: { patchId: string }) {
 
   useEffect(() => {
     clearMergeTimers();
+    clearUndoTimers();
     mergeLockRef.current = false;
     currentStepIdxRef.current = 0;
     serverOutcomeRef.current = "idle";
     healedStartedRef.current = false;
+    undoLockRef.current = false;
+    undoStepIdxRef.current = 0;
+    undoOutcomeRef.current = "idle";
+    unpickedStartedRef.current = false;
     setLocalAnim(null);
+    setLocalUndoAnim(null);
     setApprovalBlockedMessage(null);
     void fetchPatch(patchId);
   }, [fetchPatch, patchId]);
@@ -317,17 +361,26 @@ export function AppPatchView({ patchId }: { patchId: string }) {
   }, [approvalBlockedMessage, policyCounts.remainingApprovals]);
 
   const activeAnimForPatch = localAnim && localAnim.patchId === patchId ? localAnim : null;
+  const activeUndoAnimForPatch =
+    localUndoAnim && localUndoAnim.patchId === patchId ? localUndoAnim : null;
   const storeMergingThisPatch = mergingPatchId === patchId || patch?.status === "merging";
   const animInFlight = activeAnimForPatch !== null && activeAnimForPatch.phase !== "settled";
   const isMergingThisPatch = Boolean(storeMergingThisPatch || animInFlight);
+  const undoAnimInFlight =
+    activeUndoAnimForPatch !== null && activeUndoAnimForPatch.phase !== "settled";
+  const isRevertingThisPatch = Boolean(revertingPatchId === patchId || undoAnimInFlight);
   const showMergedState = Boolean(
     patch &&
-    patch.status === "merged" &&
-    (!activeAnimForPatch || activeAnimForPatch.phase === "settled")
+    ((patch.status === "merged" &&
+      (!activeAnimForPatch || activeAnimForPatch.phase === "settled")) ||
+      undoAnimInFlight)
   );
   const waitingForServer = Boolean(
     isMergingThisPatch &&
     (activeAnimForPatch?.waitingForServer || (patch?.status === "merging" && !activeAnimForPatch))
+  );
+  const undoWaitingForServer = Boolean(
+    isRevertingThisPatch && activeUndoAnimForPatch?.waitingForServer
   );
 
   const mergeVisualPhase: MergeVisualPhase = useMemo(() => {
@@ -343,6 +396,21 @@ export function AppPatchView({ patchId }: { patchId: string }) {
     return "idle";
   }, [activeAnimForPatch, mergingPatchId, patch]);
 
+  const undoVisualPhase: UndoVisualPhase = useMemo(() => {
+    if (!patch) return "idle";
+    if (activeUndoAnimForPatch) {
+      if (activeUndoAnimForPatch.phase === "unpicking") return "unpicking";
+      if (activeUndoAnimForPatch.phase === "holding") return "holding";
+      if (activeUndoAnimForPatch.phase === "unpicked") return "unpicked";
+      if (activeUndoAnimForPatch.phase === "settled" && patch.status === "reverted") {
+        return "reverted";
+      }
+    }
+    if (revertingPatchId === patch.id) return "holding";
+    if (patch.status === "reverted") return "reverted";
+    return "idle";
+  }, [activeUndoAnimForPatch, patch, revertingPatchId]);
+
   const activeStitchStepIndex = useMemo(() => {
     if (!patch) return null;
     if (activeAnimForPatch) return activeAnimForPatch.stepIndex;
@@ -351,6 +419,13 @@ export function AppPatchView({ patchId }: { patchId: string }) {
     }
     return null;
   }, [activeAnimForPatch, mergingPatchId, orderedActions.length, patch]);
+
+  const activeUnpickStepIndex = useMemo(() => {
+    if (!patch) return null;
+    if (activeUndoAnimForPatch) return activeUndoAnimForPatch.stepIndex;
+    if (revertingPatchId === patch.id) return 0;
+    return null;
+  }, [activeUndoAnimForPatch, patch, revertingPatchId]);
 
   const nextProposedFix = useMemo(() => {
     const proposed = orderPatchesInPlanOrder(
@@ -546,6 +621,130 @@ export function AppPatchView({ patchId }: { patchId: string }) {
     }
   }
 
+  function beginUnpickedSettle(targetPatchId: string) {
+    if (unpickedStartedRef.current || !mountedRef.current) return;
+    unpickedStartedRef.current = true;
+    clearUndoTimers();
+
+    if (reducedMotion) {
+      setLocalUndoAnim({
+        patchId: targetPatchId,
+        phase: "settled",
+        stepIndex: 0,
+        waitingForServer: false,
+      });
+      undoLockRef.current = false;
+      return;
+    }
+
+    setLocalUndoAnim({
+      patchId: targetPatchId,
+      phase: "unpicked",
+      stepIndex: 0,
+      waitingForServer: false,
+    });
+    undoSettleTimerRef.current = setTimeout(() => {
+      if (!mountedRef.current) return;
+      setLocalUndoAnim({
+        patchId: targetPatchId,
+        phase: "settled",
+        stepIndex: 0,
+        waitingForServer: false,
+      });
+      undoLockRef.current = false;
+    }, HEALED_SETTLE_MS);
+  }
+
+  async function handleRevertClick() {
+    if (!patch || patch.status !== "merged" || patchIsSend) return;
+    if (undoLockRef.current || isRevertingThisPatch || isMergingThisPatch) return;
+
+    clearRevertError();
+    undoLockRef.current = true;
+    undoOutcomeRef.current = "pending";
+    unpickedStartedRef.current = false;
+    clearUndoTimers();
+
+    const stepCount = orderedActions.length;
+    const lastIdx = Math.max(0, stepCount - 1);
+    const stepMs = getMergeStepIntervalMs(stepCount);
+    const initialIdx = reducedMotion ? 0 : lastIdx;
+    undoStepIdxRef.current = initialIdx;
+
+    setLocalUndoAnim({
+      patchId: patch.id,
+      phase: reducedMotion || stepCount <= 1 ? "holding" : "unpicking",
+      stepIndex: initialIdx,
+      waitingForServer: false,
+    });
+
+    undoWaitTimerRef.current = setTimeout(() => {
+      if (!mountedRef.current || undoOutcomeRef.current !== "pending") return;
+      setLocalUndoAnim((prev) =>
+        prev && prev.patchId === patch.id ? { ...prev, waitingForServer: true } : prev
+      );
+    }, WAITING_SERVER_DELAY_MS);
+
+    if (!reducedMotion && stepCount > 1) {
+      const stepBackFrom = (currentIdx: number) => {
+        undoStepTimerRef.current = setTimeout(() => {
+          if (!mountedRef.current || undoOutcomeRef.current === "rejected") return;
+          const nextIdx = Math.max(0, currentIdx - 1);
+          undoStepIdxRef.current = nextIdx;
+          if (nextIdx <= 0 && undoOutcomeRef.current === "reverted") {
+            beginUnpickedSettle(patch.id);
+            return;
+          }
+          setLocalUndoAnim((prev) =>
+            prev && prev.patchId === patch.id
+              ? {
+                  ...prev,
+                  phase: nextIdx <= 0 ? "holding" : "unpicking",
+                  stepIndex: nextIdx,
+                }
+              : prev
+          );
+          if (nextIdx > 0) {
+            stepBackFrom(nextIdx);
+          }
+        }, stepMs);
+      };
+      stepBackFrom(lastIdx);
+    }
+
+    try {
+      const ok = await revertPatch(patch.id);
+      if (!mountedRef.current) return;
+      if (!ok) {
+        undoOutcomeRef.current = "rejected";
+        clearUndoTimers();
+        setLocalUndoAnim(null);
+        undoLockRef.current = false;
+        return;
+      }
+
+      undoOutcomeRef.current = "reverted";
+      if (undoWaitTimerRef.current !== null) {
+        clearTimeout(undoWaitTimerRef.current);
+        undoWaitTimerRef.current = null;
+      }
+      if (reducedMotion || stepCount <= 1 || undoStepIdxRef.current <= 0) {
+        beginUnpickedSettle(patch.id);
+        return;
+      }
+      setLocalUndoAnim((prev) =>
+        prev && prev.patchId === patch.id ? { ...prev, waitingForServer: false } : prev
+      );
+    } catch {
+      undoOutcomeRef.current = "rejected";
+      clearUndoTimers();
+      if (mountedRef.current) {
+        setLocalUndoAnim(null);
+      }
+      undoLockRef.current = false;
+    }
+  }
+
   const patchIsSend = patch ? isSendPatch(patch) : false;
   const primarySendSettle = patch && patchIsSend ? (settleByPatchId[patch.id]?.[0] ?? null) : null;
   const sendOutcomeMsg =
@@ -712,7 +911,16 @@ export function AppPatchView({ patchId }: { patchId: string }) {
                   settleOutcomeMessageByPatchId={settleOutcomeMessageByPatchId}
                   preparingSendDraftId={preparingSendDraftId}
                   cancellingPatchId={cancellingPatchId}
+                  isReverting={isRevertingThisPatch}
+                  undoWaitingForServer={undoWaitingForServer}
+                  revertError={revertError}
+                  revertErrorCode={revertErrorCode}
                   onMerge={() => void handleMergeClick()}
+                  onRevert={() => void handleRevertClick()}
+                  onRefreshPatch={() => {
+                    clearRevertError();
+                    void fetchPatch(patch.id);
+                  }}
                   onRecoveryAction={(kind) => void handleMergeRecoveryAction(kind)}
                   onPrepareSend={(draftId) => void handlePrepareSend(draftId)}
                   onRefreshSettle={fetchPatchSettle}
@@ -743,8 +951,10 @@ export function AppPatchView({ patchId }: { patchId: string }) {
                 approvedActionIds={approvedActionIds}
                 mergeVisualPhase={mergeVisualPhase}
                 activeStitchStepIndex={activeStitchStepIndex}
+                undoVisualPhase={undoVisualPhase}
+                activeUnpickStepIndex={activeUnpickStepIndex}
                 reducedMotion={reducedMotion}
-                controlsDisabled={isMergingThisPatch}
+                controlsDisabled={isMergingThisPatch || isRevertingThisPatch}
                 onToggleActionApproval={(actionId, approved) => {
                   setApprovalBlockedMessage(null);
                   toggleActionApproval(patch.id, actionId, approved);

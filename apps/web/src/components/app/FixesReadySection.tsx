@@ -3,6 +3,8 @@
 import React, { useMemo } from "react";
 import Link from "next/link";
 import type { ChangeSet, Risk, SettleSendStatus, Violation } from "@contracts/types";
+import { CareLabel } from "@/components/CareLabel";
+import { SeamRipperSvg } from "@/components/RisoIllustrations";
 import { SettleCountdown } from "@/components/app/SettleCountdown";
 import { Button } from "@/components/ui/Button";
 import {
@@ -10,7 +12,12 @@ import {
   orderPatchesInPlanOrder,
   summarisePatch,
 } from "@/lib/patch-text";
-import { findActiveOrSentSendPatches, findMergedDrafts } from "@/lib/settle";
+import {
+  findActiveOrSentSendPatches,
+  findMergedDrafts,
+  getMergedPatchUndoLock,
+  isSendPatch,
+} from "@/lib/settle";
 
 const EMPTY_SETTLE_MAP: Readonly<Record<string, readonly SettleSendStatus[]>> = {};
 
@@ -31,9 +38,11 @@ interface FixesReadySectionProps {
   settleOutcomeMessageByPatchId?: Readonly<Record<string, string>>;
   preparingSendDraftId?: string | null;
   cancellingPatchId?: string | null;
+  revertingPatchId?: string | null;
   onPrepareSend?: (draftId: string) => void;
   onRefreshSettle?: (patchId: string) => Promise<unknown>;
   onCancelSend?: (patchId: string) => Promise<boolean>;
+  onRevertPatch?: (patchId: string) => void;
 }
 
 export function FixesReadySection({
@@ -44,13 +53,19 @@ export function FixesReadySection({
   settleOutcomeMessageByPatchId = {},
   preparingSendDraftId = null,
   cancellingPatchId = null,
+  revertingPatchId = null,
   onPrepareSend,
   onRefreshSettle,
   onCancelSend,
+  onRevertPatch,
 }: FixesReadySectionProps) {
   void violations;
   const proposedPatches = useMemo(
     () => patches.filter((patch) => patch.status === "proposed"),
+    [patches]
+  );
+  const mergedFixes = useMemo(
+    () => patches.filter((patch) => patch.status === "merged" && !isSendPatch(patch)),
     [patches]
   );
   const ordered = useMemo(() => orderPatchesInPlanOrder(proposedPatches), [proposedPatches]);
@@ -63,11 +78,17 @@ export function FixesReadySection({
     [patches, settleByPatchId]
   );
 
-  if (ordered.length === 0 && mergedDrafts.length === 0 && activeOrSentSends.length === 0) {
+  if (
+    ordered.length === 0 &&
+    mergedFixes.length === 0 &&
+    mergedDrafts.length === 0 &&
+    activeOrSentSends.length === 0
+  ) {
     return null;
   }
 
   const hasProposed = ordered.length > 0;
+  const hasMailActivity = activeOrSentSends.length > 0 || mergedDrafts.length > 0;
   const secondaryCount = activeOrSentSends.length + mergedDrafts.length;
 
   return (
@@ -78,12 +99,18 @@ export function FixesReadySection({
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="fixes-ready-heading" className="font-serif text-2xl leading-tight text-ink">
-          {hasProposed ? "Fixes ready to review" : "Email replies"}
+          {hasProposed
+            ? "Fixes ready to review"
+            : hasMailActivity
+              ? "Email replies"
+              : "Stitched fixes"}
         </h2>
         <span className="font-mono text-xs text-ink/80">
           {hasProposed
             ? `${ordered.length} ${ordered.length === 1 ? "fix" : "fixes"} ready`
-            : `${secondaryCount} ${secondaryCount === 1 ? "reply" : "replies"}`}
+            : hasMailActivity
+              ? `${secondaryCount} ${secondaryCount === 1 ? "reply" : "replies"}`
+              : `${mergedFixes.length} ${mergedFixes.length === 1 ? "fix" : "fixes"} stitched`}
         </span>
       </div>
 
@@ -257,6 +284,94 @@ export function FixesReadySection({
                         className="stitched-link text-[15px] font-semibold"
                       >
                         Review draft
+                      </Link>
+                    </div>
+                  </article>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
+
+      {mergedFixes.length > 0 ? (
+        <div
+          data-testid="fixes-merged-section"
+          className={
+            hasProposed || activeOrSentSends.length > 0 || mergedDrafts.length > 0
+              ? "mt-6 border-t border-ink/15 pt-5"
+              : "mt-4"
+          }
+        >
+          <h3 className="font-serif text-xl leading-snug text-ink">Stitched fixes</h3>
+          <ul
+            aria-label="Merged fixes that can be reviewed or undone"
+            className="mt-3 grid grid-cols-1 gap-4 md:grid-cols-2"
+          >
+            {mergedFixes.map((patch) => {
+              const lock = getMergedPatchUndoLock(patch, patches, settleByPatchId);
+              const isReverting = revertingPatchId === patch.id;
+              const stats = summarisePatch(patch);
+              const href = `/app/patch/${encodeURIComponent(patch.id)}`;
+              return (
+                <li key={patch.id} data-merged-card={patch.id} className="text-[15px]">
+                  <article className="flex h-full flex-col justify-between gap-3 rounded-xl border-2 border-ink bg-cotton p-4 text-ink shadow-print">
+                    <div>
+                      <div className="mb-1.5 flex flex-wrap items-center gap-2">
+                        <CareLabel tone={lock ? "apricot" : "healed"}>
+                          {lock ? lock.careLabel : "MERGED"}
+                        </CareLabel>
+                      </div>
+                      <h4 className="font-serif text-xl leading-snug text-ink">
+                        <Link href={href} className="stitched-link font-serif text-xl text-ink">
+                          {patch.title}
+                        </Link>
+                      </h4>
+                      <p className="mt-1 text-[15px] leading-snug text-ink/85">{patch.summary}</p>
+                      {lock ? (
+                        <p
+                          id={`merged-undo-lock-${patch.id}`}
+                          className="mt-2 rounded-lg border border-ink/25 bg-paper px-2.5 py-2 text-[14px] text-ink/90"
+                        >
+                          {lock.explanation}
+                        </p>
+                      ) : (
+                        <p className="mt-2 font-mono text-xs text-healed">
+                          Score {stats.scoreBefore} to {stats.scoreAfter}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 border-t border-dashed border-thread pt-3">
+                      {lock ? (
+                        <Button
+                          type="button"
+                          tone="paper"
+                          size="sm"
+                          data-testid={`undo-seam-ripper-btn-${patch.id}`}
+                          disabled
+                          aria-disabled="true"
+                          aria-describedby={`merged-undo-lock-${patch.id}`}
+                        >
+                          <SeamRipperSvg className="mr-1.5 h-4 w-4 shrink-0" />
+                          Undo with seam ripper
+                        </Button>
+                      ) : (
+                        <Button
+                          type="button"
+                          tone="paper"
+                          size="sm"
+                          data-testid={`undo-seam-ripper-btn-${patch.id}`}
+                          disabled={revertingPatchId !== null}
+                          aria-busy={isReverting}
+                          onClick={() => onRevertPatch?.(patch.id)}
+                        >
+                          <SeamRipperSvg className="mr-1.5 h-4 w-4 shrink-0" />
+                          {isReverting ? "Undoing..." : "Undo with seam ripper"}
+                        </Button>
+                      )}
+                      <Link href={href} className="stitched-link text-[15px] font-semibold">
+                        Review fix
                       </Link>
                     </div>
                   </article>

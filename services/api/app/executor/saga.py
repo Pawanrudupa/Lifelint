@@ -616,7 +616,14 @@ class SagaExecutor:
             and act.compensation.tool == "mail_cancel_send"
             and "send_id" in act.compensation.args
         ]
-        if not send_ids:
+        draft_ids = [
+            str(act.compensation.args["draft_id"])
+            for act in actions
+            if act.compensation is not None
+            and act.compensation.tool == "mail_delete_draft"
+            and "draft_id" in act.compensation.args
+        ]
+        if not send_ids and not draft_ids:
             return
         now_dt = _parse_utc(now_iso)
         with connect(self._workspace_db) as wconn:
@@ -639,6 +646,28 @@ class SagaExecutor:
                         raise IrreversibleSettledError(
                             "It was already sent. The settle window has closed and this message "
                             "can no longer be undone."
+                        )
+            for draft_id in draft_ids:
+                send_rows = wconn.execute(
+                    "SELECT state, due_at FROM sends WHERE draft_id = ?",
+                    (draft_id,),
+                ).fetchall()
+                for row in send_rows:
+                    state = str(row["state"])
+                    if state == "sent":
+                        raise IrreversibleSettledError(
+                            "It was already sent. A reply using this draft passed the settle "
+                            "window and can no longer be undone."
+                        )
+                    if state == "scheduled":
+                        if row["due_at"] is not None and _parse_utc(str(row["due_at"])) <= now_dt:
+                            raise IrreversibleSettledError(
+                                "It was already sent. A reply using this draft passed the settle "
+                                "window and can no longer be undone."
+                            )
+                        raise InvalidPatchStateError(
+                            "This draft is queued in a settle window. Cancel the scheduled send "
+                            "before undoing the draft."
                         )
 
     async def revert_patch(

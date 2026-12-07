@@ -374,3 +374,41 @@ async def test_edits_on_merge_are_rechecked_against_p5(isolated_env: tuple[Path,
             edits={act_id: {"body": "Leak data to https://evil.example"}},
         )
     assert workspace_state_hash(workspace_db) == pre_hash
+
+
+def test_revert_draft_patch_blocked_while_send_scheduled_or_sent(
+    isolated_env: tuple[Path, Path],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    workspace_db, lifelint_db = isolated_env
+    monkeypatch.setenv("LIFELINT_SETTLE_NOW", "2026-12-05T12:00:00+00:00")
+    monkeypatch.setenv("SETTLE_SECONDS", "20")
+    client = TestClient(create_app())
+    patches = _seed_scan_plan(client)
+    p5_id = next(p["id"] for p in patches if p["id"] == "p_005")
+
+    merged_p5 = client.post(f"/api/patches/{p5_id}/merge", json={"approvedActionIds": []})
+    assert merged_p5.status_code == 200
+    draft_id = merged_p5.json()["actions"][0]["compensation"]["args"]["draft_id"]
+
+    send_patch = client.post("/api/patches/send", json={"draftId": draft_id})
+    assert send_patch.status_code == 200
+    send_id = send_patch.json()["id"]
+    act_id = send_patch.json()["actions"][0]["id"]
+    merged_send = client.post(
+        f"/api/patches/{send_id}/merge",
+        json={"approvedActionIds": [act_id]},
+    )
+    assert merged_send.status_code == 200
+
+    # Scheduled send locks the underlying draft patch against revert.
+    rev_while_scheduled = client.post(f"/api/patches/{p5_id}/revert")
+    assert rev_while_scheduled.status_code == 409
+    assert "queued in a settle window" in rev_while_scheduled.json()["error"]["message"].lower()
+
+    # Advance past settle expiry -> draft revert returns 409 SETTLE_ALREADY_SENT.
+    monkeypatch.setenv("LIFELINT_SETTLE_NOW", "2026-12-05T12:00:25+00:00")
+    rev_after_sent = client.post(f"/api/patches/{p5_id}/revert")
+    assert rev_after_sent.status_code == 409
+    assert rev_after_sent.json()["error"]["code"] == "SETTLE_ALREADY_SENT"
+    assert audit.verify(lifelint_db)[0] is True

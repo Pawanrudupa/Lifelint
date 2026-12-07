@@ -4,6 +4,7 @@ export const MAX_PRE_SERVER_GLIDE_MS = 800;
 export const MAX_STEP_INTERVAL_MS = 350;
 
 export type MergeVisualPhase = "idle" | "stitching" | "holding" | "healed" | "merged";
+export type UndoVisualPhase = "idle" | "unpicking" | "holding" | "unpicked" | "reverted";
 
 /**
  * Duration (ms) between needle advances so the needle always reaches the final step
@@ -29,6 +30,24 @@ export function getMergeThreadProgress(
     return (clamped + 1) / stepCount;
   }
   return 0;
+}
+
+/**
+ * Compute remaining healed-thread progress during seam-ripper undo (1 -> 0) for `scaleY` unwinding.
+ */
+export function getUndoThreadProgress(
+  stepCount: number,
+  activeStepIndex: number | null,
+  phase: UndoVisualPhase
+): number {
+  if (stepCount <= 0) return 0;
+  if (phase === "reverted" || phase === "unpicked") return 0;
+  if (phase === "idle") return 1;
+  if ((phase === "unpicking" || phase === "holding") && activeStepIndex !== null) {
+    const clamped = Math.max(0, Math.min(stepCount - 1, activeStepIndex));
+    return clamped / stepCount;
+  }
+  return 1;
 }
 
 /**

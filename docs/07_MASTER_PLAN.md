@@ -86,7 +86,7 @@ M1 backend core, M2 lint and fix, M3 safety and saga, M4 landing journey (commit
 - [ ] E2 feat(db): migration runner, baseline migration and a migration for real-world calendar and mail fields (note: replace inline ALTER TABLE migrations (sends.scheduled_at) with the versioned runner)
 - [ ] E3 feat(logging): structured logs with request ids and a redaction filter; error taxonomy and uniform errors
 - [ ] E4 feat(executor): write-ahead merge journal and startup recovery for patches left merging (patch stuck at merging, steps applied without compensation ids, crash between the workspace write and the compensation record)
-- [ ] E5 feat(settle): persistent settle queue; never send late silently (re-approval past tolerance)
+- [ ] E5 feat(settle): persistent settle queue; never send late silently (a background finaliser must send due messages even when nobody is looking at the page (real Gmail sends must not wait for a page view). Re-approval past tolerance)
 - [ ] E6 test(core): property-based saga and solver tests, policy table tests, audit tamper tests, coverage gate of 90 percent on safety and executor
 - [ ] E7 feat(contracts): generate TypeScript types from OpenAPI with a CI drift check (type GET /api/patches/{id}/settle with a Pydantic response_model; remove scoreIsStub from ScanResponse if always false; GET /api/loom should return days for the requested range, not the demo week)
 
@@ -126,7 +126,7 @@ M1 backend core, M2 lint and fix, M3 safety and saga, M4 landing journey (commit
 - [ ] H2 feat(solver): split blocks, ranked alternatives, joint planning of all open violations and explanations
 - [ ] H3 feat(drafts): tone profiles and edit-before-create
 - [ ] H4 feat(autonomy): trust ladder per action type, bounded promotion, automatic demotion, kill switch and settings UI; tests that irreversible actions never auto-merge
-- [ ] H5 feat(jobs): scheduler with locking, backoff, circuit breaker and restart recovery; publish real scan progress events from the running job
+- [ ] H5 feat(jobs): scheduler with locking, backoff, circuit breaker and restart recovery; publish real scan progress events from the running job (a background finaliser must send due messages even when nobody is looking at the page (real Gmail sends must not wait for a page view))
 - [ ] H6 feat(notify): in-app inbox, browser notifications with quiet hours, local daily summary
 - [ ] H7 feat(ops): health, ready and status endpoints, sync panel, retention cleanup with audit checkpoints
 - [ ] H8 test(jobs): crash, restart and one-week soak tests on the test account

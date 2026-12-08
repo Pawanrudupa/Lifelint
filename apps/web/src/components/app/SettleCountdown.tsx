@@ -256,7 +256,7 @@ export function SettleCountdown({
             ) : null}
             {showAuditLink ? (
               <Link
-                href="/app/audit"
+                href={`/app/audit?patch=${encodeURIComponent(patchId)}`}
                 data-testid="settle-audit-link"
                 className="stitched-link text-[15px] font-semibold"
               >
@@ -299,7 +299,7 @@ export function SettleCountdown({
             ) : null}
             {showAuditLink ? (
               <Link
-                href="/app/audit"
+                href={`/app/audit?patch=${encodeURIComponent(patchId)}`}
                 data-testid="settle-audit-link"
                 className="stitched-link text-[15px] font-semibold"
               >

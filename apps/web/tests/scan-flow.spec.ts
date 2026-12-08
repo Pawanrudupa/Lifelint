@@ -202,7 +202,7 @@ test.describe("Scan flow, lint-roller sweep, and progress chips (/app)", () => {
     const appNav = page.locator('nav[aria-label="App"]');
     await appNav.getByRole("link", { name: "Audit" }).click();
     await expect(page).toHaveURL(/\/app\/audit$/);
-    await expect(page.getByRole("heading", { level: 1, name: "Audit log" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Audit trail" })).toBeVisible();
     await expect(page.locator("#scan-week-button")).toBeEnabled();
 
     // Navigate back to Week Loom and confirm it is not stuck scanning

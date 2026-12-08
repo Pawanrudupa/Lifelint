@@ -70,6 +70,7 @@ async function stopChild(proc: ChildProcessWithoutNullStreams | null): Promise<v
 
 test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
   let tmpDir = "";
+  let lifelintDb = "";
   let apiProc: ChildProcessWithoutNullStreams | null = null;
   let webProc: ChildProcessWithoutNullStreams | null = null;
   const apiLogs: string[] = [];
@@ -92,7 +93,7 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
 
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "lifelint-live-e2e-"));
     const workspaceDb = path.join(tmpDir, "workspace.db");
-    const lifelintDb = path.join(tmpDir, "lifelint.db");
+    lifelintDb = path.join(tmpDir, "lifelint.db");
     const liveDistRel = ".next-live-e2e";
 
     const apiPort = await getFreePort();
@@ -397,7 +398,10 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
     await expect(page.getByTestId("settle-outcome-text")).toHaveText(
       "Sent. This can no longer be undone."
     );
-    await expect(page.getByTestId("settle-audit-link")).toHaveAttribute("href", "/app/audit");
+    await expect(page.getByTestId("settle-audit-link")).toHaveAttribute(
+      "href",
+      `/app/audit?patch=${sendId2}`
+    );
     await expect(page.getByTestId("settle-cancel-button")).toHaveCount(0);
     await expect(page.getByTestId("sent-mail-recovery")).toContainText(
       "SENT MAIL CANNOT BE UNDONE"
@@ -689,9 +693,191 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
     // Live /app/audit resolves real trusted names across SQLite audit log even after cold load.
     await page.goto(`${webBaseUrl}/app/audit`, { waitUntil: "networkidle" });
     await expect(page.getByTestId("audit-entries-list")).toContainText(
-      "Saved email draft to Neha Sharma."
+      "Saved email draft to Neha Sharma"
     );
     await expect(page.getByTestId("audit-entries-list")).not.toContainText(/p_neha|@/);
+
+    await context.close();
+  });
+
+  test("live /app/audit verifies chain, supports empty/loading/error-retry/Show-older states, and reports Chain broken at entry N on SQLite tamper", async ({
+    browser,
+  }) => {
+    const shotDir = process.env.LIFELINT_SCREENSHOTS_DIR;
+    const captureShot = async (page: import("@playwright/test").Page, name: string) => {
+      if (!shotDir) return;
+      fs.mkdirSync(shotDir, { recursive: true });
+      await page.screenshot({ path: path.join(shotDir, name), fullPage: true });
+    };
+
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      reducedMotion: "reduce",
+    });
+    const page = await context.newPage();
+
+    // 1) Loading skeleton -> 500 error + Retry -> empty state via live HTTP route interception.
+    let auditRouteCall = 0;
+    await page.route("**/api/audit*", async (route) => {
+      auditRouteCall += 1;
+      if (auditRouteCall === 1) {
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        await route.fulfill({
+          status: 500,
+          contentType: "application/json",
+          body: JSON.stringify({ error: { code: "HTTP_500", message: "Audit store unavailable" } }),
+        });
+        return;
+      }
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          entries: [],
+          chainValid: true,
+          firstBrokenSeq: null,
+          isSample: false,
+        }),
+      });
+    });
+
+    await page.goto(`${webBaseUrl}/app/audit`, { waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("audit-loading-skeleton")).toBeVisible();
+    await expect(page.getByTestId("audit-error-state")).toBeVisible({ timeout: 5000 });
+    await page.getByTestId("audit-retry-button").click();
+    await expect(page.getByTestId("audit-empty-state")).toContainText(
+      "Nothing has happened yet. Scan your week to start the trail."
+    );
+    await page.unroute("**/api/audit*");
+
+    // 2) Pagination (> 50 entries) moves focus to the first newly revealed entry on "Show older".
+    await page.route("**/api/audit*", async (route) => {
+      const syntheticEntries = Array.from({ length: 62 }, (_, idx) => {
+        const seq = idx + 1;
+        return {
+          seq,
+          ts: "2026-12-01T09:00:00+05:30",
+          actor: seq % 2 === 0 ? "user" : "system",
+          event: "scan.started",
+          payload: { batch: seq },
+          hash: `hash${String(seq).padStart(4, "0")}abcdef1234`,
+          prevHash: `prev${String(Math.max(0, seq - 1)).padStart(4, "0")}abcdef1234`,
+        };
+      });
+      await route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          entries: syntheticEntries,
+          chainValid: true,
+          firstBrokenSeq: null,
+          isSample: false,
+        }),
+      });
+    });
+
+    await page.goto(`${webBaseUrl}/app/audit`, { waitUntil: "networkidle" });
+    await expect(page.getByTestId("audit-entries-list").locator("li")).toHaveCount(50);
+    await expect(page.getByTestId("audit-show-older-button")).toBeVisible();
+    await page.getByTestId("audit-show-older-button").click();
+    await expect(page.getByTestId("audit-entries-list").locator("li")).toHaveCount(62);
+    // Item at index 50 (0-based) in descending seq order is seq = 12 (62 - 50).
+    await expect(page.locator('[data-audit-seq="12"]')).toBeFocused();
+    await page.unroute("**/api/audit*");
+
+    // 3) Real live sandbox session: scan -> plan -> merge p_001 -> open audit -> "Chain verified".
+    const resetRes = await fetch(`${apiBaseUrl}/api/seed/reset`, { method: "POST" });
+    expect(resetRes.ok).toBe(true);
+
+    await page.goto(`${webBaseUrl}/app`, { waitUntil: "networkidle" });
+    await page.getByRole("button", { name: "Scan my week" }).click();
+    await expect(page.getByRole("button", { name: "Scan my week" })).toBeEnabled({
+      timeout: 15_000,
+    });
+    await page.getByRole("button", { name: "Plan fixes" }).click();
+    await expect(page.getByTestId("fixes-ready-section")).toBeVisible({ timeout: 15_000 });
+    await page.locator('[data-patch-card="p_001"] a').click();
+    await expect(page).toHaveURL(/\/app\/patch\/p_001$/);
+    await page.getByTestId("merge-fix-button").click();
+    await expect(page.getByTestId("patch-merged-state")).toBeVisible({ timeout: 10_000 });
+
+    const deepLink = page
+      .getByTestId("patch-merged-state")
+      .getByRole("link", { name: "View audit trail" });
+    await expect(deepLink).toHaveAttribute("href", "/app/audit?patch=p_001");
+    await deepLink.click();
+    await expect(page).toHaveURL(/\/app\/audit\?patch=p_001$/);
+
+    await expect(page.getByTestId("audit-chain-banner")).toHaveAttribute(
+      "data-chain-status",
+      "verified"
+    );
+    await expect(page.getByTestId("audit-chain-summary")).toContainText(
+      /^\d+ entries\. Chain verified\.$/
+    );
+    await expect(page.getByTestId("audit-chain-banner")).toContainText(
+      "Sandbox: nothing real is changed or sent."
+    );
+    await expect(page.getByTestId("audit-patch-filter-bar")).toBeVisible();
+    await expect(page.getByTestId("audit-entries-list")).toContainText(
+      'Finished stitching "Block time for promised deliverables"'
+    );
+
+    await page.getByTestId("audit-clear-patch-filter").click();
+    await expect(page).toHaveURL(/\/app\/audit$/);
+    await captureShot(page, "b13b-audit-verified-1440.png");
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await captureShot(page, "b13b-audit-verified-390.png");
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // Filter by actor + search on live trail.
+    await page.getByTestId("audit-actor-chip-executor").click();
+    await expect(page.getByTestId("audit-entries-list")).toContainText(/calendar/i);
+    await page.getByTestId("audit-actor-chip-all").click();
+    await page.getByLabel("Search audit trail").fill("stitching");
+    await expect(page.getByTestId("audit-entries-list")).toContainText("stitching");
+    await page.getByTestId("audit-reset-filters").click();
+
+    // 4) Tamper with one SQLite audit row and reload -> expect "Chain broken at entry N.".
+    const tamperRes = spawnSync(
+      getApiPythonPath(),
+      [
+        "-c",
+        [
+          "import sqlite3, sys",
+          "conn = sqlite3.connect(sys.argv[1])",
+          "row = conn.execute('SELECT seq FROM audit_log ORDER BY seq ASC LIMIT 1 OFFSET 4').fetchone()",
+          "assert row is not None",
+          "seq = int(row[0])",
+          'conn.execute("UPDATE audit_log SET payload = \'{\\"tampered\\":true}\' WHERE seq = ?", (seq,))',
+          "conn.commit()",
+          "conn.close()",
+          "print(seq)",
+        ].join("\n"),
+        lifelintDb,
+      ],
+      { encoding: "utf-8" }
+    );
+    expect(tamperRes.status, tamperRes.stderr).toBe(0);
+    const tamperedSeq = Number(tamperRes.stdout.trim());
+    expect(tamperedSeq).toBeGreaterThan(0);
+
+    await page.reload({ waitUntil: "networkidle" });
+    await expect(page.getByTestId("audit-chain-banner")).toHaveAttribute(
+      "data-chain-status",
+      "broken"
+    );
+    await expect(page.getByTestId("audit-chain-summary")).toHaveText(
+      `Chain broken at entry ${tamperedSeq}.`
+    );
+    await captureShot(page, "b13b-audit-broken-1440.png");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await captureShot(page, "b13b-audit-broken-390.png");
+
+    // Reset seed cleanly so lifelintDb does not remain tampered.
+    const postReset = await fetch(`${apiBaseUrl}/api/seed/reset`, { method: "POST" });
+    expect(postReset.ok).toBe(true);
 
     await context.close();
   });

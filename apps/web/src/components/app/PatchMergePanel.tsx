@@ -185,7 +185,10 @@ export function PatchMergePanel({
           >
             Back to Week Loom
           </Link>
-          <Link href="/app/audit" className="stitched-link text-[15px] font-semibold">
+          <Link
+            href={`/app/audit?patch=${encodeURIComponent(patch.id)}`}
+            className="stitched-link text-[15px] font-semibold"
+          >
             View audit trail
           </Link>
         </div>
@@ -303,7 +306,10 @@ export function PatchMergePanel({
             </Link>
           ) : null}
           {!isSent ? (
-            <Link href="/app/audit" className="stitched-link text-[15px] font-semibold">
+            <Link
+              href={`/app/audit?patch=${encodeURIComponent(patch.id)}`}
+              className="stitched-link text-[15px] font-semibold"
+            >
               View audit trail
             </Link>
           ) : null}
@@ -522,7 +528,10 @@ export function PatchMergePanel({
               Back to Week Loom
             </Link>
           ) : null}
-          <Link href="/app/audit" className="stitched-link text-[15px] font-semibold">
+          <Link
+            href={`/app/audit?patch=${encodeURIComponent(patch.id)}`}
+            className="stitched-link text-[15px] font-semibold"
+          >
             View audit trail
           </Link>
         </div>

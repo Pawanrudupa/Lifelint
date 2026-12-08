@@ -250,7 +250,10 @@ test.describe("Settle countdown & cancel flow (fixture mode with page.clock)", (
     const lockedUndoBtn = page.getByTestId("undo-seam-ripper-button");
     await expect(lockedUndoBtn).toBeDisabled();
     await expect(lockedUndoBtn).toHaveAttribute("aria-disabled", "true");
-    await expect(page.getByTestId("settle-audit-link")).toHaveAttribute("href", "/app/audit");
+    await expect(page.getByTestId("settle-audit-link")).toHaveAttribute(
+      "href",
+      `/app/audit?patch=${sendPatchId}`
+    );
 
     const recordedAnnouncements = await page.evaluate(
       () => (window as unknown as { __settleAnnouncements?: string[] }).__settleAnnouncements ?? []
@@ -280,7 +283,10 @@ test.describe("Settle countdown & cancel flow (fixture mode with page.clock)", (
       "href",
       `/app/patch/${sendPatchId}`
     );
-    await expect(sendCard.getByTestId("settle-audit-link")).toHaveAttribute("href", "/app/audit");
+    await expect(sendCard.getByTestId("settle-audit-link")).toHaveAttribute(
+      "href",
+      `/app/audit?patch=${sendPatchId}`
+    );
     await expect(sendCard.getByRole("button", { name: /undo|cancel/i })).toHaveCount(0);
     await expect(page.getByTestId("fixes-send-reply-section")).toHaveCount(0);
 

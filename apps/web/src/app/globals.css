@@ -230,6 +230,61 @@ body {
     border-radius: 4px;
     box-shadow: 4px 4px 0 rgb(var(--ink-rgb) / 0.16);
   }
+
+  /* Audit hangtag entry card: paper tag with punched eyelet and stitched string */
+  .audit-hangtag {
+    position: relative;
+    background-color: var(--paper);
+    border: 2px solid rgb(var(--ink-rgb) / 0.78);
+    border-radius: 10px 14px 10px 10px;
+    box-shadow: 3px 3px 0 rgb(var(--ink-rgb) / 0.14);
+    transition:
+      transform var(--d-fast) var(--ease-out),
+      box-shadow var(--d-fast) var(--ease-out),
+      border-color var(--d-fast) var(--ease-out);
+  }
+
+  .audit-hangtag::before {
+    content: "";
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    width: 11px;
+    height: 11px;
+    border-radius: 9999px;
+    background-color: var(--cotton);
+    border: 1.8px solid var(--ink);
+  }
+
+  .audit-hangtag::after {
+    content: "";
+    position: absolute;
+    top: 19px;
+    left: 0;
+    width: 14px;
+    height: 1.5px;
+    background-color: rgb(var(--ink-rgb) / 0.55);
+  }
+
+  .audit-hangtag:hover,
+  .audit-hangtag:focus-within {
+    border-color: var(--ink);
+    box-shadow: 4px 4px 0 rgb(var(--ink-rgb) / 0.22);
+  }
+
+  .audit-hangtag-blocked {
+    background-color: var(--apricot-wash);
+    border-color: var(--snag);
+    box-shadow: 3px 3px 0 rgb(var(--snag-rgb) / 0.24);
+  }
+
+  .audit-hangtag-blocked::before {
+    border-color: var(--snag);
+  }
+
+  .audit-hangtag-blocked::after {
+    background-color: var(--snag);
+  }
 }
 
 /* One-shot snag pulse (never loops) */
@@ -331,6 +386,7 @@ body {
   }
   .tactile-btn,
   .hover-card-lift,
+  .audit-hangtag,
   .roller-sweep-track {
     transition: none;
   }

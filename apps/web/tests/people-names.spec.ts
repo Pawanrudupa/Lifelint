@@ -107,10 +107,8 @@ test.describe("Trusted people display map across counterparties, drafts, and aud
     await expect(page).toHaveURL(/\/app\/audit$/);
     const auditList = page.getByTestId("audit-entries-list");
     await expect(auditList).toBeVisible();
-    await expect(auditList).toContainText("Saved email draft to Neha Sharma.");
-    await expect(auditList).toContainText(
-      "Settle countdown started before sending to Neha Sharma."
-    );
+    await expect(auditList).toContainText("Saved email draft to Neha Sharma");
+    await expect(auditList).toContainText("Started settle countdown before sending to Neha Sharma");
     await expect(auditList).not.toContainText(/p_neha|p_dev|p_rohan|p_evil|@/);
     await expect(page.locator("main").getByText("Sample data", { exact: true })).toBeVisible();
     await expect(page.getByText("Chain verified")).toHaveCount(0);
@@ -149,7 +147,7 @@ test.describe("Trusted people display map across counterparties, drafts, and aud
       await page.locator("header nav").getByRole("link", { name: "Audit" }).click();
       await expect(page).toHaveURL(/\/app\/audit$/);
       await expect(page.getByTestId("audit-entries-list")).toContainText(
-        "Saved email draft to Neha Sharma."
+        "Saved email draft to Neha Sharma"
       );
       await runAxeCheck(page);
       await assertLegibleAndNoOverflow(page);

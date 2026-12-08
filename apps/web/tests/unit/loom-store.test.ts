@@ -10,6 +10,7 @@ import patchMergeRejected409Fixture from "@contracts/fixtures/patch-merge-reject
 import patchMergeFixture from "@contracts/fixtures/patch-merge.json";
 import patchesReplanFixture from "@contracts/fixtures/patches-replan.json";
 import patchesFixture from "@contracts/fixtures/patches.json";
+import peopleFixture from "@contracts/fixtures/people.json";
 import scanFixture from "@contracts/fixtures/scan.json";
 import settleFixture from "@contracts/fixtures/settle.json";
 import violationsFixture from "@contracts/fixtures/violations.json";
@@ -1137,5 +1138,74 @@ describe("loomStore", () => {
       p_rohan: "Rohan Iyer",
     });
     expect(store.getState().peopleById.p_evil).toBeUndefined();
+  });
+
+  it("tracks loadingAudit, auditError, firstBrokenSeq, and retry recovery in loadAudit", async () => {
+    let failAudit = true;
+    const firstBrokenSeq = 9;
+    const chainValid = false;
+    const deferredAudit = createDeferred<Response>();
+
+    const mockFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes("/api/audit")) {
+        if (failAudit) {
+          return new Response(
+            JSON.stringify({ error: { code: "HTTP_500", message: "Database temporarily busy" } }),
+            { status: 500 }
+          );
+        }
+        return await deferredAudit.promise;
+      }
+      if (url.includes("/api/people")) {
+        return new Response(JSON.stringify(peopleFixture), { status: 200 });
+      }
+      if (url.includes("/api/patches")) {
+        return new Response(JSON.stringify(patchesFixture), { status: 200 });
+      }
+      if (url.includes("/api/score")) {
+        return new Response(JSON.stringify({ score: 67, open: { high: 1, medium: 1, low: 0 } }), {
+          status: 200,
+        });
+      }
+      if (url.includes("/api/loom")) {
+        return new Response(JSON.stringify(loomFixture), { status: 200 });
+      }
+      return new Response(JSON.stringify({}), { status: 404 });
+    };
+
+    const client = new HttpClient({ baseUrl: "http://localhost:8000", fetchFn: mockFetch });
+    const store = createLoomStore({ client });
+
+    await store.getState().loadAudit(null);
+    expect(store.getState().loadingAudit).toBe(false);
+    expect(store.getState().auditError).toBe(
+      "Something went wrong on the server. Nothing was changed."
+    );
+    expect(store.getState().auditEntries).toEqual([]);
+
+    failAudit = false;
+    const retryPromise = store.getState().loadAudit(null);
+    expect(store.getState().loadingAudit).toBe(true);
+    expect(store.getState().auditError).toBeNull();
+
+    deferredAudit.resolve(
+      new Response(
+        JSON.stringify({
+          entries: auditFixture.entries,
+          chainValid,
+          firstBrokenSeq,
+          isSample: false,
+        }),
+        { status: 200 }
+      )
+    );
+    await retryPromise;
+
+    expect(store.getState().loadingAudit).toBe(false);
+    expect(store.getState().auditError).toBeNull();
+    expect(store.getState().chainValid).toBe(false);
+    expect(store.getState().firstBrokenSeq).toBe(9);
+    expect(store.getState().auditEntries.length).toBe(auditFixture.entries.length);
   });
 });

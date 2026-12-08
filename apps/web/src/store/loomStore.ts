@@ -137,8 +137,11 @@ export interface LoomStoreState {
   runningSafetyCheck: boolean;
   auditEntries: Sampled<AuditEntry>[];
   chainValid: boolean | null;
+  firstBrokenSeq: number | null;
   auditIsSample: boolean;
   auditActorFilter: AuditActor | null;
+  loadingAudit: boolean;
+  auditError: string | null;
   safetyCheckResult: SampledDevAttackResponse | null;
   toast: ToastMessage | null;
   activeRoute: string | null;
@@ -218,6 +221,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
   let patchFetchSeq = 0;
   let previewRequestSeq = 0;
   let mergeRequestSeq = 0;
+  let auditRequestSeq = 0;
   let lastCommittedWeek: WeekKey = DEFAULT_SANDBOX_WEEK;
   let scanDoneObserved = false;
   let activeScanUnsubscribe: (() => void) | null = null;
@@ -392,7 +396,10 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           : {},
         auditEntries: audit.entries,
         chainValid: audit.chainValid,
+        firstBrokenSeq: audit.firstBrokenSeq ?? null,
         auditIsSample: audit.isSample,
+        loadingAudit: false,
+        auditError: null,
       }));
     };
 
@@ -475,8 +482,11 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
       runningSafetyCheck: false,
       auditEntries: [],
       chainValid: null,
+      firstBrokenSeq: null,
       auditIsSample: false,
       auditActorFilter: null,
+      loadingAudit: false,
+      auditError: null,
       safetyCheckResult: null,
       toast: null,
       activeRoute: null,
@@ -614,7 +624,10 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
                   : state.selectedViolationId,
               auditEntries: audit.entries,
               chainValid: audit.chainValid,
+              firstBrokenSeq: audit.firstBrokenSeq ?? null,
               auditIsSample: audit.isSample,
+              loadingAudit: false,
+              auditError: null,
               loadingWorkspace: false,
             };
           });
@@ -712,11 +725,14 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
         patchFetchSeq += 1;
         previewRequestSeq += 1;
         mergeRequestSeq += 1;
+        auditRequestSeq += 1;
         const targetWeek = get().homeWeek;
         set({
           selectedWeek: targetWeek,
           loadingWorkspace: true,
           loadingWeek: false,
+          loadingAudit: false,
+          auditError: null,
           errorMessage: null,
         });
         try {
@@ -752,6 +768,8 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             revertingPatchId: null,
             revertError: null,
             revertErrorCode: null,
+            loadingAudit: false,
+            auditError: null,
             scanStatus: "idle",
             scanStepIndex: null,
             scanSummary: null,
@@ -943,7 +961,10 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             lastMergeOutcome: null,
             auditEntries: audit.entries,
             chainValid: audit.chainValid,
+            firstBrokenSeq: audit.firstBrokenSeq ?? null,
             auditIsSample: audit.isSample,
+            loadingAudit: false,
+            auditError: null,
             selectedViolationId: null,
             scanStatus: "done",
             scanStepIndex: SCAN_STEPS.length - 1,
@@ -1012,7 +1033,10 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             previewError: null,
             auditEntries: audit.entries,
             chainValid: audit.chainValid,
+            firstBrokenSeq: audit.firstBrokenSeq ?? null,
             auditIsSample: audit.isSample,
+            loadingAudit: false,
+            auditError: null,
             planningPatches: false,
             planAnnouncement: planSummary,
           });
@@ -1189,6 +1213,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
               settleOutcomeMessageByPatchId: nextOutcome,
               auditEntries: audit ? audit.entries : state.auditEntries,
               chainValid: audit ? audit.chainValid : state.chainValid,
+              firstBrokenSeq: audit ? (audit.firstBrokenSeq ?? null) : state.firstBrokenSeq,
               auditIsSample: audit ? audit.isSample : state.auditIsSample,
               loadingPatchId: null,
               patchNotFoundId: null,
@@ -1731,6 +1756,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
                 ? {
                     auditEntries: audit.entries,
                     chainValid: audit.chainValid,
+                    firstBrokenSeq: audit.firstBrokenSeq ?? null,
                     auditIsSample: audit.isSample,
                   }
                 : {}),
@@ -1768,6 +1794,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
               ? {
                   auditEntries: audit.entries,
                   chainValid: audit.chainValid,
+                  firstBrokenSeq: audit.firstBrokenSeq ?? null,
                   auditIsSample: audit.isSample,
                 }
               : {}),
@@ -1878,21 +1905,72 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
 
       loadAudit: async (actor = get().auditActorFilter) => {
         const api = getClient();
-        set({ auditActorFilter: actor ?? null, errorMessage: null });
+        auditRequestSeq += 1;
+        const reqId = auditRequestSeq;
+        set({
+          auditActorFilter: actor ?? null,
+          loadingAudit: true,
+          auditError: null,
+          errorMessage: null,
+        });
         try {
-          const [audit, peopleRes] = await Promise.all([
+          const range = weekRange(get().selectedWeek);
+          const [audit, peopleRes, patchesRes, loomRes, scoreRes] = await Promise.all([
             api.getAudit(actor ?? undefined),
-            api.getPeople().catch(() => null),
+            Object.keys(get().peopleById).length === 0
+              ? api.getPeople().catch(() => null)
+              : Promise.resolve(null),
+            get().patches.length === 0 ? api.getPatches().catch(() => null) : Promise.resolve(null),
+            get().violations.length === 0
+              ? api.getLoom({ from: range.from, to: range.to }).catch(() => null)
+              : Promise.resolve(null),
+            get().score === null ? api.getScore().catch(() => null) : Promise.resolve(null),
           ]);
+          if (reqId !== auditRequestSeq) {
+            return;
+          }
+          const currentViolations =
+            loomRes && (loomRes.violations.length > 0 || loomRes.commitments.length > 0)
+              ? loomRes.violations
+              : get().violations;
+          const nextPatches = patchesRes
+            ? orderSampledPatches(patchesRes, currentViolations)
+            : get().patches;
+          const settleSnap =
+            Object.keys(get().settleByPatchId).length === 0 && nextPatches.length > 0
+              ? await fetchSettleSnapshotForPatches(api, nextPatches).catch(() => null)
+              : null;
+          if (reqId !== auditRequestSeq) {
+            return;
+          }
           set((state) => ({
             auditEntries: audit.entries,
             chainValid: audit.chainValid,
+            firstBrokenSeq: audit.firstBrokenSeq ?? null,
             auditIsSample: audit.isSample,
             isSampleMode: api.isSampleMode || audit.isSample,
             peopleById: peopleRes?.people ?? state.peopleById,
+            violations: currentViolations,
+            patches: nextPatches,
+            score: scoreRes ?? state.score,
+            loom: loomRes ? { ...loomRes, days: range.days } : state.loom,
+            settleByPatchId: settleSnap
+              ? { ...state.settleByPatchId, ...settleSnap.settleByPatchId }
+              : state.settleByPatchId,
+            settleReceiptMsByPatchId: settleSnap
+              ? { ...state.settleReceiptMsByPatchId, ...settleSnap.receiptMsByPatchId }
+              : state.settleReceiptMsByPatchId,
+            loadingAudit: false,
+            auditError: null,
           }));
         } catch (error) {
-          failWith(error);
+          if (reqId !== auditRequestSeq) {
+            return;
+          }
+          set({
+            loadingAudit: false,
+            auditError: toUserErrorMessage(error),
+          });
         }
       },
 
@@ -1906,6 +1984,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             safetyCheckResult: result,
             auditEntries: audit.entries,
             chainValid: audit.chainValid,
+            firstBrokenSeq: audit.firstBrokenSeq ?? null,
             auditIsSample: audit.isSample,
             runningSafetyCheck: false,
           });

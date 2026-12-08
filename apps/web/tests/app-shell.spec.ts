@@ -156,7 +156,7 @@ test.describe("Lifelint app shell (/app and /app/audit)", () => {
       "aria-current",
       "page"
     );
-    await expect(page.getByRole("heading", { level: 1, name: "Audit log" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Audit trail" })).toBeVisible();
     await expect(page.getByText("Chain verified")).toHaveCount(0);
     expect(consoleErrors).toEqual([]);
   });

@@ -279,4 +279,33 @@ test.describe("Lifelint visual regression snapshots", () => {
     }
     await context.close();
   });
+
+  test("desktop 1440x900 /app/audit hangtag trail matches snapshot", async ({
+    browser,
+  }, testInfo) => {
+    const compare =
+      testInfo.config.updateSnapshots === "all" ||
+      testInfo.config.updateSnapshots === "changed" ||
+      hasPlatformSnapshots();
+
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      reducedMotion: "reduce",
+    });
+    const page = await context.newPage();
+    await page.goto("/app/audit", { waitUntil: "networkidle" });
+    await expect(page.getByRole("heading", { level: 1, name: "Audit trail" })).toBeVisible();
+    await expect(page.getByTestId("audit-entries-list")).toBeVisible();
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+      return document.fonts?.ready;
+    });
+
+    if (compare) {
+      await expect(page).toHaveScreenshot("desktop-app-audit-1440.png", {
+        maxDiffPixelRatio: 0.02,
+      });
+    }
+    await context.close();
+  });
 });

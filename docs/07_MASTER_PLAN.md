@@ -83,7 +83,7 @@ M1 backend core, M2 lint and fix, M3 safety and saga, M4 landing journey (commit
 
 ## Phase E. Core hardening (7)
 - [ ] E1 refactor(domain): injected Clock and UTC storage with timezone conversion at the edges (settle already uses the real UTC Clock from app/clock.py; E1 should extend this Clock across the remaining domain/routes)
-- [ ] E2 feat(db): migration runner, baseline migration and a migration for real-world calendar and mail fields (note: replace inline ALTER TABLE migrations (sends.scheduled_at) with the versioned runner)
+- [ ] E2 feat(db): migration runner, baseline migration and a migration for real-world calendar and mail fields (note: replace inline ALTER TABLE migrations (sends.scheduled_at) with the versioned runner; audit payloads never contain email addresses; migration must not rewrite existing audit rows)
 - [ ] E3 feat(logging): structured logs with request ids and a redaction filter; error taxonomy and uniform errors
 - [ ] E4 feat(executor): write-ahead merge journal and startup recovery for patches left merging (patch stuck at merging, steps applied without compensation ids, crash between the workspace write and the compensation record)
 - [ ] E5 feat(settle): persistent settle queue; never send late silently (a background finaliser must send due messages even when nobody is looking at the page (real Gmail sends must not wait for a page view). Re-approval past tolerance)

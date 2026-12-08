@@ -504,6 +504,7 @@ export class HttpClient implements ApiClient {
     return {
       entries: markSampleList(data.entries, false),
       chainValid: data.chainValid,
+      firstBrokenSeq: data.firstBrokenSeq ?? null,
       isSample: false,
     };
   }
@@ -2135,6 +2136,7 @@ export class FixtureClient implements ApiClient {
     return {
       entries: markSampleList(clone(filtered), true),
       chainValid: Boolean((auditFixture as AuditListResponse).chainValid),
+      firstBrokenSeq: (auditFixture as AuditListResponse).firstBrokenSeq ?? null,
       isSample: true,
     };
   }

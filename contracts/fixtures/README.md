@@ -20,8 +20,8 @@ Static JSON responses captured directly from the Lifelint FastAPI backend runnin
 - `patch-merge-approval-400.json` — `POST /api/patches/p_003/merge` with `{"approvedActionIds": []}` (`400` missing approval)
 - `settle.json` — `GET /api/patches/p_001/settle` (`[]` because `p_001` has no `mail_schedule_send` actions)
 - `patch-revert.json` — `POST /api/patches/p_001/revert`
-- `audit.json` — `GET /api/audit` (32 entries from `reset` -> `scan` -> `plan` -> `merge` -> `revert`)
-- `safety-check.json` — `POST /api/dev/attack` (`seq: 33`, `prevHash` chained onto `audit.json` entry `seq: 32`)
+- `audit.json` — `GET /api/audit` (32 entries from `reset` -> `scan` -> `plan` -> `merge` -> `revert`, with `chainValid` and `firstBrokenSeq`)
+- `safety-check.json` — `POST /api/dev/attack` (`seq: 33`, `prevHash` chained onto `audit.json` entry `seq: 32`, storing non-PII `policy.deny` metadata without raw email addresses)
 - `patch-edit-workblock.json` — `POST /api/patches/p_001/preview` moving work block `p_001_a_1` to Wed 2 Dec `18:00–19:00` (valid)
 - `patch-edit-workblock-overlap.json` — `POST /api/patches/p_001/preview` moving `p_001_a_1` to Wed 2 Dec `10:00–11:00` (introduces overlap with `Design review`)
 - `patch-edit-draft.json` — `POST /api/patches/p_005/preview` with updated draft subject and body (valid)

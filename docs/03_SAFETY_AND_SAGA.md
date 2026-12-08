@@ -33,7 +33,7 @@ This is Lifelint's technical differentiator. It applies the CaMeL idea (separate
 Each decision returns a human-readable `reason` shown in the UI ("Denied: recipient audit@... is not a trusted contact").
 
 ## Audit log
-Append-only table with a hash chain. For each entry: `hash = sha256(prev_hash + canonical_json({ts, actor, event, payload}))`. Genesis `prev_hash = "0"*64`. `GET /api/audit` returns `chainValid` by recomputing the chain. Events to log: scan.started/finished, extractor.rejected, extractor.suspicious, violation.found, patch.proposed, patch.verified, policy.allow/ask/deny, user.approve/reject/edit, executor.start/step/fail/compensate, settle.scheduled/cancelled/sent, patch.merged/reverted.
+Append-only table with a hash chain. For each entry: `hash = sha256(prev_hash + canonical_json({ts, actor, event, payload}))`. Genesis `prev_hash = "0"*64`. `GET /api/audit` returns `chainValid` (and `firstBrokenSeq` when broken) by recomputing the chain. Events to log: scan.started/finished, extractor.rejected, extractor.suspicious, violation.found, patch.proposed, patch.verified, patch.discarded, patches.replanned, policy.allow/ask/deny, user.approve/edit, merge.started/rejected, executor.start/step/fail/compensate, settle.scheduled/cancelled/sent, patch.merged/reverted.
 
 ## Saga executor
 State machine per patch: `proposed -> merging -> merged | failed(compensated)`; `merged -> reverted`.

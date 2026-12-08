@@ -55,6 +55,11 @@ def _resolve_draft_recipient(
     return None
 
 
+def redact_emails(text: str) -> str:
+    """Replace email-like substrings with a neutral placeholder before logging or auditing."""
+    return _EMAIL_RE.sub("[redacted-email]", text)
+
+
 def _check_mail_smuggling(
     text: str,
     trusted_emails: set[str],
@@ -64,7 +69,7 @@ def _check_mail_smuggling(
     for match in _EMAIL_RE.finditer(text):
         addr = match.group(0).lower()
         if addr not in trusted_emails:
-            return f"Denied: mail content references untrusted address {match.group(0)}."
+            return "Denied: mail content references an untrusted email address."
     return None
 
 

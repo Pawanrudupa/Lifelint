@@ -103,12 +103,12 @@ def verify(db_path: Path) -> tuple[bool, int | None]:
     return True, None
 
 
-def list_entries(
+def list_entries_with_status(
     db_path: Path,
     actor: AuditActor | None = None,
-) -> tuple[list[AuditEntry], bool]:
-    """Return audit entries (newest first) alongside full chain validity."""
-    chain_valid, _ = verify(db_path)
+) -> tuple[list[AuditEntry], bool, int | None]:
+    """Return audit entries (newest first), full chain validity, and first broken seq if any."""
+    chain_valid, first_broken_seq = verify(db_path)
     with connect(db_path) as conn:
         if actor is not None:
             rows = conn.execute(
@@ -134,4 +134,13 @@ def list_entries(
         )
         for row in rows
     ]
+    return entries, chain_valid, first_broken_seq
+
+
+def list_entries(
+    db_path: Path,
+    actor: AuditActor | None = None,
+) -> tuple[list[AuditEntry], bool]:
+    """Return audit entries (newest first) alongside full chain validity."""
+    entries, chain_valid, _ = list_entries_with_status(db_path, actor=actor)
     return entries, chain_valid

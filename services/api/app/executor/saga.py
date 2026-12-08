@@ -32,7 +32,7 @@ from app.models import (
     Violation,
 )
 from app.safety import audit
-from app.safety.policy import count_writes_today, evaluate_action
+from app.safety.policy import count_writes_today, evaluate_action, redact_emails
 
 
 class PatchNotFoundError(LookupError):
@@ -104,7 +104,7 @@ def _build_action_audit_payload(patch_id: str, act: PatchAction, tool: str) -> d
     payload: dict[str, Any] = {"patch_id": patch_id, "action_id": act.id, "tool": tool}
     if act.tool == "mail_create_draft":
         person_id = str(act.args.get("to_person_id") or "").strip()
-        if person_id:
+        if person_id and "@" not in person_id:
             payload["to_person_id"] = person_id
     return payload
 
@@ -121,7 +121,7 @@ def _record_merge_rejected(
         lifelint_db,
         actor="executor",
         event="merge.rejected",
-        payload={"patch_id": patch_id, "stage": stage, "reason": reason},
+        payload={"patch_id": patch_id, "stage": stage, "reason": redact_emails(reason)},
         ts=ts,
     )
 
@@ -332,7 +332,7 @@ class SagaExecutor:
                         "patch_id": patch_id,
                         "action_id": checked.id,
                         "tool": checked.tool,
-                        "reason": policy_res.reason,
+                        "reason": redact_emails(policy_res.reason),
                     },
                     ts=self._now_iso,
                 )
@@ -532,7 +532,7 @@ class SagaExecutor:
                 self._lifelint_db,
                 actor="executor",
                 event="executor.fail",
-                payload={"patch_id": patch_id, "error": str(exc)},
+                payload={"patch_id": patch_id, "error": redact_emails(str(exc))},
                 ts=self._now_iso,
             )
             # Mark failed action if not yet done.
@@ -721,7 +721,11 @@ class SagaExecutor:
                         self._lifelint_db,
                         actor="executor",
                         event="executor.fail",
-                        payload={"patch_id": patch_id, "action_id": act.id, "error": str(exc)},
+                        payload={
+                            "patch_id": patch_id,
+                            "action_id": act.id,
+                            "error": redact_emails(str(exc)),
+                        },
                         ts=now,
                     )
                     raise IrreversibleSettledError(

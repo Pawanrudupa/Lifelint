@@ -2,19 +2,19 @@
   "entries": [
     {
       "seq": 32,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-08T00:15:21.702624+00:00",
       "actor": "user",
       "event": "patch.reverted",
       "payload": {
         "graph_version": 3,
         "patch_id": "p_001"
       },
-      "hash": "66a94150d5589d6a0d75e746f2636406dc9a6746a39d8aff9973d8fd4c965461",
-      "prevHash": "b440d48677581d88ec0954c3fbe2ea0ce2827e8207b4328d6c4b57a89022b53b"
+      "hash": "4fad668bf5f96268298e5cab19208f239514fdfab20e91b39d254188fde6a667",
+      "prevHash": "1356ed51c866f146f73781bc8972033038c17746e092a7e9566203d977beffea"
     },
     {
       "seq": 31,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-08T00:15:21.702624+00:00",
       "actor": "executor",
       "event": "executor.compensate",
       "payload": {
@@ -22,12 +22,12 @@
         "patch_id": "p_001",
         "tool": "calendar_delete_event"
       },
-      "hash": "b440d48677581d88ec0954c3fbe2ea0ce2827e8207b4328d6c4b57a89022b53b",
-      "prevHash": "971e76af937625e603ca230d9eb2313b330e44131bcf019e5d3087db1bc119e0"
+      "hash": "1356ed51c866f146f73781bc8972033038c17746e092a7e9566203d977beffea",
+      "prevHash": "18550041311949ed14b2028f31bed98e2b0f4fee33c18bd7d06f701aac026cc6"
     },
     {
       "seq": 30,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-08T00:15:21.702624+00:00",
       "actor": "executor",
       "event": "executor.compensate",
       "payload": {
@@ -35,7 +35,7 @@
         "patch_id": "p_001",
         "tool": "calendar_delete_event"
       },
-      "hash": "971e76af937625e603ca230d9eb2313b330e44131bcf019e5d3087db1bc119e0",
+      "hash": "18550041311949ed14b2028f31bed98e2b0f4fee33c18bd7d06f701aac026cc6",
       "prevHash": "39d4d0c805a0953e07d898d3b83718a77838b63988e74594d1f285881cee4167"
     },
     {
@@ -467,5 +467,6 @@
       "prevHash": "0000000000000000000000000000000000000000000000000000000000000000"
     }
   ],
-  "chainValid": true
+  "chainValid": true,
+  "firstBrokenSeq": null
 }

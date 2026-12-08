@@ -104,7 +104,7 @@ export interface SettleSendStatus {
   windowSeconds: number;
   simulated: boolean;
 }
-export interface AuditListResponse { entries: AuditEntry[]; chainValid: boolean }
+export interface AuditListResponse { entries: AuditEntry[]; chainValid: boolean; firstBrokenSeq?: number | null }
 export interface DevAttackResponse { decision: PolicyDecision; reason: string; audit: AuditEntry }
 export interface ErrorDetail { code: string; message: string }
 export interface ErrorResponse { error: ErrorDetail }

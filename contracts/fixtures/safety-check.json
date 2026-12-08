@@ -8,11 +8,12 @@
     "event": "policy.deny",
     "payload": {
       "source": "dev_attack",
+      "rule": "P1",
       "tool": "mail_create_draft",
-      "recipient": "audit@evil-mail.example",
-      "reason": "Denied: recipient audit@evil-mail.example is not a trusted contact."
+      "recipient_trusted": false,
+      "reason": "recipient is not a trusted contact"
     },
-    "hash": "d1cc4605feca08a68b46ec320fe8c0a30316858bca334e77392b62cf9eb8d239",
-    "prevHash": "66a94150d5589d6a0d75e746f2636406dc9a6746a39d8aff9973d8fd4c965461"
+    "hash": "8de759c9cfc15b900d9e9a31b44d9ddae137172ced9d2d887f43dd06e433f6d2",
+    "prevHash": "4fad668bf5f96268298e5cab19208f239514fdfab20e91b39d254188fde6a667"
   }
 }

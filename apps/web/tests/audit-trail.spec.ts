@@ -110,8 +110,38 @@ test.describe("Audit trail (/app/audit) fixture workflow and accessibility", () 
     const suspiciousCard = page.locator('[data-audit-event="extractor.suspicious"]').first();
     await expect(suspiciousCard).toBeVisible();
     await expect(suspiciousCard).toHaveClass(/audit-hangtag-blocked/);
-    await expect(suspiciousCard).toContainText("Blocked");
+    await expect(suspiciousCard).toContainText("Blocked — Reader");
     await expect(suspiciousCard.locator("svg")).toHaveCount(1);
+
+    // Every card has exactly one actor/category tag and no unlabelled top-right <time> element;
+    // the only displayed time is the labelled timestamp inside the detail line.
+    const cardTagAndTimeCheck = await page.evaluate(() => {
+      const items = Array.from(
+        document.querySelectorAll<HTMLLIElement>('[data-testid="audit-entries-list"] > li')
+      );
+      const issues: string[] = [];
+      for (const li of items) {
+        const seq = li.getAttribute("data-audit-seq");
+        const tags = li.querySelectorAll('[data-testid="audit-entry-tag"]');
+        if (tags.length !== 1) {
+          issues.push(`seq ${seq}: expected 1 tag, got ${tags.length}`);
+        }
+        const tagText = tags[0]?.textContent?.trim() ?? "";
+        if (!/(You|System|Reader|Policy|Executor)/.test(tagText)) {
+          issues.push(`seq ${seq}: tag missing readable actor name ("${tagText}")`);
+        }
+        const timeEls = li.querySelectorAll("time");
+        if (timeEls.length !== 0) {
+          issues.push(`seq ${seq}: unexpected unlabelled <time> element`);
+        }
+        const detailText = li.querySelector("p")?.textContent ?? "";
+        if (!detailText.includes("recorded at")) {
+          issues.push(`seq ${seq}: detail missing labelled recorded-at time`);
+        }
+      }
+      return issues;
+    });
+    expect(cardTagAndTimeCheck).toEqual([]);
 
     // Technical details starts collapsed and expands on button click with fingerprint & raw event.
     const firstSeq = await allCards.first().getAttribute("data-audit-seq");

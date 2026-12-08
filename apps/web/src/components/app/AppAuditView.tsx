@@ -105,29 +105,11 @@ function SystemLedgerIcon({ className = "h-3.5 w-3.5 shrink-0" }: { className?: 
   );
 }
 
-const CATEGORY_META: Record<
-  AuditEntryCategory,
-  {
-    label: string;
-    badgeClass: string;
-  }
-> = {
-  safe: {
-    label: "Safe check",
-    badgeClass: "border-healed/65 bg-cotton text-healed",
-  },
-  change: {
-    label: "Stitch change",
-    badgeClass: "border-ink/45 bg-apricot-wash text-ink",
-  },
-  blocked: {
-    label: "Blocked",
-    badgeClass: "border-snag bg-paper text-snag",
-  },
-  system: {
-    label: "System",
-    badgeClass: "border-ink/35 bg-cotton text-ink",
-  },
+const CATEGORY_BADGE_CLASS: Record<AuditEntryCategory, string> = {
+  safe: "border-healed/65 bg-cotton text-healed",
+  change: "border-ink/45 bg-apricot-wash text-ink",
+  blocked: "border-snag bg-paper text-snag",
+  system: "border-ink/35 bg-cotton text-ink",
 };
 
 function CategoryIcon({ category }: { category: AuditEntryCategory }) {
@@ -202,9 +184,16 @@ function AuditHangtagCard({
 }: HangtagCardProps) {
   const detailsId = useId();
   const isBlocked = desc.category === "blocked" || desc.needsAttention;
-  const catMeta = CATEGORY_META[desc.category];
+  const badgeClass = CATEGORY_BADGE_CLASS[desc.category];
   const fingerprint = shortHash(entry.hash) || "unavailable";
   const prevFingerprint = shortHash(entry.prevHash) || "unavailable";
+
+  const tagLabel =
+    desc.category === "blocked"
+      ? `Blocked — ${desc.actorLabel}`
+      : isBlocked
+        ? `Needs attention — ${desc.actorLabel}`
+        : desc.actorLabel;
 
   return (
     <li
@@ -218,27 +207,17 @@ function AuditHangtagCard({
         isBlocked && "audit-hangtag-blocked"
       )}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <span
-            className={clsx(
-              "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-xs font-semibold",
-              catMeta.badgeClass
-            )}
-          >
-            <CategoryIcon category={desc.category} />
-            <span>
-              {isBlocked && desc.category !== "blocked" ? "Needs attention" : catMeta.label}
-            </span>
-          </span>
-          <span className="rounded border border-ink/30 bg-paper px-2 py-0.5 font-mono text-xs font-semibold text-ink">
-            {desc.actorLabel}
-          </span>
-        </div>
-
-        <time dateTime={entry.ts} className="font-mono text-xs font-medium text-ink/80">
-          {desc.timeLabel}
-        </time>
+      <div className="flex flex-wrap items-center gap-2">
+        <span
+          data-testid="audit-entry-tag"
+          className={clsx(
+            "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-xs font-semibold",
+            badgeClass
+          )}
+        >
+          <CategoryIcon category={desc.category} />
+          <span>{tagLabel}</span>
+        </span>
       </div>
 
       <h2 className="mt-2.5 text-base font-semibold leading-snug text-ink sm:text-[17px]">

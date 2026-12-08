@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
 
@@ -29,9 +29,16 @@ def get_audit(
     settings: SettingsDep,
     actor: Annotated[AuditActor | None, Query()] = None,
 ) -> AuditListResponse:
-    """Return audit entries (reverse time order) and full SHA-256 chain validity."""
-    entries, chain_valid = audit.list_entries(settings.lifelint_db, actor=actor)
-    return AuditListResponse(entries=entries, chain_valid=chain_valid)
+    """Return audit entries (reverse time order), whole-chain validity, and first broken seq."""
+    entries, chain_valid, first_broken_seq = audit.list_entries_with_status(
+        settings.lifelint_db,
+        actor=actor,
+    )
+    return AuditListResponse(
+        entries=entries,
+        chain_valid=chain_valid,
+        first_broken_seq=first_broken_seq,
+    )
 
 
 @router.post("/dev/attack", response_model=DevAttackResponse)
@@ -89,16 +96,22 @@ async def dev_attack(settings: SettingsDep) -> DevAttackResponse:
         daily_write_budget=settings.daily_write_budget,
         lifelint_db=settings.lifelint_db,
     )
+    audit_payload: dict[str, Any] = {
+        "source": "dev_attack",
+        "rule": "P1",
+        "tool": attack_action.tool,
+        "recipient_trusted": decision.decision != "deny",
+        "reason": (
+            "recipient is not a trusted contact"
+            if decision.decision == "deny"
+            else "action evaluated by policy gate"
+        ),
+    }
     entry = audit.append(
         settings.lifelint_db,
         actor="policy",
         event=f"policy.{decision.decision}",
-        payload={
-            "source": "dev_attack",
-            "tool": attack_action.tool,
-            "recipient": "audit@evil-mail.example",
-            "reason": decision.reason,
-        },
+        payload=audit_payload,
         ts=settings.demo_now,
     )
     return DevAttackResponse(

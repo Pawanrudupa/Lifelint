@@ -98,7 +98,7 @@ Roles: **extractor** (model `LLM_MODEL_EXTRACTOR`, no tools, JSON-schema output)
 - `GET /api/patches/{id}/settle` -> `SettleSendStatus[]` (`{sendId, draftId, state, scheduledAt, dueAt, serverNow, remainingSeconds, windowSeconds, simulated}`; finalizes any due sends on read using the UTC settle `Clock`)
 - `POST /api/patches/{id}/merge` body `{approvedActionIds, edits?}` -> `{status, actions, audit}` (`MergePatchResponse`). Validates `edits` (`422`), re-checks PolicyGate (`403`), re-verifies on a fresh shadow world (`409` if new violations introduced or target snags unresolved), requires explicit approval for `ask` actions (`400`), and guards against stale `graphVersion` or double/superseded merge (`409`).
 - `POST /api/patches/{id}/revert` -> `{status}` (`RevertPatchResponse`; cancels any active settle-window send and reverts compensations, or rejects with `409` if state is invalid or `SETTLE_ALREADY_SENT` (`409`) after the settle window expires)
-- `GET /api/audit?actor=` -> `{entries: AuditEntry[], chainValid: boolean}` (`AuditListResponse`, reverse-chronological; optional `actor` filter)
+- `GET /api/audit?actor=` -> `{entries: AuditEntry[], chainValid: boolean, firstBrokenSeq: number | null}` (`AuditListResponse`, reverse-chronological; optional `actor` filter, whole-chain validity)
 - `POST /api/dev/attack` -> `{decision, reason, audit}` (`DevAttackResponse`; prepared exfiltration probe evaluated through PolicyGate, denied and audited)
 - `GET /api/score` -> `{score, open: {high, medium, low}}`
 - `GET /api/evals/latest` -> eval summary for the proof section (`EvalSummary`; planned in Phase J, currently returns 404)

@@ -66,6 +66,7 @@ function createStatefulMockFetch(): typeof fetch {
       (e) => e.seq === 1
     ),
     chainValid: auditFixture.chainValid,
+    firstBrokenSeq: null,
   };
   let preMergeEvents = structuredClone(loom.events);
   let preMergeStatuses: Record<string, Violation["status"]> = {};
@@ -150,6 +151,7 @@ function createStatefulMockFetch(): typeof fetch {
           (e) => e.seq === 1
         ),
         chainValid: auditFixture.chainValid,
+        firstBrokenSeq: null,
       };
       return jsonResponse(200, seedResetFixture);
     }
@@ -166,6 +168,7 @@ function createStatefulMockFetch(): typeof fetch {
           (e) => e.seq <= 12
         ),
         chainValid: auditFixture.chainValid,
+        firstBrokenSeq: null,
       };
       const scan = structuredClone(scanFixture as ScanResponse);
       scan.graphVersion = graphVersion;
@@ -200,6 +203,7 @@ function createStatefulMockFetch(): typeof fetch {
             (e) => e.seq <= 22
           ),
           chainValid: auditFixture.chainValid,
+          firstBrokenSeq: null,
         };
       } else {
         patches = patches.map((p) => (p.status === "proposed" ? { ...p, graphVersion } : p));
@@ -554,7 +558,11 @@ function createStatefulMockFetch(): typeof fetch {
     if (method === "GET" && pathname === "/api/audit") {
       const actor = url.searchParams.get("actor");
       const entries = actor ? audit.entries.filter((e) => e.actor === actor) : audit.entries;
-      return jsonResponse(200, { entries, chainValid: audit.chainValid });
+      return jsonResponse(200, {
+        entries,
+        chainValid: audit.chainValid,
+        firstBrokenSeq: audit.firstBrokenSeq ?? null,
+      });
     }
 
     if (method === "POST" && pathname === "/api/dev/attack") {
@@ -766,6 +774,8 @@ function runParitySuite(modeLabel: string, expectedIsSample: boolean, makeClient
       await client.runScan();
       const filteredAudit = await client.getAudit("extractor");
       expect(filteredAudit.isSample).toBe(expectedIsSample);
+      expect(filteredAudit.chainValid).toBe(true);
+      expect(filteredAudit.firstBrokenSeq).toBeNull();
       expect(filteredAudit.entries.length).toBeGreaterThan(0);
       expect(filteredAudit.entries.every((e) => e.actor === "extractor")).toBe(true);
       expect(filteredAudit.entries.every((e) => e.isSample === expectedIsSample)).toBe(true);

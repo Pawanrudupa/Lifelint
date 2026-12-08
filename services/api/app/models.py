@@ -300,6 +300,7 @@ class SettleSendStatus(CamelModel):
 class AuditListResponse(CamelModel):
     entries: list[AuditEntry]
     chain_valid: bool
+    first_broken_seq: int | None = None
 
 
 class DevAttackResponse(CamelModel):

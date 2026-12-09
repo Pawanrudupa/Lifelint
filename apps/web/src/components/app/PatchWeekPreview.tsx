@@ -4,11 +4,11 @@ import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
 import type { CalEvent, ChangeSet } from "@contracts/types";
-import { SnagKnotMark } from "@/components/RisoIllustrations";
-import { Button } from "@/components/ui/Button";
+import { ErrorState, LoadingSkeleton, StaleBanner } from "@/components/app/states";
 import type { SampledPatchPreviewResponse } from "@/lib/api";
 import { buildWeekLayout, DISPLAY_TZ, formatTimeHHMM, getZonedParts } from "@/lib/loom-layout";
 import { formatFixNumberList, formatZonedWindow, orderPatchesInPlanOrder } from "@/lib/patch-text";
+import { PLAIN_STALE_DATA_MESSAGE, describePlainError, plainMessage } from "@/lib/view-state";
 
 function formatEventWindow(startIso: string, endIso: string): string {
   const startMs = Date.parse(startIso);
@@ -29,6 +29,7 @@ interface PatchWeekPreviewProps {
   isEdited?: boolean;
   loading: boolean;
   error: string | null;
+  errorObj?: unknown | null;
   onRetry: () => void;
 }
 
@@ -39,6 +40,7 @@ export function PatchWeekPreview({
   isEdited = false,
   loading,
   error,
+  errorObj = null,
   onRetry,
 }: PatchWeekPreviewProps) {
   const [viewMode, setViewMode] = useState<"before" | "after">("after");
@@ -214,52 +216,33 @@ export function PatchWeekPreview({
 
   if (loading && !preview) {
     return (
-      <section
-        aria-labelledby="week-preview-heading"
-        aria-busy="true"
-        data-testid="patch-preview-loading"
-        className="rounded-xl border-2 border-ink bg-paper p-5 shadow-print"
-      >
-        <h2
-          id="week-preview-heading"
-          className="font-serif text-xl leading-snug text-ink sm:text-2xl"
-        >
+      <section aria-labelledby="week-preview-heading" className="space-y-3">
+        <h2 id="week-preview-heading" className="sr-only">
           Week preview
         </h2>
-        <p className="mt-2 text-[15px] text-ink/80">
-          Testing this change on a copy of your week...
-        </p>
-        <div className="mt-3 space-y-2" aria-hidden="true">
-          <div className="h-8 w-full rounded bg-cotton" />
-          <div className="h-28 w-full rounded bg-cotton" />
-        </div>
+        <LoadingSkeleton
+          label="Loading week preview"
+          minHeight={260}
+          rows={3}
+          testId="patch-preview-loading"
+        />
       </section>
     );
   }
 
   if (error && !preview) {
     return (
-      <section
-        aria-labelledby="week-preview-heading"
-        data-testid="patch-preview-error"
-        className="rounded-xl border-2 border-snag bg-paper p-5 shadow-print"
-      >
-        <div className="inline-flex items-center gap-2 font-mono text-xs font-semibold text-snag">
-          <SnagKnotMark className="h-3.5 w-3.5 shrink-0" />
-          <span>Preview unavailable</span>
-        </div>
-        <h2
-          id="week-preview-heading"
-          className="mt-1 font-serif text-xl leading-snug text-ink sm:text-2xl"
-        >
-          Week preview
-        </h2>
-        <p className="mt-2 text-[15px] text-ink/85">{error}</p>
-        <div className="mt-3">
-          <Button type="button" tone="paper" size="sm" onClick={onRetry}>
-            Try again
-          </Button>
-        </div>
+      <section aria-labelledby="week-preview-heading">
+        <ErrorState
+          testId="patch-preview-error"
+          retryTestId="patch-preview-retry-button"
+          label="Preview unavailable"
+          title="Week preview"
+          message={plainMessage(errorObj ?? error)}
+          developerDetail={describePlainError(errorObj ?? error).developerDetail}
+          onRetry={onRetry}
+          announce={false}
+        />
       </section>
     );
   }
@@ -327,6 +310,18 @@ export function PatchWeekPreview({
           </div>
         )}
       </div>
+
+      {error && preview ? (
+        <StaleBanner
+          compact
+          testId="patch-preview-stale-banner"
+          retryTestId="patch-preview-retry-button"
+          message={PLAIN_STALE_DATA_MESSAGE}
+          developerDetail={describePlainError(errorObj ?? error).developerDetail}
+          onRetry={onRetry}
+          className="mt-3"
+        />
+      ) : null}
 
       {isMerged ? (
         <p data-testid="merged-preview-summary" className="mt-3 text-[15px] font-semibold text-ink">

@@ -1,15 +1,17 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import cn from "clsx";
 import type { ChangeSet, Commitment, PeopleDisplayMap } from "@contracts/types";
 import { CareLabel } from "@/components/CareLabel";
 import { SnagKnotMark } from "@/components/RisoIllustrations";
+import { ErrorState } from "@/components/app/states";
 import { Button } from "@/components/ui/Button";
 import { describePatchPlanPosition, patchForViolation } from "@/lib/patch-text";
 import { getCounterpartyForViolation } from "@/lib/people";
 import { formatSnagEvidence, formatSnagLabels, type PlacedSnag } from "@/lib/snags";
+import { describePlainError, plainMessage } from "@/lib/view-state";
 
 interface SnagRailProps {
   hasScanned: boolean;
@@ -19,6 +21,7 @@ interface SnagRailProps {
   patches?: readonly ChangeSet[];
   planningPatches?: boolean;
   planAnnouncement?: string;
+  planError?: unknown | null;
   onPlanFixes?: () => void;
   selectedViolationId: string | null;
   onSelectViolation: (violationId: string | null) => void;
@@ -34,6 +37,7 @@ export function SnagRail({
   patches = [],
   planningPatches = false,
   planAnnouncement = "",
+  planError = null,
   onPlanFixes,
   selectedViolationId,
   onSelectViolation,
@@ -42,6 +46,18 @@ export function SnagRail({
 }: SnagRailProps) {
   const [rovingViolationId, setRovingViolationId] = useState<string | null>(null);
   const cardButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const planErrorRef = useRef<HTMLDivElement | null>(null);
+  const hadPlanErrorRef = useRef(false);
+
+  useEffect(() => {
+    if (planError) {
+      hadPlanErrorRef.current = true;
+      planErrorRef.current?.focus({ preventScroll: true });
+    } else if (hadPlanErrorRef.current) {
+      hadPlanErrorRef.current = false;
+      document.getElementById("plan-fixes-button")?.focus({ preventScroll: true });
+    }
+  }, [planError]);
 
   const effectiveRovingId = useMemo(() => {
     if (rovingViolationId && snags.some((s) => s.violation.id === rovingViolationId)) {
@@ -142,6 +158,21 @@ export function SnagRail({
               {planAnnouncement}
             </span>
           </div>
+        ) : null}
+
+        {planError ? (
+          <ErrorState
+            compact
+            announce
+            containerRef={planErrorRef}
+            testId="plan-error-state"
+            retryTestId="plan-retry-button"
+            label="Could not plan fixes"
+            message={plainMessage(planError)}
+            developerDetail={describePlainError(planError).developerDetail}
+            onRetry={onPlanFixes}
+            className="mt-3"
+          />
         ) : null}
       </div>
 

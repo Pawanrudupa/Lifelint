@@ -308,4 +308,63 @@ test.describe("Lifelint visual regression snapshots", () => {
     }
     await context.close();
   });
+
+  test("desktop 1440x900 /app/patch/p_missing empty state matches snapshot", async ({
+    browser,
+  }, testInfo) => {
+    const compare =
+      testInfo.config.updateSnapshots === "all" ||
+      testInfo.config.updateSnapshots === "changed" ||
+      hasPlatformSnapshots();
+
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      reducedMotion: "reduce",
+    });
+    const page = await context.newPage();
+    await page.goto("/app/patch/p_missing", { waitUntil: "networkidle" });
+    await expect(page.getByTestId("patch-not-found")).toBeVisible();
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+      return document.fonts?.ready;
+    });
+
+    if (compare) {
+      await expect(page).toHaveScreenshot("desktop-app-empty-state-1440.png", {
+        maxDiffPixelRatio: 0.02,
+      });
+    }
+    await context.close();
+  });
+
+  test("desktop 1440x900 /app offline error banner state matches snapshot", async ({
+    browser,
+  }, testInfo) => {
+    const compare =
+      testInfo.config.updateSnapshots === "all" ||
+      testInfo.config.updateSnapshots === "changed" ||
+      hasPlatformSnapshots();
+
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      reducedMotion: "reduce",
+    });
+    const page = await context.newPage();
+    await page.goto("/app", { waitUntil: "networkidle" });
+    await expect(page.getByTestId("loom-workspace")).toBeVisible();
+    await context.setOffline(true);
+    await expect(page.getByTestId("loom-offline-banner")).toBeVisible();
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+      return document.fonts?.ready;
+    });
+
+    if (compare) {
+      await expect(page).toHaveScreenshot("desktop-app-error-state-1440.png", {
+        maxDiffPixelRatio: 0.02,
+      });
+    }
+    await context.setOffline(false);
+    await context.close();
+  });
 });

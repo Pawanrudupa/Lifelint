@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/Button";
 import type { MergeRecoveryAction } from "@/lib/api";
 import { formatMergeErrorForDisplay } from "@/lib/merge-animation";
 import { resolveTrustedPersonName } from "@/lib/people";
+import { PLAIN_PREVIEW_STALE_REASON } from "@/lib/view-state";
 import {
   findActiveSendPatchForDraft,
   findMergedDrafts,
@@ -40,9 +41,11 @@ export interface PatchMergePanelProps {
   approvalBlockedMessage?: string | null;
   remainingApprovals: number;
   deniedCount: number;
+  previewOutOfDate?: boolean;
   settleByPatchId?: Readonly<Record<string, readonly SettleSendStatus[]>>;
   settleReceiptMsByPatchId?: Readonly<Record<string, number>>;
   settleOutcomeMessageByPatchId?: Readonly<Record<string, string>>;
+  settleErrorByPatchId?: Readonly<Record<string, unknown>>;
   preparingSendDraftId?: string | null;
   cancellingPatchId?: string | null;
   isReverting?: boolean;
@@ -101,9 +104,11 @@ export function PatchMergePanel({
   approvalBlockedMessage = null,
   remainingApprovals,
   deniedCount,
+  previewOutOfDate = false,
   settleByPatchId = EMPTY_SETTLE_MAP,
   settleReceiptMsByPatchId = {},
   settleOutcomeMessageByPatchId = {},
+  settleErrorByPatchId = {},
   preparingSendDraftId = null,
   cancellingPatchId = null,
   isReverting = false,
@@ -240,6 +245,7 @@ export function PatchMergePanel({
         <SettleCountdown
           patchId={patch.id}
           settle={primarySettle}
+          settleError={settleErrorByPatchId[patch.id] ?? null}
           receivedAtMonotonic={settleReceiptMsByPatchId[patch.id] ?? null}
           outcomeMessage={settleOutcomeMessageByPatchId[patch.id] ?? null}
           isCancelling={cancellingPatchId === patch.id}
@@ -539,8 +545,9 @@ export function PatchMergePanel({
     );
   }
 
-  const isApprovalBlocked = !isMerging && deniedCount === 0 && remainingApprovals > 0;
-  const isButtonHardDisabled = isMerging || deniedCount > 0;
+  const isApprovalBlocked =
+    !isMerging && deniedCount === 0 && !previewOutOfDate && remainingApprovals > 0;
+  const isButtonHardDisabled = isMerging || deniedCount > 0 || previewOutOfDate;
   const isButtonDisabled = isButtonHardDisabled || isApprovalBlocked;
 
   const activeServerError =
@@ -579,6 +586,14 @@ export function PatchMergePanel({
             className="font-mono text-xs font-medium text-ink"
           >
             Waiting for the server...
+          </span>
+        ) : !isMerging && previewOutOfDate ? (
+          <span
+            data-testid="merge-preview-stale-reason"
+            className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-snag"
+          >
+            <SnagKnotMark className="h-3.5 w-3.5 shrink-0" />
+            <span>{PLAIN_PREVIEW_STALE_REASON}</span>
           </span>
         ) : !isMerging && deniedCount > 0 ? (
           <span className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-snag">

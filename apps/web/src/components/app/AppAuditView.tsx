@@ -8,6 +8,13 @@ import type { AuditEntry } from "@contracts/types";
 import { CareLabel } from "@/components/CareLabel";
 import { SnagKnotMark } from "@/components/RisoIllustrations";
 import { AppShell } from "@/components/app/AppShell";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingSkeleton,
+  OfflineBanner,
+  StaleBanner,
+} from "@/components/app/states";
 import { Button } from "@/components/ui/Button";
 import {
   AUDIT_ACTOR_FILTERS,
@@ -24,6 +31,13 @@ import {
   type AuditFilterActor,
 } from "@/lib/audit-text";
 import { describePatchPlanPosition } from "@/lib/patch-text";
+import { useOnlineStatus } from "@/lib/useOnlineStatus";
+import {
+  PLAIN_PARTIAL_NAMES_MESSAGE,
+  deriveViewState,
+  describePlainError,
+  plainMessage,
+} from "@/lib/view-state";
 import { useLoomStore } from "@/store/loomStore";
 
 const SEARCH_DEBOUNCE_MS = 180;
@@ -127,29 +141,13 @@ function CategoryIcon({ category }: { category: AuditEntryCategory }) {
 
 function AuditSkeletonRows() {
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      data-testid="audit-loading-skeleton"
-      className="mt-6 space-y-3"
-    >
-      <p className="text-[15px] font-medium text-ink">Loading audit trail...</p>
-      {[0, 1, 2, 3].map((idx) => (
-        <div
-          key={idx}
-          aria-hidden="true"
-          className="audit-hangtag animate-pulse px-5 py-4 pl-9 motion-reduce:animate-none"
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="h-5 w-24 rounded border border-ink/15 bg-cotton" />
-            <div className="h-5 w-16 rounded border border-ink/15 bg-cotton" />
-            <div className="ml-auto h-4 w-28 rounded bg-cotton" />
-          </div>
-          <div className="mt-3 h-5 w-3/4 rounded bg-cotton" />
-          <div className="mt-2 h-4 w-5/6 rounded bg-cotton" />
-        </div>
-      ))}
-    </div>
+    <LoadingSkeleton
+      label="Loading audit trail"
+      minHeight={320}
+      rows={4}
+      testId="audit-loading-skeleton"
+      className="mt-6"
+    />
   );
 }
 
@@ -290,11 +288,20 @@ export function AppAuditView({ isSandbox = true }: { isSandbox?: boolean } = {})
   const isSampleMode = useLoomStore((s) => s.isSampleMode);
   const loadingAudit = useLoomStore((s) => s.loadingAudit);
   const auditError = useLoomStore((s) => s.auditError);
+  const auditErrorObj = useLoomStore((s) => s.auditErrorObj);
+  const auditPartialError = useLoomStore((s) => s.auditPartialError);
+  const peopleError = useLoomStore((s) => s.peopleError);
   const loadAudit = useLoomStore((s) => s.loadAudit);
+  const retryPeople = useLoomStore((s) => s.retryPeople);
   const peopleById = useLoomStore((s) => s.peopleById);
   const patches = useLoomStore((s) => s.patches);
   const violations = useLoomStore((s) => s.violations);
   const settleByPatchId = useLoomStore((s) => s.settleByPatchId);
+
+  const isOnline = useOnlineStatus();
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  const auditErrorRef = useRef<HTMLDivElement | null>(null);
+  const hadAuditErrorRef = useRef(false);
 
   const searchInputId = useId();
   const radioRefs = useRef<Partial<Record<AuditFilterActor, HTMLButtonElement | null>>>({});
@@ -494,9 +501,32 @@ export function AppAuditView({ isSandbox = true }: { isSandbox?: boolean } = {})
     setPage((prev) => prev + 1);
   };
 
-  const showInitialSkeleton = loadingAudit && auditEntries.length === 0;
-  const showFullError = !loadingAudit && auditError !== null && auditEntries.length === 0;
-  const showEmpty = !loadingAudit && auditError === null && auditEntries.length === 0;
+  const auditViewState = deriveViewState({
+    loading: loadingAudit,
+    error: auditErrorObj ?? auditError,
+    data: auditEntries,
+    isEmpty: auditEntries.length === 0,
+    stale: Boolean(auditEntries.length > 0 && (auditError || auditPartialError)),
+    offline: !isOnline,
+  });
+
+  useEffect(() => {
+    if ((auditViewState === "error" || auditViewState === "offline") && auditEntries.length === 0) {
+      hadAuditErrorRef.current = true;
+      auditErrorRef.current?.focus({ preventScroll: true });
+    } else if (
+      hadAuditErrorRef.current &&
+      (auditViewState === "ready" || auditViewState === "empty")
+    ) {
+      hadAuditErrorRef.current = false;
+      headingRef.current?.focus({ preventScroll: true });
+    }
+  }, [auditEntries.length, auditViewState]);
+
+  const showInitialSkeleton = auditViewState === "loading" && auditEntries.length === 0;
+  const showFullOffline = auditViewState === "offline" && auditEntries.length === 0;
+  const showFullError = auditViewState === "error" && auditEntries.length === 0;
+  const showEmpty = auditViewState === "empty" && auditEntries.length === 0;
 
   return (
     <AppShell activeTab="audit" isSandbox={isSandbox}>
@@ -510,7 +540,13 @@ export function AppAuditView({ isSandbox = true }: { isSandbox?: boolean } = {})
           ) : null}
         </div>
 
-        <h1 className="mt-5 font-serif text-3xl leading-tight text-ink sm:text-4xl">Audit trail</h1>
+        <h1
+          ref={headingRef}
+          tabIndex={-1}
+          className="mt-5 font-serif text-3xl leading-tight text-ink outline-none sm:text-4xl"
+        >
+          Audit trail
+        </h1>
 
         {/* Honest chain status banner */}
         <div
@@ -554,72 +590,67 @@ export function AppAuditView({ isSandbox = true }: { isSandbox?: boolean } = {})
 
         {showInitialSkeleton ? <AuditSkeletonRows /> : null}
 
-        {showFullError ? (
-          <div
-            role="alert"
-            data-testid="audit-error-state"
-            className="mt-6 rounded-xl border-2 border-snag bg-apricot-wash p-5 text-ink"
-          >
-            <div className="flex items-center gap-2 font-mono text-xs font-semibold text-snag">
-              <SnagKnotMark className="h-4 w-4 shrink-0" />
-              <span>Could not load trail</span>
-            </div>
-            <p className="mt-2 text-base font-semibold text-ink">
-              We could not read the audit trail right now.
-            </p>
-            <p className="mt-1 text-[15px] text-ink/85">{auditError}</p>
-            <div className="mt-4">
-              <Button
-                type="button"
-                tone="primary"
-                size="sm"
-                data-testid="audit-retry-button"
-                onClick={() => void loadAudit(null)}
-              >
-                Retry
-              </Button>
-            </div>
-          </div>
+        {showFullOffline ? (
+          <OfflineBanner
+            containerRef={auditErrorRef}
+            testId="audit-error-state"
+            retryTestId="audit-retry-button"
+            onRetry={() => void loadAudit(null)}
+            developerDetail={describePlainError(auditErrorObj ?? auditError).developerDetail}
+            className="mt-6"
+          />
         ) : null}
 
-        {auditError && auditEntries.length > 0 ? (
-          <div
-            role="alert"
-            data-testid="audit-refresh-error"
-            className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border-2 border-snag bg-apricot-wash px-4 py-3 text-ink"
-          >
-            <div className="flex min-w-0 items-center gap-2">
-              <SnagKnotMark className="h-4 w-4 shrink-0" />
-              <p className="text-[15px] font-medium text-ink">
-                Could not refresh the audit trail: {auditError}
-              </p>
-            </div>
-            <Button
-              type="button"
-              tone="paper"
-              size="sm"
-              data-testid="audit-retry-button"
-              onClick={() => void loadAudit(null)}
-            >
-              Retry
-            </Button>
-          </div>
+        {showFullError ? (
+          <ErrorState
+            containerRef={auditErrorRef}
+            testId="audit-error-state"
+            retryTestId="audit-retry-button"
+            label="Could not load trail"
+            title="We could not read the audit trail right now."
+            message={plainMessage(auditErrorObj ?? auditError)}
+            developerDetail={describePlainError(auditErrorObj ?? auditError).developerDetail}
+            onRetry={() => void loadAudit(null)}
+            secondaryHref="/app"
+            secondaryLabel="Back to the week"
+            announce
+            className="mt-6"
+          />
+        ) : null}
+
+        {(auditError || auditPartialError) && auditEntries.length > 0 ? (
+          <StaleBanner
+            testId="audit-refresh-error"
+            retryTestId="audit-retry-button"
+            onRetry={() => void loadAudit(null)}
+            developerDetail={
+              describePlainError(auditErrorObj ?? auditError ?? auditPartialError).developerDetail
+            }
+            className="mt-4"
+          />
+        ) : null}
+
+        {peopleError && auditEntries.length > 0 ? (
+          <StaleBanner
+            compact
+            testId="people-partial-banner"
+            retryTestId="people-retry-button"
+            label="Contact names"
+            message={PLAIN_PARTIAL_NAMES_MESSAGE}
+            onRetry={() => void retryPeople()}
+            developerDetail={describePlainError(peopleError).developerDetail}
+            className="mt-4"
+          />
         ) : null}
 
         {showEmpty ? (
-          <div
-            data-testid="audit-empty-state"
-            className="mt-6 rounded-xl border-2 border-ink/30 bg-cotton p-6 text-ink"
-          >
-            <p className="text-base font-medium leading-relaxed text-ink">
-              Nothing has happened yet. Scan your week to start the trail.
-            </p>
-            <div className="mt-4">
-              <Link href="/app" className="stitched-link text-[15px]">
-                Go to Week Loom
-              </Link>
-            </div>
-          </div>
+          <EmptyState
+            testId="audit-empty-state"
+            message="Nothing has happened yet. Scan your week to start the trail."
+            href="/app"
+            linkLabel="Go to Week Loom"
+            className="mt-6"
+          />
         ) : null}
 
         {auditEntries.length > 0 ? (

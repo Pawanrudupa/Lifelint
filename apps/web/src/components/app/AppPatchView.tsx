@@ -11,7 +11,13 @@ import { AppShell } from "@/components/app/AppShell";
 import { PatchMergePanel } from "@/components/app/PatchMergePanel";
 import { PatchWeekPreview } from "@/components/app/PatchWeekPreview";
 import { StitchPlan } from "@/components/app/StitchPlan";
-import { Button } from "@/components/ui/Button";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingSkeleton,
+  OfflineBanner,
+  StaleBanner,
+} from "@/components/app/states";
 import type { MergeRecoveryAction } from "@/lib/api";
 import {
   HEALED_SETTLE_MS,
@@ -31,6 +37,14 @@ import {
 import { getCounterpartyForViolation } from "@/lib/people";
 import { orderSnags } from "@/lib/snags";
 import { SETTLE_SENT_MESSAGE, isSendPatch } from "@/lib/settle";
+import { useOnlineStatus } from "@/lib/useOnlineStatus";
+import {
+  PLAIN_NOT_FOUND_MESSAGE,
+  PLAIN_PARTIAL_NAMES_MESSAGE,
+  describePlainError,
+  isNetworkError,
+  plainMessage,
+} from "@/lib/view-state";
 import { weekContaining } from "@/lib/weeks";
 import { useLoomStore } from "@/store/loomStore";
 
@@ -120,11 +134,18 @@ export function AppPatchView({ patchId }: { patchId: string }) {
   const loadingPatchId = useLoomStore((s) => s.loadingPatchId);
   const patchNotFoundId = useLoomStore((s) => s.patchNotFoundId);
   const patchError = useLoomStore((s) => s.patchError);
+  const patchErrorObj = useLoomStore((s) => s.patchErrorObj);
+  const patchPartialError = useLoomStore((s) => s.patchPartialError);
+  const peopleError = useLoomStore((s) => s.peopleError);
   const preview = useLoomStore((s) => s.previewByPatchId[patchId] ?? null);
   const editedPreview = useLoomStore((s) => s.editedPreviewByPatchId[patchId] ?? null);
   const patchEdits = useLoomStore((s) => s.editsByPatchId[patchId] ?? EMPTY_EDITS);
   const loadingPreview = useLoomStore((s) => s.loadingPreviewId === patchId);
   const previewError = useLoomStore((s) => s.previewError);
+  const previewErrorObj = useLoomStore((s) => s.previewErrorObj);
+  const previewStaleByPatchId = useLoomStore((s) => s.previewStaleByPatchId);
+  const settleErrorByPatchId = useLoomStore((s) => s.settleErrorByPatchId);
+  const retryPeople = useLoomStore((s) => s.retryPeople);
   const isSampleMode = useLoomStore((s) => s.isSampleMode);
   const approvedActionIds = useLoomStore(
     (s) => s.approvedActionIdsByPatchId[patchId] ?? EMPTY_APPROVALS
@@ -157,7 +178,9 @@ export function AppPatchView({ patchId }: { patchId: string }) {
   const fetchPatchSettle = useLoomStore((s) => s.fetchPatchSettle);
   const cancelScheduledSend = useLoomStore((s) => s.cancelScheduledSend);
 
+  const isOnline = useOnlineStatus();
   const headingRef = useRef<HTMLHeadingElement | null>(null);
+  const patchErrorRef = useRef<HTMLDivElement | null>(null);
   const [editingTarget, setEditingTarget] = useState<{
     action: PatchAction;
     triggerEl: HTMLElement | null;
@@ -267,12 +290,14 @@ export function AppPatchView({ patchId }: { patchId: string }) {
 
   const isNotFound = patch === null && patchNotFoundId === patchId;
   const isError = patch === null && patchError !== null && !isNotFound;
-  const isLoading = patch === null && !isNotFound && !isError && loadingPatchId !== null;
-  const showSkeleton = patch === null && !isNotFound && !isError;
+  const showSkeleton = patch === null && !isNotFound && !isError && loadingPatchId !== null;
+  const showOffline = isError && (!isOnline || isNetworkError(patchErrorObj ?? patchError));
 
-  const readyToFocus = patch !== null || isNotFound || isError;
+  const readyToFocus = patch !== null || isNotFound;
   useEffect(() => {
-    if (readyToFocus) {
+    if (isError) {
+      patchErrorRef.current?.focus({ preventScroll: true });
+    } else if (readyToFocus) {
       headingRef.current?.focus({ preventScroll: true });
     }
   }, [readyToFocus, patch?.id, isNotFound, isError]);
@@ -826,6 +851,27 @@ export function AppPatchView({ patchId }: { patchId: string }) {
           </span>
         </nav>
 
+        {patch && patchPartialError ? (
+          <StaleBanner
+            testId="patch-partial-banner"
+            retryTestId="patch-partial-retry-button"
+            onRetry={() => void fetchPatch(patchId)}
+            developerDetail={describePlainError(patchPartialError).developerDetail}
+          />
+        ) : null}
+
+        {patch && peopleError ? (
+          <StaleBanner
+            compact
+            testId="people-partial-banner"
+            retryTestId="people-retry-button"
+            label="Contact names"
+            message={PLAIN_PARTIAL_NAMES_MESSAGE}
+            onRetry={() => void retryPeople()}
+            developerDetail={describePlainError(peopleError).developerDetail}
+          />
+        ) : null}
+
         {patch && patch.status === "superseded" ? (
           <SupersededPatchNotice
             patch={patch}
@@ -912,9 +958,14 @@ export function AppPatchView({ patchId }: { patchId: string }) {
                   approvalBlockedMessage={approvalBlockedMessage}
                   remainingApprovals={policyCounts.remainingApprovals}
                   deniedCount={policyCounts.deniedCount}
+                  previewOutOfDate={Boolean(
+                    patch.status === "proposed" &&
+                    (previewError !== null || previewStaleByPatchId[patch.id])
+                  )}
                   settleByPatchId={settleByPatchId}
                   settleReceiptMsByPatchId={settleReceiptMsByPatchId}
                   settleOutcomeMessageByPatchId={settleOutcomeMessageByPatchId}
+                  settleErrorByPatchId={settleErrorByPatchId}
                   preparingSendDraftId={preparingSendDraftId}
                   cancellingPatchId={cancellingPatchId}
                   isReverting={isRevertingThisPatch}
@@ -980,6 +1031,7 @@ export function AppPatchView({ patchId }: { patchId: string }) {
                     isEdited={hasEdits}
                     loading={loadingPreview}
                     error={previewError}
+                    errorObj={previewErrorObj}
                     onRetry={() => void fetchPatchPreview(patch.id, { force: true })}
                   />
                 </div>
@@ -1054,65 +1106,45 @@ export function AppPatchView({ patchId }: { patchId: string }) {
             </div>
           </>
         ) : isNotFound ? (
-          <section
-            data-testid="patch-not-found"
-            className="rounded-xl border-2 border-ink bg-paper p-6 shadow-print"
-          >
-            <h1
-              ref={headingRef}
-              tabIndex={-1}
-              className="font-serif text-3xl leading-tight text-ink outline-none"
-            >
-              This fix no longer exists.
-            </h1>
-            <p className="mt-2 max-w-[60ch] text-[15px] text-ink/85">
-              It may have been cleared when the sandbox week was reset or expired after a new scan.
-            </p>
-            <div className="mt-4">
-              <Link href="/app" className="stitched-link text-[15px] font-semibold">
-                Back to Week Loom
-              </Link>
-            </div>
-          </section>
+          <EmptyState
+            testId="patch-not-found"
+            careLabel="NOT FOUND"
+            headingLevel="h1"
+            title={PLAIN_NOT_FOUND_MESSAGE}
+            message="It may have been cleared when the sandbox week was reset or expired after a new scan."
+            href="/app"
+            linkLabel="Back to the week"
+            headingRef={headingRef}
+          />
+        ) : showOffline ? (
+          <OfflineBanner
+            containerRef={patchErrorRef}
+            testId="patch-load-error"
+            retryTestId="patch-retry-button"
+            onRetry={() => void fetchPatch(patchId)}
+            developerDetail={describePlainError(patchErrorObj ?? patchError).developerDetail}
+          />
         ) : isError ? (
-          <section
-            data-testid="patch-load-error"
-            className="rounded-xl border-2 border-snag bg-paper p-6 shadow-print"
-          >
-            <div className="inline-flex items-center gap-2 font-mono text-xs font-semibold text-snag">
-              <SnagKnotMark className="h-4 w-4 shrink-0" />
-              <span>Could not load fix</span>
-            </div>
-            <h1
-              ref={headingRef}
-              tabIndex={-1}
-              className="mt-2 font-serif text-3xl leading-tight text-ink outline-none"
-            >
-              Could not load this fix
-            </h1>
-            <p className="mt-2 max-w-[60ch] text-[15px] text-ink/85">{patchError}</p>
-            <div className="mt-4 flex flex-wrap items-center gap-3">
-              <Button type="button" tone="paper" size="sm" onClick={() => void fetchPatch(patchId)}>
-                Try again
-              </Button>
-              <Link href="/app" className="stitched-link text-[15px] font-semibold">
-                Back to Week Loom
-              </Link>
-            </div>
-          </section>
+          <ErrorState
+            containerRef={patchErrorRef}
+            testId="patch-load-error"
+            retryTestId="patch-retry-button"
+            label="Could not load fix"
+            title="Could not load this fix"
+            message={plainMessage(patchErrorObj ?? patchError)}
+            developerDetail={describePlainError(patchErrorObj ?? patchError).developerDetail}
+            onRetry={() => void fetchPatch(patchId)}
+            secondaryHref="/app"
+            secondaryLabel="Back to the week"
+            announce
+          />
         ) : showSkeleton ? (
-          <section
-            aria-busy={isLoading || showSkeleton}
-            data-testid="patch-loading-skeleton"
-            className="rounded-xl border-2 border-ink bg-paper p-6 shadow-print"
-          >
-            <p className="font-serif text-2xl text-ink">Loading fix...</p>
-            <div className="mt-4 space-y-3" aria-hidden="true">
-              <div className="h-5 w-1/3 rounded bg-cotton" />
-              <div className="h-9 w-2/3 rounded bg-cotton" />
-              <div className="h-24 w-full rounded bg-cotton" />
-            </div>
-          </section>
+          <LoadingSkeleton
+            label="Loading fix"
+            minHeight={360}
+            rows={4}
+            testId="patch-loading-skeleton"
+          />
         ) : null}
       </div>
 

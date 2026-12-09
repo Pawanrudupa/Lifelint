@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 
 export interface EmptyStateProps {
   title?: string;
+  headingLevel?: "h1" | "h2";
   message: string;
   careLabel?: string;
   actionLabel?: string;
@@ -23,6 +24,7 @@ export interface EmptyStateProps {
 
 export function EmptyState({
   title,
+  headingLevel = "h2",
   message,
   careLabel,
   actionLabel,
@@ -50,13 +52,23 @@ export function EmptyState({
         </div>
       ) : null}
       {title ? (
-        <h2
-          ref={headingRef}
-          tabIndex={-1}
-          className="font-serif text-xl leading-snug text-ink outline-none sm:text-2xl"
-        >
-          {title}
-        </h2>
+        headingLevel === "h1" ? (
+          <h1
+            ref={headingRef}
+            tabIndex={-1}
+            className="font-serif text-3xl leading-tight text-ink outline-none sm:text-4xl"
+          >
+            {title}
+          </h1>
+        ) : (
+          <h2
+            ref={headingRef}
+            tabIndex={-1}
+            className="font-serif text-xl leading-snug text-ink outline-none sm:text-2xl"
+          >
+            {title}
+          </h2>
+        )
       ) : null}
       <p
         className={clsx(

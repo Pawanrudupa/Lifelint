@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo } from "react";
+import React, { useCallback, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import cn from "clsx";
 import { CareLabel } from "@/components/CareLabel";
@@ -10,8 +10,17 @@ import { FixesReadySection } from "@/components/app/FixesReadySection";
 import { GridSnagOverlay } from "@/components/app/GridSnagOverlay";
 import { SnagRail } from "@/components/app/SnagRail";
 import { WeekLoom } from "@/components/app/WeekLoom";
+import { ErrorState, LoadingSkeleton, OfflineBanner, StaleBanner } from "@/components/app/states";
 import { buildWeekLayout, type DayColumnLayout } from "@/lib/loom-layout";
 import { layoutSnags, type PlacedSnag } from "@/lib/snags";
+import { useOnlineStatus } from "@/lib/useOnlineStatus";
+import {
+  PLAIN_PARTIAL_NAMES_MESSAGE,
+  PLAIN_STALE_DATA_MESSAGE,
+  deriveViewState,
+  describePlainError,
+  plainMessage,
+} from "@/lib/view-state";
 import { parseWeekKey } from "@/lib/weeks";
 import { loomStore, useLoomStore } from "@/store/loomStore";
 
@@ -65,6 +74,20 @@ export function AppLoomView() {
   const prepareSendPatch = useLoomStore((s) => s.prepareSendPatch);
   const fetchPatchSettle = useLoomStore((s) => s.fetchPatchSettle);
   const cancelScheduledSend = useLoomStore((s) => s.cancelScheduledSend);
+  const workspaceError = useLoomStore((s) => s.workspaceError);
+  const weekError = useLoomStore((s) => s.weekError);
+  const peopleError = useLoomStore((s) => s.peopleError);
+  const planError = useLoomStore((s) => s.planError);
+  const prepareSendError = useLoomStore((s) => s.prepareSendError);
+  const revertError = useLoomStore((s) => s.revertError);
+  const revertFailedPatchId = useLoomStore((s) => s.revertFailedPatchId);
+  const settleErrorByPatchId = useLoomStore((s) => s.settleErrorByPatchId);
+  const retryPeople = useLoomStore((s) => s.retryPeople);
+
+  const isOnline = useOnlineStatus();
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  const workspaceErrorRef = useRef<HTMLDivElement | null>(null);
+  const hadWorkspaceErrorRef = useRef(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -227,6 +250,25 @@ export function AppLoomView() {
     [patches]
   );
   const eventCount = loom?.events.length ?? 0;
+  const activeWorkspaceError = workspaceError ?? weekError;
+  const workspaceViewState = deriveViewState({
+    loading: loadingWorkspace,
+    error: activeWorkspaceError,
+    data: loom,
+    isEmpty: false,
+    stale: Boolean(loom && activeWorkspaceError),
+    offline: !isOnline,
+  });
+
+  useEffect(() => {
+    if ((workspaceViewState === "error" || workspaceViewState === "offline") && !loom) {
+      hadWorkspaceErrorRef.current = true;
+      workspaceErrorRef.current?.focus({ preventScroll: true });
+    } else if (hadWorkspaceErrorRef.current && loom && workspaceViewState === "ready") {
+      hadWorkspaceErrorRef.current = false;
+      headingRef.current?.focus({ preventScroll: true });
+    }
+  }, [loom, workspaceViewState]);
 
   return (
     <AppShell activeTab="loom">
@@ -253,18 +295,24 @@ export function AppLoomView() {
             ) : null}
           </div>
 
-          <h1 className="mt-4 font-serif text-3xl leading-tight text-ink sm:text-4xl">Week Loom</h1>
+          <h1
+            ref={headingRef}
+            tabIndex={-1}
+            className="mt-4 font-serif text-3xl leading-tight text-ink outline-none sm:text-4xl"
+          >
+            Week Loom
+          </h1>
 
           {!hasScanned ? (
             <div className="mt-2 space-y-1">
               <p className="max-w-[65ch] text-base text-ink">
                 Nothing is snagging. Scan to check your week.
               </p>
-              <p className="max-w-[65ch] text-[15px] text-ink/80">
-                {loadingWorkspace
-                  ? "Loading calendar threads..."
-                  : `${eventCount} calendar threads loaded. Press Scan my week to check commitments against your schedule.`}
-              </p>
+              {loom ? (
+                <p className="max-w-[65ch] text-[15px] text-ink/80">
+                  {`${eventCount} calendar threads loaded. Press Scan my week to check commitments against your schedule.`}
+                </p>
+              ) : null}
             </div>
           ) : openViolations.length === 0 ? (
             <p className="mt-2 max-w-[65ch] text-base text-ink">
@@ -277,6 +325,74 @@ export function AppLoomView() {
             </p>
           )}
         </section>
+
+        {!loom && workspaceViewState === "loading" ? (
+          <LoadingSkeleton
+            label="Loading your week"
+            minHeight={480}
+            rows={5}
+            testId="loom-loading-skeleton"
+            className="mt-5"
+          />
+        ) : null}
+
+        {!loom && workspaceViewState === "offline" ? (
+          <OfflineBanner
+            containerRef={workspaceErrorRef}
+            testId="loom-offline-banner"
+            retryTestId="loom-retry-button"
+            onRetry={() => void loadWorkspace(selectedWeek)}
+            developerDetail={describePlainError(activeWorkspaceError).developerDetail}
+            className="mt-5"
+          />
+        ) : null}
+
+        {!loom && workspaceViewState === "error" ? (
+          <ErrorState
+            containerRef={workspaceErrorRef}
+            testId="loom-error-state"
+            retryTestId="loom-retry-button"
+            label="Could not load week"
+            title="Could not load your week"
+            message={plainMessage(activeWorkspaceError)}
+            developerDetail={describePlainError(activeWorkspaceError).developerDetail}
+            onRetry={() => void loadWorkspace(selectedWeek)}
+            className="mt-5"
+          />
+        ) : null}
+
+        {loom && !isOnline ? (
+          <OfflineBanner
+            testId="loom-offline-banner"
+            retryTestId="loom-retry-button"
+            onRetry={() => void loadWorkspace(selectedWeek)}
+            className="mt-5"
+          />
+        ) : loom && activeWorkspaceError ? (
+          <StaleBanner
+            testId="loom-stale-banner"
+            retryTestId="loom-stale-retry-button"
+            message={PLAIN_STALE_DATA_MESSAGE}
+            onRetry={() =>
+              void (weekError ? selectWeek(selectedWeek) : loadWorkspace(selectedWeek))
+            }
+            developerDetail={describePlainError(activeWorkspaceError).developerDetail}
+            className="mt-5"
+          />
+        ) : null}
+
+        {loom && peopleError ? (
+          <StaleBanner
+            compact
+            testId="people-partial-banner"
+            retryTestId="people-retry-button"
+            label="Contact names"
+            message={PLAIN_PARTIAL_NAMES_MESSAGE}
+            onRetry={() => void retryPeople()}
+            developerDetail={describePlainError(peopleError).developerDetail}
+            className="mt-4"
+          />
+        ) : null}
 
         {loom && weekLayout ? (
           <div
@@ -377,9 +493,13 @@ export function AppLoomView() {
                   settleByPatchId={settleByPatchId}
                   settleReceiptMsByPatchId={settleReceiptMsByPatchId}
                   settleOutcomeMessageByPatchId={settleOutcomeMessageByPatchId}
+                  settleErrorByPatchId={settleErrorByPatchId}
                   preparingSendDraftId={preparingSendDraftId}
+                  prepareSendError={prepareSendError}
                   cancellingPatchId={cancellingPatchId}
                   revertingPatchId={revertingPatchId}
+                  revertError={revertError}
+                  revertFailedPatchId={revertFailedPatchId}
                   onPrepareSend={(draftId) => void handlePrepareSend(draftId)}
                   onRefreshSettle={fetchPatchSettle}
                   onCancelSend={cancelScheduledSend}
@@ -396,6 +516,7 @@ export function AppLoomView() {
               patches={proposedPatches}
               planningPatches={planningPatches}
               planAnnouncement={planAnnouncement}
+              planError={planError}
               onPlanFixes={() => void planFixes()}
               selectedViolationId={selectedViolationId}
               onSelectViolation={(id) => handleSelectViolation(id, { scrollToSlot: Boolean(id) })}
@@ -428,6 +549,7 @@ export function AppLoomView() {
               patches={proposedPatches}
               planningPatches={planningPatches}
               planAnnouncement={planAnnouncement}
+              planError={planError}
               onPlanFixes={() => void planFixes()}
               selectedViolationId={selectedViolationId}
               onSelectViolation={(id) => handleSelectViolation(id, { scrollToSlot: Boolean(id) })}

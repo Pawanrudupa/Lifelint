@@ -7,9 +7,11 @@ import clsx from "clsx";
 import { NeedleSvg, SnagKnotMark } from "@/components/RisoIllustrations";
 import { SpoolMeter } from "@/components/SpoolMeter";
 import { Toast } from "@/components/Toast";
+import { ErrorState } from "@/components/app/states";
 import { Button } from "@/components/ui/Button";
 import { isDevToolsEnabled } from "@/lib/api";
 import { SCAN_ACTIVE_STATUS_LABEL, SCAN_STEPS } from "@/lib/scan-machine";
+import { describePlainError, plainMessage } from "@/lib/view-state";
 import { useLoomStore } from "@/store/loomStore";
 
 function StepStateIcon({ state }: { state: "waiting" | "running" | "done" }) {
@@ -84,6 +86,7 @@ export function AppShell({
   const loadingWorkspace = useLoomStore((s) => s.loadingWorkspace);
   const runningSafetyCheck = useLoomStore((s) => s.runningSafetyCheck);
   const safetyCheckResult = useLoomStore((s) => s.safetyCheckResult);
+  const scanError = useLoomStore((s) => s.scanError);
   const toast = useLoomStore((s) => s.toast);
   const toastRoute = useLoomStore((s) => s.toastRoute);
 
@@ -97,6 +100,18 @@ export function AppShell({
   const [stepsExpanded, setStepsExpanded] = useState(false);
   const scanTriggeredRef = useRef(false);
   const wasScanningRef = useRef(false);
+  const scanErrorRef = useRef<HTMLDivElement | null>(null);
+  const hadScanErrorRef = useRef(false);
+
+  useEffect(() => {
+    if (scanError) {
+      hadScanErrorRef.current = true;
+      scanErrorRef.current?.focus({ preventScroll: true });
+    } else if (hadScanErrorRef.current) {
+      hadScanErrorRef.current = false;
+      document.getElementById("scan-week-button")?.focus({ preventScroll: true });
+    }
+  }, [scanError]);
 
   useEffect(() => {
     setActiveRoute(pathname);
@@ -116,10 +131,12 @@ export function AppShell({
   useEffect(() => {
     if (wasScanningRef.current && !isScanning && scanTriggeredRef.current) {
       scanTriggeredRef.current = false;
-      document.getElementById("scan-week-button")?.focus({ preventScroll: true });
+      if (!scanError) {
+        document.getElementById("scan-week-button")?.focus({ preventScroll: true });
+      }
     }
     wasScanningRef.current = isScanning;
-  }, [isScanning]);
+  }, [isScanning, scanError]);
 
   function handleScanClick() {
     if (isScanning || loadingWorkspace) return;
@@ -298,6 +315,21 @@ export function AppShell({
                   ) : null}
                 </div>
               </div>
+
+              {scanError ? (
+                <ErrorState
+                  compact
+                  announce
+                  containerRef={scanErrorRef}
+                  testId="scan-error-state"
+                  retryTestId="scan-retry-button"
+                  label="Scan failed"
+                  message={plainMessage(scanError)}
+                  developerDetail={describePlainError(scanError).developerDetail}
+                  onRetry={handleScanClick}
+                  className="mt-3"
+                />
+              ) : null}
 
               {confirmingReset ? (
                 <div

@@ -81,7 +81,7 @@ async function scanAndPlanFixes(page: Page) {
   await page.getByRole("button", { name: "Scan my week" }).click();
   await expect(page.getByRole("button", { name: "Scan my week" })).toBeEnabled();
   await expect(page.getByTestId("loom-rail")).toContainText("Snags (8)");
-  await expect(page.getByText("8 OPEN SNAGS · 0 PATCHES READY")).toBeVisible();
+  await expect(page.getByText("8 OPEN SNAGS · 0 FIXES READY")).toBeVisible();
   await expect(page.getByTestId("fixes-ready-section")).toHaveCount(0);
   await expect(page.locator("[data-plan-prompt-for]")).toHaveCount(8);
 
@@ -90,7 +90,7 @@ async function scanAndPlanFixes(page: Page) {
   await planButton.click();
 
   await expect(page.getByTestId("fixes-ready-section")).toBeVisible();
-  await expect(page.getByText("8 OPEN SNAGS · 5 PATCHES READY")).toBeVisible();
+  await expect(page.getByText("8 OPEN SNAGS · 5 FIXES READY")).toBeVisible();
   await expect(page.locator("[data-patch-card]")).toHaveCount(5);
 
   // Toast is visual-only (no live role) so screen readers hear a single aria-live announcement

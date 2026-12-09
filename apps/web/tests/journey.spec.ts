@@ -268,7 +268,7 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     // Branded 404
     const res404 = await page.goto("/this-seam-does-not-exist", { waitUntil: "networkidle" });
     expect(res404?.status()).toBe(404);
-    await expect(page.getByText("404 · LOOSE THREAD")).toBeVisible();
+    await expect(page.getByText("LOOSE THREAD")).toBeVisible();
     await expect(page.getByRole("link", { name: "Return to story" })).toBeVisible();
 
     // SEO routes

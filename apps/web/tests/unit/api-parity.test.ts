@@ -671,7 +671,7 @@ function runParitySuite(modeLabel: string, expectedIsSample: boolean, makeClient
       await expect(client.revertPatch("p_002")).rejects.toMatchObject({
         status: 409,
         code: "REVERT_BLOCKED",
-        message: "This patch can no longer be undone.",
+        message: "This fix can no longer be undone.",
       });
 
       await expect(client.getPatch("p_missing")).rejects.toMatchObject({
@@ -925,7 +925,7 @@ describe("Error mapping and factory edge cases", () => {
     await expect(networkClient.getLoom()).rejects.toMatchObject({
       status: 0,
       code: "NETWORK_ERROR",
-      message: "Couldn't reach the server. Nothing was changed.",
+      message: "Couldn't reach the server. Nothing was changed. Try again.",
     });
 
     const deniedMerge = mapHttpError(
@@ -965,7 +965,9 @@ describe("Error mapping and factory edge cases", () => {
     );
     expect(rawServerCrash.status).toBe(500);
     expect(rawServerCrash.code).toBe("SERVER_ERROR");
-    expect(rawServerCrash.message).toBe("Something went wrong on the server. Nothing was changed.");
+    expect(rawServerCrash.message).toBe(
+      "Something went wrong on our side. Nothing was changed. Try again."
+    );
     expect(rawServerCrash.message).not.toContain("Traceback");
     expect(rawServerCrash.message).not.toContain("raw");
 

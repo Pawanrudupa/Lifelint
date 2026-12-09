@@ -322,7 +322,7 @@ export function SnagRail({
                           data-plan-prompt-for={violation.id}
                           className="font-mono text-xs text-ink/80"
                         >
-                          Plan fixes to see a repair patch for this snag.
+                          Plan fixes to see a fix for this snag.
                         </span>
                       </div>
                     ) : null}

@@ -131,7 +131,7 @@ test.describe("Lifelint app shell (/app and /app/audit)", () => {
     await page.getByRole("button", { name: "Reset sandbox week" }).click();
     const confirmRegion = page.getByRole("region", { name: "Confirm sandbox reset" });
     await expect(confirmRegion).toContainText(
-      "Reset the sandbox week? Patches and audit entries will be cleared."
+      "Reset the sandbox week? Fixes and audit entries will be cleared."
     );
     await confirmRegion.getByRole("button", { name: "Cancel" }).click();
     await expect(confirmRegion).toHaveCount(0);

@@ -307,7 +307,7 @@ describe("loomStore", () => {
     expect(store.getState().patches[0]?.status).toBe("merged");
     expect(store.getState().toast).toMatchObject({
       tone: "snag",
-      message: "This patch can no longer be undone.",
+      message: "This fix can no longer be undone.",
     });
 
     const scanPromise = store.getState().runScan();
@@ -1180,7 +1180,7 @@ describe("loomStore", () => {
     await store.getState().loadAudit(null);
     expect(store.getState().loadingAudit).toBe(false);
     expect(store.getState().auditError).toBe(
-      "Something went wrong on the server. Nothing was changed."
+      "Something went wrong on our side. Nothing was changed. Try again."
     );
     expect(store.getState().auditEntries).toEqual([]);
 

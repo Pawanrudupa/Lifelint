@@ -245,7 +245,7 @@ export function AppLoomView() {
               {!hasScanned
                 ? "THE LOOM · NOT SCANNED YET"
                 : openViolations.length > 0
-                  ? `${openViolations.length} OPEN SNAGS · ${proposedPatches.length} ${proposedPatches.length === 1 ? "PATCH" : "PATCHES"} READY`
+                  ? `${openViolations.length} OPEN SNAGS · ${proposedPatches.length} ${proposedPatches.length === 1 ? "FIX" : "FIXES"} READY`
                   : "WEEK CLEAN · NO OPEN SNAGS"}
             </CareLabel>
             {isSampleMode ? (

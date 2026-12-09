@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import Link from "next/link";
 import type {
   ChangeSet,
@@ -12,6 +12,7 @@ import type {
 import { CareLabel } from "@/components/CareLabel";
 import { SeamRipperSvg } from "@/components/RisoIllustrations";
 import { SettleCountdown } from "@/components/app/SettleCountdown";
+import { ErrorState } from "@/components/app/states";
 import { Button } from "@/components/ui/Button";
 import {
   describePatchPlanPosition,
@@ -25,6 +26,7 @@ import {
   getMergedPatchUndoLock,
   isSendPatch,
 } from "@/lib/settle";
+import { describePlainError, plainMessage } from "@/lib/view-state";
 
 const EMPTY_SETTLE_MAP: Readonly<Record<string, readonly SettleSendStatus[]>> = {};
 
@@ -44,9 +46,13 @@ interface FixesReadySectionProps {
   settleByPatchId?: Readonly<Record<string, readonly SettleSendStatus[]>>;
   settleReceiptMsByPatchId?: Readonly<Record<string, number>>;
   settleOutcomeMessageByPatchId?: Readonly<Record<string, string>>;
+  settleErrorByPatchId?: Readonly<Record<string, unknown>>;
   preparingSendDraftId?: string | null;
+  prepareSendError?: { draftId: string; error: unknown } | null;
   cancellingPatchId?: string | null;
   revertingPatchId?: string | null;
+  revertError?: string | null;
+  revertFailedPatchId?: string | null;
   onPrepareSend?: (draftId: string) => void;
   onRefreshSettle?: (patchId: string) => Promise<unknown>;
   onCancelSend?: (patchId: string) => Promise<boolean>;
@@ -60,15 +66,49 @@ export function FixesReadySection({
   settleByPatchId = EMPTY_SETTLE_MAP,
   settleReceiptMsByPatchId = {},
   settleOutcomeMessageByPatchId = {},
+  settleErrorByPatchId = {},
   preparingSendDraftId = null,
+  prepareSendError = null,
   cancellingPatchId = null,
   revertingPatchId = null,
+  revertError = null,
+  revertFailedPatchId = null,
   onPrepareSend,
   onRefreshSettle,
   onCancelSend,
   onRevertPatch,
 }: FixesReadySectionProps) {
   void violations;
+  const prepareErrorRef = useRef<HTMLDivElement | null>(null);
+  const lastPrepareErrDraftRef = useRef<string | null>(null);
+  const undoErrorRef = useRef<HTMLDivElement | null>(null);
+  const lastUndoErrPatchRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (prepareSendError) {
+      lastPrepareErrDraftRef.current = prepareSendError.draftId;
+      prepareErrorRef.current?.focus({ preventScroll: true });
+    } else if (lastPrepareErrDraftRef.current) {
+      const targetId = lastPrepareErrDraftRef.current;
+      lastPrepareErrDraftRef.current = null;
+      document
+        .querySelector<HTMLButtonElement>(`[data-testid="prepare-send-btn-${targetId}"]`)
+        ?.focus({ preventScroll: true });
+    }
+  }, [prepareSendError]);
+
+  useEffect(() => {
+    if (revertError && revertFailedPatchId) {
+      lastUndoErrPatchRef.current = revertFailedPatchId;
+      undoErrorRef.current?.focus({ preventScroll: true });
+    } else if (lastUndoErrPatchRef.current) {
+      const targetId = lastUndoErrPatchRef.current;
+      lastUndoErrPatchRef.current = null;
+      document
+        .querySelector<HTMLButtonElement>(`[data-testid="undo-seam-ripper-btn-${targetId}"]`)
+        ?.focus({ preventScroll: true });
+    }
+  }, [revertError, revertFailedPatchId]);
   const proposedPatches = useMemo(
     () => patches.filter((patch) => patch.status === "proposed"),
     [patches]
@@ -221,6 +261,7 @@ export function FixesReadySection({
                     <SettleCountdown
                       patchId={patch.id}
                       settle={settle}
+                      settleError={settleErrorByPatchId[patch.id] ?? null}
                       receivedAtMonotonic={settleReceiptMsByPatchId[patch.id] ?? null}
                       outcomeMessage={settleOutcomeMessageByPatchId[patch.id] ?? null}
                       isCancelling={cancellingPatchId === patch.id}
@@ -304,6 +345,19 @@ export function FixesReadySection({
                         Review draft
                       </Link>
                     </div>
+                    {prepareSendError && prepareSendError.draftId === draft.draftId ? (
+                      <ErrorState
+                        compact
+                        announce
+                        containerRef={prepareErrorRef}
+                        testId={`prepare-send-error-${draft.draftId}`}
+                        retryTestId={`prepare-send-retry-${draft.draftId}`}
+                        label="Could not prepare send"
+                        message={plainMessage(prepareSendError.error)}
+                        developerDetail={describePlainError(prepareSendError.error).developerDetail}
+                        onRetry={() => onPrepareSend?.(draft.draftId)}
+                      />
+                    ) : null}
                   </article>
                 </li>
               );
@@ -392,6 +446,18 @@ export function FixesReadySection({
                         Review fix
                       </Link>
                     </div>
+                    {revertError && revertFailedPatchId === patch.id ? (
+                      <ErrorState
+                        compact
+                        announce
+                        containerRef={undoErrorRef}
+                        testId={`undo-error-${patch.id}`}
+                        retryTestId={`undo-retry-${patch.id}`}
+                        label="Could not undo"
+                        message={plainMessage(revertError)}
+                        onRetry={() => onRevertPatch?.(patch.id)}
+                      />
+                    ) : null}
                   </article>
                 </li>
               );

@@ -38,6 +38,7 @@ export function LoadingSkeleton({
 
   return (
     <div
+      role="region"
       aria-busy="true"
       aria-label={label}
       data-testid={testId}

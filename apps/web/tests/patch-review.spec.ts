@@ -318,9 +318,9 @@ test.describe("Patch planning and review flow (/app and /app/patch/[id])", () =>
     // 404 state on missing patch id
     await page.goto("/app/patch/p_missing", { waitUntil: "networkidle" });
     await expect(page.getByTestId("patch-not-found")).toBeVisible();
-    await expect(page.locator("main h1")).toHaveText("This fix no longer exists.");
+    await expect(page.locator("main h1")).toHaveText("That no longer exists.");
     await expect(page.locator("main h1")).toBeFocused();
-    await page.getByRole("link", { name: "Back to Week Loom" }).click();
+    await page.locator("main").getByRole("link", { name: "Back to the week" }).click();
     await expect(page).toHaveURL(/\/app$/);
   });
 

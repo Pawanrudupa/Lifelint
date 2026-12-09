@@ -5,6 +5,7 @@ import Link from "next/link";
 import clsx from "clsx";
 import type { SettleSendStatus } from "@contracts/types";
 import { CareLabel } from "@/components/CareLabel";
+import { ErrorState, StaleBanner } from "@/components/app/states";
 import { Button } from "@/components/ui/Button";
 import {
   SETTLE_SENT_MESSAGE,
@@ -12,6 +13,7 @@ import {
   getSettleWindowSeconds,
   remaining,
 } from "@/lib/settle";
+import { PLAIN_SETTLE_CHECK_ERROR_MESSAGE, describePlainError } from "@/lib/view-state";
 
 function getMonotonicNow(): number {
   return typeof performance !== "undefined" && typeof performance.now === "function"
@@ -22,6 +24,7 @@ function getMonotonicNow(): number {
 export interface SettleCountdownProps {
   patchId: string;
   settle: SettleSendStatus | null;
+  settleError?: unknown | null;
   receivedAtMonotonic?: number | null;
   outcomeMessage?: string | null;
   isCancelling?: boolean;
@@ -35,6 +38,7 @@ export interface SettleCountdownProps {
 export function SettleCountdown({
   patchId,
   settle,
+  settleError = null,
   receivedAtMonotonic = null,
   outcomeMessage = null,
   isCancelling = false,
@@ -107,8 +111,9 @@ export function SettleCountdown({
   const progressScale = getSettleProgressScale(remainingSecs, windowSeconds);
 
   // Poll server once right after countdown hits 0 so server finalizes & confirms "sent".
+  // Never auto-poll when the previous read failed; require explicit user Retry.
   useEffect(() => {
-    if (!settle || settle.state !== "scheduled") {
+    if (!settle || settle.state !== "scheduled" || settleError) {
       zeroPolledKeyRef.current = null;
       return;
     }
@@ -122,7 +127,7 @@ export function SettleCountdown({
     }
     zeroPolledKeyRef.current = key;
     triggerRefresh();
-  }, [remainingSecs, settle, triggerRefresh]);
+  }, [remainingSecs, settle, settleError, triggerRefresh]);
 
   // Announce ONLY at start, crossing remaining === 5, and finalization.
   useEffect(() => {
@@ -186,6 +191,31 @@ export function SettleCountdown({
     </span>
   );
 
+  if (!settle && settleError) {
+    return (
+      <div
+        data-testid={`settle-countdown-${patchId}`}
+        data-settle-patch={patchId}
+        data-settle-state="error"
+        className={variant === "panel" ? "mt-3" : "mt-2"}
+      >
+        <ErrorState
+          compact
+          announce={false}
+          testId={`settle-error-${patchId}`}
+          retryTestId="settle-retry-button"
+          label="Send status unavailable"
+          message={PLAIN_SETTLE_CHECK_ERROR_MESSAGE}
+          developerDetail={describePlainError(settleError).developerDetail}
+          onRetry={triggerRefresh}
+          secondaryHref={reviewHref}
+          secondaryLabel={reviewHref ? "Review fix" : undefined}
+        />
+        {liveRegion}
+      </div>
+    );
+  }
+
   if (!settle) {
     return (
       <div
@@ -233,6 +263,17 @@ export function SettleCountdown({
         <p data-testid="settle-outcome-text" className="text-[15px] font-semibold text-ink">
           {finalMessage}
         </p>
+
+        {settleError ? (
+          <StaleBanner
+            compact
+            testId={`settle-stale-${patchId}`}
+            retryTestId="settle-retry-button"
+            message={PLAIN_SETTLE_CHECK_ERROR_MESSAGE}
+            onRetry={triggerRefresh}
+            className="mt-2.5"
+          />
+        ) : null}
 
         {settle.simulated ? (
           <span

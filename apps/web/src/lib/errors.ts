@@ -86,7 +86,11 @@ export function mapHttpError(
   rawBody: string | null
 ): ApiError {
   if (status === 0) {
-    return new ApiError(0, "NETWORK_ERROR", "Couldn't reach the server. Nothing was changed.");
+    return new ApiError(
+      0,
+      "NETWORK_ERROR",
+      "Couldn't reach the server. Nothing was changed. Try again."
+    );
   }
 
   const { code: serverCode, message: serverMessage } = parseServerErrorBody(rawBody);
@@ -138,7 +142,7 @@ export function mapHttpError(
         "REVERT_BLOCKED",
         settled
           ? "Sent mail can no longer be undone after the settle window."
-          : "This patch can no longer be undone."
+          : "This fix can no longer be undone."
       );
     }
     return new ApiError(
@@ -182,21 +186,17 @@ export function mapHttpError(
       endpoint === "patches-send" ||
       endpoint === "patch-preview"
     ) {
-      return new ApiError(400, "SCAN_REQUIRED", "Run an inspection first before planning patches.");
+      return new ApiError(400, "SCAN_REQUIRED", "Scan your week first before planning fixes.");
     }
     return new ApiError(
       400,
       "BAD_REQUEST",
-      "The request wasn't valid. Check your selection and try again."
+      "That selection could not be used. Check your choices and try again."
     );
   }
 
   if (status === 404) {
-    return new ApiError(
-      404,
-      "NOT_FOUND",
-      "We couldn't find that item. Refresh your week and try again."
-    );
+    return new ApiError(404, "NOT_FOUND", "That no longer exists.");
   }
 
   if (status === 422) {
@@ -211,7 +211,7 @@ export function mapHttpError(
     return new ApiError(
       status,
       "SERVER_ERROR",
-      "Something went wrong on the server. Nothing was changed."
+      "Something went wrong on our side. Nothing was changed. Try again."
     );
   }
 
@@ -220,7 +220,7 @@ export function mapHttpError(
   return new ApiError(
     status,
     safeCode,
-    "The request could not be completed right now. Nothing was changed."
+    "Something went wrong on our side. Nothing was changed. Try again."
   );
 }
 
@@ -228,7 +228,7 @@ export function toUserErrorMessage(error: unknown): string {
   if (error instanceof ApiError) {
     return error.message;
   }
-  return "Something went wrong. Nothing was changed.";
+  return "Something went wrong on our side. Nothing was changed. Try again.";
 }
 
 export function classifyMergeError(error: unknown): {

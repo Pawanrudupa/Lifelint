@@ -8,7 +8,7 @@ export default function NotFound() {
     <main className="mx-auto flex min-h-screen max-w-3xl flex-col justify-center px-6 py-16">
       <div className="rounded-xl border-2 border-ink bg-paper p-8 shadow-print md:p-10">
         <div className="flex flex-wrap items-center justify-between gap-4">
-          <CareLabel tone="snag">404 · LOOSE THREAD</CareLabel>
+          <CareLabel tone="snag">LOOSE THREAD</CareLabel>
           <SeamRipperSvg className="h-14 w-14" />
         </div>
 

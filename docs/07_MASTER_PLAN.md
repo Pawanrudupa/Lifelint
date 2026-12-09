@@ -57,6 +57,7 @@ M1 backend core, M2 lint and fix, M3 safety and saga, M4 landing journey (commit
 - [x] B13 feat(audit): audit page with chain status, actor filter and suspicious highlighting; fixture mode shows a "sample data" label (note: `user.reject` is not currently emitted; a future reject feature would add the event)
 - [ ] B14 feat(ux): empty, loading and error states in plain language
 - [ ] B15 test(web): Playwright e2e on fixtures and on the live API (scan, patch, merge, undo, safety check), axe checks and reduced-motion run
+- [ ] B16 chore(ci): fix the Playwright webServer hang on Windows with a small Node runner (no gracefulShutdown option exists on Windows)
 
 **Exit gate:** the full flow works in the browser and in e2e on both fixture and live backends; zero serious axe violations; palette audit passes.
 

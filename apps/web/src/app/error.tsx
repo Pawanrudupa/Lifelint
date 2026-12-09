@@ -3,7 +3,9 @@
 import React from "react";
 import { CareLabel } from "@/components/CareLabel";
 import { SeamRipperSvg } from "@/components/RisoIllustrations";
+import { DeveloperDetailsDisclosure } from "@/components/app/states/DeveloperDetailsDisclosure";
 import { Button } from "@/components/ui/Button";
+import { describePlainError } from "@/lib/view-state";
 
 export default function AppError({
   error,
@@ -12,6 +14,8 @@ export default function AppError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const details = describePlainError(error);
+
   return (
     <main className="mx-auto flex min-h-screen max-w-3xl flex-col justify-center px-6 py-16">
       <div className="rounded-xl border-2 border-ink bg-paper p-8 shadow-print md:p-10">
@@ -28,10 +32,6 @@ export default function AppError({
           You can try reloading this view cleanly or head back to the beginning.
         </p>
 
-        {error.digest ? (
-          <div className="mt-3 font-mono text-xs text-ink/70">Reference: {error.digest}</div>
-        ) : null}
-
         <div className="mt-8 flex flex-wrap gap-3">
           <Button tone="primary" onClick={reset}>
             Try again
@@ -40,6 +40,8 @@ export default function AppError({
             Return home
           </Button>
         </div>
+
+        <DeveloperDetailsDisclosure detail={details.developerDetail} />
       </div>
     </main>
   );

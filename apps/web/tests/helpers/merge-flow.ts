@@ -136,7 +136,7 @@ export async function runCanonicalMergeAndReplanFlow(
 
   await page.getByRole("button", { name: "Scan my week" }).click();
   await expect(page.getByRole("button", { name: "Scan my week" })).toBeEnabled({ timeout: 15_000 });
-  await expect(page.getByText("8 OPEN SNAGS · 0 PATCHES READY")).toBeVisible();
+  await expect(page.getByText("8 OPEN SNAGS · 0 FIXES READY")).toBeVisible();
   const initialScoreLabel = await page
     .locator("header")
     .getByLabel(/Week health:/)
@@ -253,7 +253,7 @@ export async function runCanonicalMergeAndReplanFlow(
   await expect(page).toHaveURL(/\/app$/);
   await expect(page.getByTestId("fixes-ready-section")).toBeVisible();
   const loomSummaryCareLabel = (
-    await page.getByText("6 OPEN SNAGS · 4 PATCHES READY").innerText()
+    await page.getByText("6 OPEN SNAGS · 4 FIXES READY").innerText()
   ).trim();
   const cardIdsAfterReplan = await page
     .locator("[data-patch-card]")

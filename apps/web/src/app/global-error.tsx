@@ -56,7 +56,7 @@ export default function GlobalError({
                   strokeWidth="1.8"
                 />
               </svg>
-              <span>GLOBAL RECOVERY · SAFE STATE</span>
+              <span>SAFE RECOVERY</span>
             </div>
             <h1 style={{ marginTop: "0.75rem", fontSize: "2rem" }}>
               Something slipped. Nothing was changed.

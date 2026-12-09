@@ -306,7 +306,7 @@ export function AppShell({
                   className="mt-3 flex flex-col gap-3 rounded-lg border-2 border-ink bg-apricot-wash px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <p className="text-[15px] font-medium text-ink">
-                    Reset the sandbox week? Patches and audit entries will be cleared.
+                    Reset the sandbox week? Fixes and audit entries will be cleared.
                   </p>
                   <div className="flex flex-wrap items-center gap-2">
                     <Button

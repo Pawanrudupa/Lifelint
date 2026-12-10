@@ -38,7 +38,7 @@ Contracts shared by frontend and backend live in `contracts/` (types.ts and fixt
 - API lint, format & types: `cd services/api && .venv\Scripts\python -m ruff check . && .venv\Scripts\python -m ruff format --check . && .venv\Scripts\python -m pyright`
 - Web setup and dev: `cd apps/web && npm ci && npm run dev` (port 3000)
 - Web checks: `cd apps/web && npm run typecheck && npm run build`
-- Web E2E: `cd apps/web && npm run test:e2e`
+- Web E2E & visual: `cd apps/web && npm run test:e2e`, `npm run test:visual`, `npm run test:e2e:live` (`test:e2e` and `test:visual` use `scripts/run-playwright.mjs` against the built fixture app on port 3000; pass `-- --build` to build first)
 - Evals (planned, Phase J): `services/api\.venv\Scripts\python evals\run_evals.py`
 
 ## Working agreement

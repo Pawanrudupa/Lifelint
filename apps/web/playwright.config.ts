@@ -1,5 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const useExternalServer = process.env.PLAYWRIGHT_EXTERNAL_SERVER === "1";
+
 export default defineConfig({
   testDir: "./tests",
   fullyParallel: false,
@@ -17,13 +19,17 @@ export default defineConfig({
       use: { ...devices["Desktop Chrome"] },
     },
   ],
-  webServer: {
-    command: "node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3000",
-    url: "http://127.0.0.1:3000",
-    reuseExistingServer: true,
-    timeout: 60_000,
-    env: {
-      NEXT_PUBLIC_USE_FIXTURES: "1",
-    },
-  },
+  ...(useExternalServer
+    ? {}
+    : {
+        webServer: {
+          command: "node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3000",
+          url: "http://127.0.0.1:3000",
+          reuseExistingServer: true,
+          timeout: 60_000,
+          env: {
+            NEXT_PUBLIC_USE_FIXTURES: "1",
+          },
+        },
+      }),
 });

@@ -39,7 +39,6 @@ import { orderSnags } from "@/lib/snags";
 import { SETTLE_SENT_MESSAGE, isSendPatch } from "@/lib/settle";
 import { useOnlineStatus } from "@/lib/useOnlineStatus";
 import {
-  PLAIN_NOT_FOUND_MESSAGE,
   PLAIN_PARTIAL_NAMES_MESSAGE,
   describePlainError,
   isNetworkError,
@@ -1110,7 +1109,7 @@ export function AppPatchView({ patchId }: { patchId: string }) {
             testId="patch-not-found"
             careLabel="NOT FOUND"
             headingLevel="h1"
-            title={PLAIN_NOT_FOUND_MESSAGE}
+            title="That fix no longer exists."
             message="It may have been cleared when the sandbox week was reset or expired after a new scan."
             href="/app"
             linkLabel="Back to the week"

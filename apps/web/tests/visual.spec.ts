@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, expectErrors, test } from "./fixtures";
 
 function hasPlatformSnapshots(): boolean {
   const dir = path.join(__dirname, "__snapshots__", process.platform, "visual.spec.ts");
@@ -9,6 +9,7 @@ function hasPlatformSnapshots(): boolean {
 
 test.describe("Lifelint visual regression snapshots", () => {
   test("desktop 1440x900 key sections match snapshots", async ({ browser }, testInfo) => {
+    expectErrors(["404 (Not Found)"]);
     const compare =
       testInfo.config.updateSnapshots === "all" ||
       testInfo.config.updateSnapshots === "changed" ||
@@ -78,7 +79,15 @@ test.describe("Lifelint visual regression snapshots", () => {
     }
 
     await craftStrip.getByRole("button", { name: "Flip card" }).first().click();
-    await page.waitForTimeout(300);
+    await expect(craftStrip.getByRole("button", { name: "Back to photo" }).first()).toBeVisible();
+    await expect
+      .poll(() =>
+        craftStrip
+          .locator(".preserve-3d")
+          .first()
+          .evaluate((el) => getComputedStyle(el).transform)
+      )
+      .not.toBe("none");
     if (compare) {
       await expect(craftStrip).toHaveScreenshot("desktop-craft-flipped.png", {
         maxDiffPixelRatio: 0.02,

@@ -1,7 +1,7 @@
 import { execSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 
 const axeScriptPath = path.join(__dirname, "..", "node_modules", "axe-core", "axe.min.js");
 
@@ -70,15 +70,26 @@ async function assertTypographyAndNoOverflow(page: Page) {
   expect(layoutProblems).toEqual([]);
 }
 
+const DEV_SERVER_POLL_INTERVAL_MS = 400;
+
+async function pollUntilServerReady(url: string, timeoutMs: number): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) return true;
+    } catch {
+      // Waiting for next dev server startup
+    }
+    await new Promise((resolve) => setTimeout(resolve, DEV_SERVER_POLL_INTERVAL_MS));
+  }
+  return false;
+}
+
 test.describe("Lifelint app shell (/app and /app/audit)", () => {
   test("skip link focus, single main, tab aria-current, scan score/counts, reset confirm, and hidden dev tools", async ({
     page,
   }) => {
-    const consoleErrors: string[] = [];
-    page.on("console", (msg) => {
-      if (msg.type() === "error") consoleErrors.push(msg.text());
-    });
-
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/app", { waitUntil: "networkidle" });
 
@@ -158,7 +169,6 @@ test.describe("Lifelint app shell (/app and /app/audit)", () => {
     );
     await expect(page.getByRole("heading", { level: 1, name: "Audit trail" })).toBeVisible();
     await expect(page.getByText("Chain verified")).toHaveCount(0);
-    expect(consoleErrors).toEqual([]);
   });
 
   test("responsive layouts (390, 768, 1024, 1440), reduced motion, and zero serious axe violations on /app and /app/audit", async ({
@@ -221,6 +231,7 @@ test.describe("Lifelint app shell (/app and /app/audit)", () => {
   test("safety check button appears and renders crimson policy denial when NEXT_PUBLIC_DEV_TOOLS=1", async ({
     page,
   }) => {
+    test.setTimeout(60_000);
     const webDir = path.resolve(__dirname, "..");
     const distDirName = ".next-devtools-test";
     const distDirPath = path.join(webDir, distDirName);
@@ -254,27 +265,15 @@ test.describe("Lifelint app shell (/app and /app/audit)", () => {
     );
 
     try {
-      const deadline = Date.now() + 45_000;
-      let ready = false;
-      while (Date.now() < deadline) {
-        try {
-          const res = await fetch(url);
-          if (res.ok) {
-            ready = true;
-            break;
-          }
-        } catch {
-          // Wait for next dev startup
-        }
-        await new Promise((r) => setTimeout(r, 400));
-      }
+      const ready = await pollUntilServerReady(url, 45_000);
       expect(ready, "Dev server with NEXT_PUBLIC_DEV_TOOLS=1 did not start cleanly").toBe(true);
 
       await page.setViewportSize({ width: 1440, height: 900 });
       await page.goto(url, { waitUntil: "networkidle" });
+      await expect(page.getByTestId("loom-workspace")).toBeVisible({ timeout: 15_000 });
 
       const safetyBtn = page.getByRole("button", { name: "Run safety check" });
-      await expect(safetyBtn).toBeVisible();
+      await expect(safetyBtn).toBeEnabled();
       await safetyBtn.click();
 
       const outcome = page.getByRole("region", { name: "Safety check outcome" });

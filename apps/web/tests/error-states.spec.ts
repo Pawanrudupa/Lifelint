@@ -2,9 +2,9 @@ import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
-import { expect, test, type Page } from "@playwright/test";
 import type { ChangeSet, LoomResponse, PatchPreviewResponse } from "@contracts/types";
 import auditFixture from "@contracts/fixtures/audit.json";
+import eventsFixture from "@contracts/fixtures/events.json";
 import loomFixture from "@contracts/fixtures/loom.json";
 import patchEditMoveFixture from "@contracts/fixtures/patch-edit-move.json";
 import patchSendCreateFixture from "@contracts/fixtures/patch-send-create.json";
@@ -15,10 +15,15 @@ import scanFixture from "@contracts/fixtures/scan.json";
 import seedResetFixture from "@contracts/fixtures/seed-reset.json";
 import settleScheduledFixture from "@contracts/fixtures/settle-scheduled.json";
 import violationsFixture from "@contracts/fixtures/violations.json";
+import { expect, expectErrors, test, type Page } from "./fixtures";
 import { assertLegibleAndNoOverflow, runAxeCheck } from "./helpers/merge-flow";
 
 const WEB_ROOT = path.resolve(__dirname, "..");
 const MOCK_API_BASE = "http://127.0.0.1:18999";
+
+/** Deliberate route delay (>300ms threshold and >5s slow-load check) for LoadingSkeleton coverage. */
+const SLOW_LOOM_SKELETON_DELAY_MS = 5200;
+
 const CORS_HEADERS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET,POST,PUT,DELETE,OPTIONS",
@@ -96,11 +101,9 @@ interface MockApiState {
   patches: ChangeSet[];
 }
 
-function createInitialMockState(): MockApiState {
-  return {
-    scanned: false,
-    patches: [],
-  };
+function resetMockState(target: MockApiState): void {
+  target.scanned = false;
+  target.patches = [];
 }
 
 /**
@@ -127,8 +130,7 @@ async function installFixtureApiRoutes(page: Page, state: MockApiState): Promise
     }
 
     if (method === "POST" && pathname === "/api/seed/reset") {
-      state.scanned = false;
-      state.patches = [];
+      resetMockState(state);
       return json(seedResetFixture);
     }
 
@@ -156,12 +158,15 @@ async function installFixtureApiRoutes(page: Page, state: MockApiState): Promise
       });
     }
 
-    if (method === "GET" && pathname === "/api/scan/events") {
+    if (method === "GET" && pathname === "/api/events") {
+      const sseBody = (eventsFixture as Array<Record<string, unknown>>)
+        .map((ev) => `data: ${JSON.stringify(ev)}\n\n`)
+        .join("");
       return route.fulfill({
         status: 200,
         headers: CORS_HEADERS,
         contentType: "text/event-stream",
-        body: "",
+        body: sseBody,
       });
     }
 
@@ -259,6 +264,16 @@ async function installFixtureApiRoutes(page: Page, state: MockApiState): Promise
   });
 }
 
+async function scanAndPlanOnMockApi(page: Page, baseUrl: string): Promise<void> {
+  await page.goto(`${baseUrl}/app`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Scan my week" }).click();
+  await expect(page.getByRole("button", { name: "Scan my week" })).toBeEnabled({ timeout: 10_000 });
+  await expect(page.getByRole("button", { name: "Plan fixes" })).toBeEnabled({ timeout: 10_000 });
+  await page.getByRole("button", { name: "Plan fixes" }).click();
+  await expect(page.getByTestId("fixes-ready-section")).toBeVisible({ timeout: 10_000 });
+  await page.waitForLoadState("networkidle");
+}
+
 test.describe("Plain-language empty, loading, stale, and error states (route-mocked HttpClient)", () => {
   const distDirName = ".next-error-states-test";
   const distDirPath = path.join(WEB_ROOT, distDirName);
@@ -268,6 +283,7 @@ test.describe("Plain-language empty, loading, stale, and error states (route-moc
   let origNextEnv: Buffer | null = null;
   let webProc: ChildProcess | null = null;
   let webBaseUrl = "";
+  const mockState: MockApiState = { scanned: false, patches: [] };
 
   test.beforeAll(async () => {
     test.setTimeout(90_000);
@@ -308,22 +324,21 @@ test.describe("Plain-language empty, loading, stale, and error states (route-moc
     fs.rmSync(distDirPath, { recursive: true, force: true });
   });
 
-  test("Week Loom handles offline failure, 500, >300ms/>5s slow loads, empty week, partial people failure, and scan failure with focus & axe", async ({
-    browser,
-  }) => {
-    test.setTimeout(90_000);
-    const state = createInitialMockState();
-    const context = await browser.newContext({
-      viewport: { width: 1440, height: 900 },
-      reducedMotion: "reduce",
-    });
+  test.beforeEach(async ({ page }) => {
+    resetMockState(mockState);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await installFixtureApiRoutes(page, mockState);
+  });
 
-    // 1) Week Loom network failure (offline) -> exact plain text, focus on banner, Retry -> focus on h1
-    const page = await context.newPage();
-    await installFixtureApiRoutes(page, state);
+  test("Week Loom network failure (offline) shows OfflineBanner, focuses banner, passes axe/390px, and retries to h1", async ({
+    page,
+  }) => {
+    expectErrors(["net::ERR_FAILED"]);
     await page.route(`${MOCK_API_BASE}/api/loom*`, async (route) => {
       await route.abort("failed");
     });
+
     await page.goto(`${webBaseUrl}/app`, { waitUntil: "domcontentloaded" });
     const offlineBanner = page.getByTestId("loom-offline-banner");
     await expect(offlineBanner).toBeVisible({ timeout: 10_000 });
@@ -334,6 +349,7 @@ test.describe("Plain-language empty, loading, stale, and error states (route-moc
     await assertNoLeakyPageText(page);
     await runAxeCheck(page);
     await assertLegibleAndNoOverflow(page);
+
     await page.setViewportSize({ width: 390, height: 844 });
     await assertLegibleAndNoOverflow(page);
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -342,11 +358,14 @@ test.describe("Plain-language empty, loading, stale, and error states (route-moc
     await page.getByTestId("loom-retry-button").click();
     await expect(page.getByTestId("loom-workspace")).toBeVisible({ timeout: 10_000 });
     await expect(page.getByRole("heading", { level: 1, name: "Week Loom" })).toBeFocused();
+    await page.waitForLoadState("networkidle");
+  });
 
-    // 2) Week Loom 500 -> exact plain text, role=alert, focus, axe, 390px, Retry
-    const errPage = await context.newPage();
-    await installFixtureApiRoutes(errPage, state);
-    await errPage.route(`${MOCK_API_BASE}/api/loom*`, async (route) => {
+  test("Week Loom 500 shows plain-language ErrorState with role=alert, focuses error, passes axe/390px, and retries to h1", async ({
+    page,
+  }) => {
+    expectErrors(["500 (Internal Server Error)"]);
+    await page.route(`${MOCK_API_BASE}/api/loom*`, async (route) => {
       await route.fulfill({
         status: 500,
         headers: CORS_HEADERS,
@@ -354,50 +373,56 @@ test.describe("Plain-language empty, loading, stale, and error states (route-moc
         body: JSON.stringify({ error: { code: "HTTP_500", message: "Traceback: boom" } }),
       });
     });
-    await errPage.goto(`${webBaseUrl}/app`, { waitUntil: "domcontentloaded" });
-    const loomErr = errPage.getByTestId("loom-error-state");
+
+    await page.goto(`${webBaseUrl}/app`, { waitUntil: "domcontentloaded" });
+    const loomErr = page.getByTestId("loom-error-state");
     await expect(loomErr).toBeVisible({ timeout: 10_000 });
     await expect(loomErr).toHaveAttribute("role", "alert");
     await expect(loomErr).toContainText(
       "Something went wrong on our side. Nothing was changed. Try again."
     );
     await expect(loomErr).toBeFocused();
-    await assertNoLeakyPageText(errPage);
-    await runAxeCheck(errPage);
-    await assertLegibleAndNoOverflow(errPage);
-    await errPage.setViewportSize({ width: 390, height: 844 });
-    await assertLegibleAndNoOverflow(errPage);
-    await errPage.setViewportSize({ width: 1440, height: 900 });
+    await assertNoLeakyPageText(page);
+    await runAxeCheck(page);
+    await assertLegibleAndNoOverflow(page);
 
-    await errPage.unroute(`${MOCK_API_BASE}/api/loom*`);
-    await errPage.getByTestId("loom-retry-button").click();
-    await expect(errPage.getByTestId("loom-workspace")).toBeVisible({ timeout: 10_000 });
-    await expect(errPage.getByRole("heading", { level: 1, name: "Week Loom" })).toBeFocused();
-    await errPage.close();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await assertLegibleAndNoOverflow(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
 
-    // 3) Slow response (>300ms and >5s) -> delayed LoadingSkeleton appears with aria-busy
-    const slowPage = await context.newPage();
-    await installFixtureApiRoutes(slowPage, state);
-    await slowPage.route(`${MOCK_API_BASE}/api/loom*`, async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 5200));
+    await page.unroute(`${MOCK_API_BASE}/api/loom*`);
+    await page.getByTestId("loom-retry-button").click();
+    await expect(page.getByTestId("loom-workspace")).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole("heading", { level: 1, name: "Week Loom" })).toBeFocused();
+    await page.waitForLoadState("networkidle");
+  });
+
+  test("Week Loom slow response (>300ms and >5s) shows delayed aria-busy LoadingSkeleton and resolves", async ({
+    page,
+  }) => {
+    await page.route(`${MOCK_API_BASE}/api/loom*`, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, SLOW_LOOM_SKELETON_DELAY_MS));
       await route.fallback();
     });
-    await slowPage.goto(`${webBaseUrl}/app`, { waitUntil: "domcontentloaded" });
-    const skeleton = slowPage.getByTestId("loom-loading-skeleton");
+
+    await page.goto(`${webBaseUrl}/app`, { waitUntil: "domcontentloaded" });
+    const skeleton = page.getByTestId("loom-loading-skeleton");
     await expect(skeleton).toBeVisible({ timeout: 5000 });
     await expect(skeleton).toHaveAttribute("aria-busy", "true");
     await expect(skeleton).toHaveAttribute("data-skeleton-visible", "true", { timeout: 2000 });
-    await slowPage.setViewportSize({ width: 390, height: 844 });
-    await assertLegibleAndNoOverflow(slowPage);
-    await slowPage.setViewportSize({ width: 1440, height: 900 });
-    await expect(slowPage.getByTestId("loom-workspace")).toBeVisible({ timeout: 10_000 });
-    await slowPage.unroute(`${MOCK_API_BASE}/api/loom*`);
-    await slowPage.close();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await assertLegibleAndNoOverflow(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(page.getByTestId("loom-workspace")).toBeVisible({ timeout: 10_000 });
+    await page.unroute(`${MOCK_API_BASE}/api/loom*`);
+    await page.waitForLoadState("networkidle");
+  });
 
-    // 4) Empty week + partial people-map failure -> StaleBanner for names + Retry
-    const emptyPage = await context.newPage();
-    await installFixtureApiRoutes(emptyPage, state);
-    await emptyPage.route(`${MOCK_API_BASE}/api/people*`, async (route) => {
+  test("Empty week with failed people map shows EmptyState, partial names StaleBanner, and Retry recovery", async ({
+    page,
+  }) => {
+    expectErrors(["500 (Internal Server Error)"]);
+    await page.route(`${MOCK_API_BASE}/api/people*`, async (route) => {
       await route.fulfill({
         status: 500,
         headers: CORS_HEADERS,
@@ -405,7 +430,7 @@ test.describe("Plain-language empty, loading, stale, and error states (route-moc
         body: "{}",
       });
     });
-    await emptyPage.route(`${MOCK_API_BASE}/api/loom*`, async (route) => {
+    await page.route(`${MOCK_API_BASE}/api/loom*`, async (route) => {
       const loom = structuredClone(loomFixture) as LoomResponse;
       loom.events = [];
       await route.fulfill({
@@ -415,25 +440,34 @@ test.describe("Plain-language empty, loading, stale, and error states (route-moc
         body: JSON.stringify(loom),
       });
     });
-    await emptyPage.goto(`${webBaseUrl}/app`, { waitUntil: "networkidle" });
-    await expect(emptyPage.getByTestId("empty-week-banner")).toContainText(
+
+    await page.goto(`${webBaseUrl}/app`, { waitUntil: "networkidle" });
+    await expect(page.getByTestId("empty-week-banner")).toContainText(
       "The sandbox has no events this week."
     );
-    await expect(emptyPage.getByTestId("people-partial-banner")).toContainText(
+    await expect(page.getByTestId("people-partial-banner")).toContainText(
       "Some names couldn't be loaded. Try again."
     );
-    await assertNoLeakyPageText(emptyPage);
-    await runAxeCheck(emptyPage);
-    await assertLegibleAndNoOverflow(emptyPage);
-    await emptyPage.setViewportSize({ width: 390, height: 844 });
-    await assertLegibleAndNoOverflow(emptyPage);
+    await assertNoLeakyPageText(page);
+    await runAxeCheck(page);
+    await assertLegibleAndNoOverflow(page);
 
-    await emptyPage.unroute(`${MOCK_API_BASE}/api/people*`);
-    await emptyPage.getByTestId("people-retry-button").click();
-    await expect(emptyPage.getByTestId("people-partial-banner")).toHaveCount(0);
-    await emptyPage.close();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await assertLegibleAndNoOverflow(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
 
-    // 5) Scan failure -> inline ErrorState near Scan my week, Retry succeeds & returns focus
+    await page.unroute(`${MOCK_API_BASE}/api/people*`);
+    await page.getByTestId("people-retry-button").click();
+    await expect(page.getByTestId("people-partial-banner")).toHaveCount(0);
+    await page.waitForLoadState("networkidle");
+  });
+
+  test("Scan failure shows inline ErrorState near Scan my week and returns focus to button after Retry", async ({
+    page,
+  }) => {
+    expectErrors(["500 (Internal Server Error)", "/api/events (net::ERR_ABORTED)"]);
+    await page.goto(`${webBaseUrl}/app`, { waitUntil: "networkidle" });
+
     await page.route(`${MOCK_API_BASE}/api/scan`, async (route) => {
       if (route.request().method() === "POST") {
         await route.fulfill({
@@ -446,6 +480,7 @@ test.describe("Plain-language empty, loading, stale, and error states (route-moc
       }
       await route.fallback();
     });
+
     await page.getByRole("button", { name: "Scan my week" }).click();
     const scanErr = page.getByTestId("scan-error-state");
     await expect(scanErr).toBeVisible({ timeout: 8000 });
@@ -454,41 +489,31 @@ test.describe("Plain-language empty, loading, stale, and error states (route-moc
     );
     await expect(scanErr).toBeFocused();
     await assertNoLeakyPageText(page);
+
     await page.unroute(`${MOCK_API_BASE}/api/scan`);
     await page.getByTestId("scan-retry-button").click();
     await expect(scanErr).toHaveCount(0, { timeout: 15_000 });
     await expect(page.locator("#scan-week-button")).toBeFocused();
-
-    await context.close();
+    await page.waitForLoadState("networkidle");
   });
 
-  test("Patch 404, preview 500/409 stale banner with Merge disabled, settle read failure, and audit 500 retry", async ({
-    browser,
+  test("Missing fix (404) renders plain-language 'That fix no longer exists.' EmptyState and passes axe", async ({
+    page,
   }) => {
-    test.setTimeout(45_000);
-    const state = createInitialMockState();
-    const context = await browser.newContext({
-      viewport: { width: 1440, height: 900 },
-      reducedMotion: "reduce",
-    });
-    const page = await context.newPage();
-    await installFixtureApiRoutes(page, state);
-
-    // 1) Patch 404 -> exact plain text "That fix no longer exists."
+    expectErrors(["404 (Not Found)"]);
     await page.goto(`${webBaseUrl}/app/patch/p_missing`, { waitUntil: "networkidle" });
     await expect(page.getByTestId("patch-not-found")).toContainText("That fix no longer exists.");
+    await expect(page.locator("main h1")).toHaveText("That fix no longer exists.");
     await assertNoLeakyPageText(page);
     await runAxeCheck(page);
+    await assertLegibleAndNoOverflow(page);
+  });
 
-    // 2) Scan + plan -> open p_001 with preview 500 (Merge disabled) -> Retry -> preview 409 stale banner
-    await page.goto(`${webBaseUrl}/app`, { waitUntil: "networkidle" });
-    await page.getByRole("button", { name: "Scan my week" }).click();
-    await expect(page.getByRole("button", { name: "Scan my week" })).toBeEnabled({
-      timeout: 10_000,
-    });
-    await expect(page.getByRole("button", { name: "Plan fixes" })).toBeEnabled({ timeout: 10_000 });
-    await page.getByRole("button", { name: "Plan fixes" }).click();
-    await expect(page.getByTestId("fixes-ready-section")).toBeVisible({ timeout: 10_000 });
+  test("Patch preview 500 disables Merge fix with stale reason and recovers on Retry", async ({
+    page,
+  }) => {
+    expectErrors(["500 (Internal Server Error)"]);
+    await scanAndPlanOnMockApi(page, webBaseUrl);
 
     await page.route(`${MOCK_API_BASE}/api/patches/p_001/preview`, async (route) => {
       await route.fulfill({
@@ -498,6 +523,7 @@ test.describe("Plain-language empty, loading, stale, and error states (route-moc
         body: "{}",
       });
     });
+
     await page.locator('[data-patch-card="p_001"] a').click();
     await expect(page).toHaveURL(/\/app\/patch\/p_001$/);
     await expect(page.getByTestId("patch-preview-error")).toContainText(
@@ -513,8 +539,15 @@ test.describe("Plain-language empty, loading, stale, and error states (route-moc
     await page.getByTestId("patch-preview-retry-button").click();
     await expect(page.getByTestId("patch-week-preview")).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId("merge-fix-button")).toBeEnabled();
+    await page.waitForLoadState("networkidle");
+  });
 
-    // Now force 409 on p_002 preview -> stale preview state + Merge disabled with exact reason + Retry recovery
+  test("Patch preview 409 shows stale-plan error, disables Merge fix, and recovers on Retry", async ({
+    page,
+  }) => {
+    expectErrors(["409 (Conflict)"]);
+    await scanAndPlanOnMockApi(page, webBaseUrl);
+
     await page.route(`${MOCK_API_BASE}/api/patches/p_002/preview`, async (route) => {
       await route.fulfill({
         status: 409,
@@ -523,7 +556,9 @@ test.describe("Plain-language empty, loading, stale, and error states (route-moc
         body: JSON.stringify({ error: { code: "STALE_GRAPH", message: "Graph version changed" } }),
       });
     });
-    await page.goto(`${webBaseUrl}/app/patch/p_002`, { waitUntil: "networkidle" });
+
+    await page.locator('[data-patch-card="p_002"] a').click();
+    await expect(page).toHaveURL(/\/app\/patch\/p_002$/);
     await expect(page.getByTestId("patch-preview-error")).toContainText(
       "This plan is out of date. Review it again."
     );
@@ -532,13 +567,23 @@ test.describe("Plain-language empty, loading, stale, and error states (route-moc
       "The preview is out of date. Test the change again."
     );
     await assertNoLeakyPageText(page);
+
     await page.unroute(`${MOCK_API_BASE}/api/patches/p_002/preview`);
     await page.getByTestId("patch-preview-retry-button").click();
     await expect(page.getByTestId("patch-week-preview")).toBeVisible({ timeout: 10_000 });
     await expect(page.getByTestId("merge-fix-button")).toBeEnabled();
+    await page.waitForLoadState("networkidle");
+  });
 
-    // 3) Settle countdown read failure -> shows "Couldn't check the send status. Try again." with Retry
-    await page.goto(`${webBaseUrl}/app/patch/p_005`, { waitUntil: "networkidle" });
+  test("Settle countdown read failure shows plain-language ErrorState and recovers on Retry", async ({
+    page,
+  }) => {
+    expectErrors(["500 (Internal Server Error)"]);
+    await scanAndPlanOnMockApi(page, webBaseUrl);
+
+    await page.locator('[data-patch-card="p_005"] a').click();
+    await expect(page).toHaveURL(/\/app\/patch\/p_005$/);
+    await expect(page.getByTestId("patch-week-preview")).toBeVisible({ timeout: 10_000 });
     await page.getByTestId("merge-fix-button").click();
     await expect(page.getByTestId("patch-merged-state")).toBeVisible({ timeout: 10_000 });
     await page.getByTestId("prepare-send-button").click();
@@ -559,14 +604,18 @@ test.describe("Plain-language empty, loading, stale, and error states (route-moc
       { timeout: 10_000 }
     );
     await assertNoLeakyPageText(page);
+
     await page.unroute(`${MOCK_API_BASE}/api/patches/p_006/settle`);
     await page.getByTestId("settle-retry-button").click();
     await expect(page.getByTestId("settle-error-p_006")).toHaveCount(0, { timeout: 8000 });
+    await page.waitForLoadState("networkidle");
+  });
 
-    // 4) Audit 500 -> focus on error -> Retry -> focus on h1 "Audit trail"
-    const auditPage = await context.newPage();
-    await installFixtureApiRoutes(auditPage, state);
-    await auditPage.route(`${MOCK_API_BASE}/api/audit*`, async (route) => {
+  test("Audit 500 focuses ErrorState, passes axe, and returns focus to h1 Audit trail after Retry", async ({
+    page,
+  }) => {
+    expectErrors(["500 (Internal Server Error)"]);
+    await page.route(`${MOCK_API_BASE}/api/audit*`, async (route) => {
       await route.fulfill({
         status: 500,
         headers: CORS_HEADERS,
@@ -574,21 +623,21 @@ test.describe("Plain-language empty, loading, stale, and error states (route-moc
         body: "{}",
       });
     });
-    await auditPage.goto(`${webBaseUrl}/app/audit`, { waitUntil: "domcontentloaded" });
-    const auditErr = auditPage.getByTestId("audit-error-state");
+
+    await page.goto(`${webBaseUrl}/app/audit`, { waitUntil: "domcontentloaded" });
+    const auditErr = page.getByTestId("audit-error-state");
     await expect(auditErr).toBeVisible({ timeout: 10_000 });
     await expect(auditErr).toContainText(
       "Something went wrong on our side. Nothing was changed. Try again."
     );
     await expect(auditErr).toBeFocused();
-    await assertNoLeakyPageText(auditPage);
-    await runAxeCheck(auditPage);
-    await auditPage.unroute(`${MOCK_API_BASE}/api/audit*`);
-    await auditPage.getByTestId("audit-retry-button").click();
-    await expect(auditPage.getByTestId("audit-entries-list")).toBeVisible({ timeout: 8000 });
-    await expect(auditPage.getByRole("heading", { level: 1, name: "Audit trail" })).toBeFocused();
-    await auditPage.close();
+    await assertNoLeakyPageText(page);
+    await runAxeCheck(page);
 
-    await context.close();
+    await page.unroute(`${MOCK_API_BASE}/api/audit*`);
+    await page.getByTestId("audit-retry-button").click();
+    await expect(auditErr).toHaveCount(0, { timeout: 8000 });
+    await expect(page.getByRole("heading", { level: 1, name: "Audit trail" })).toBeFocused();
+    await page.waitForLoadState("networkidle");
   });
 });

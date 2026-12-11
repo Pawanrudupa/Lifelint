@@ -1,5 +1,5 @@
 import path from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 
 const axeScriptPath = path.join(__dirname, "..", "node_modules", "axe-core", "axe.min.js");
 

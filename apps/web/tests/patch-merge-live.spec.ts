@@ -3,8 +3,15 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, expectErrors, test, waitForIdleNetwork } from "./fixtures";
 import { runCanonicalMergeAndReplanFlow, scanPlanAndOpenPatch } from "./helpers/merge-flow";
+
+/** Deliberate route delays / timing thresholds under test in live mode. */
+const LIVE_MERGE_SLOW_SERVER_DELAY_MS = 1450;
+const LIVE_REVERT_SLOW_SERVER_DELAY_MS = 1250;
+const LIVE_SETTLE_EXPIRE_RACE_POLL_HOLD_MS = 8000;
+const LIVE_SETTLE_WINDOW_WAIT_MS = 3500;
+const LIVE_AUDIT_SKELETON_DELAY_MS = 250;
 
 const REPO_ROOT = path.resolve(__dirname, "..", "..", "..");
 const WEB_ROOT = path.resolve(__dirname, "..");
@@ -247,7 +254,7 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
     let mergePostCount = 0;
     await page.route("**/api/patches/p_001/merge", async (route) => {
       mergePostCount += 1;
-      await new Promise((r) => setTimeout(r, 1450));
+      await new Promise((r) => setTimeout(r, LIVE_MERGE_SLOW_SERVER_DELAY_MS));
       await route.continue();
     });
 
@@ -263,8 +270,7 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
     await expect(mergeBtn).toBeDisabled();
     await expect(mergeBtn).toHaveAttribute("aria-busy", "true");
 
-    // Before 1s: needle reaches last step (index 1) and "Waiting for the server..." is NOT shown yet
-    await page.waitForTimeout(500);
+    // On step 2 before 1s elapses: needle holds step 1 and "Waiting for the server..." is NOT shown yet
     await expect(page.getByTestId("merge-stitch-needle")).toHaveAttribute("data-needle-step", "1");
     await expect(page.getByTestId("merge-waiting-server")).toHaveCount(0);
 
@@ -419,6 +425,7 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
     await expect(page.getByTestId("week-loom-desktop")).not.toContainText("Sent");
 
     // Hard reload on /app and /app/patch/[sendId2] persists Sent truth from SQLite.
+    await waitForIdleNetwork(page);
     await page.reload({ waitUntil: "networkidle" });
     await expect(
       page.getByTestId("fixes-send-status-section").locator(`[data-send-card="${sendId2}"]`)
@@ -441,6 +448,7 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
       "SENT MAIL CANNOT BE UNDONE"
     );
     await expect(page.getByTestId("undo-seam-ripper-button")).toBeDisabled();
+    await waitForIdleNetwork(page);
 
     await context.close();
   });
@@ -448,6 +456,7 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
   test("live post-window cancel race returns 409 SETTLE_ALREADY_SENT and hard reload preserves Sent truth", async ({
     browser,
   }) => {
+    expectErrors(["409 (Conflict)"]);
     const context = await browser.newContext({
       viewport: { width: 1440, height: 900 },
       reducedMotion: "reduce",
@@ -485,7 +494,10 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
     await page.route(`**/api/patches/${sendId}/settle`, async (route) => {
       getSettleCount += 1;
       if (holdPolls && getSettleCount >= 2) {
-        await Promise.race([pollsGate, new Promise((r) => setTimeout(r, 8000))]);
+        await Promise.race([
+          pollsGate,
+          new Promise((r) => setTimeout(r, LIVE_SETTLE_EXPIRE_RACE_POLL_HOLD_MS)),
+        ]);
       }
       await route.continue().catch(() => undefined);
     });
@@ -500,7 +512,7 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
     await expect(page.getByTestId("settle-cancel-button")).toBeEnabled();
 
     // Wait past the 3s backend settle window while the UI still displays scheduled state.
-    await page.waitForTimeout(3500);
+    await page.waitForTimeout(LIVE_SETTLE_WINDOW_WAIT_MS);
     const revertResponsePromise = page.waitForResponse(
       (res) =>
         res.url().includes(`/api/patches/${sendId}/revert`) && res.request().method() === "POST"
@@ -552,6 +564,7 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
   test("live seam-ripper undo handles 409 recovery, >1s server wait, and persists reverted score 43 across reload", async ({
     browser,
   }) => {
+    expectErrors(["409 (Conflict)"]);
     const context = await browser.newContext({
       viewport: { width: 1440, height: 900 },
     });
@@ -597,7 +610,7 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
         return;
       }
       // Second attempt holds >1s so "Waiting for the server..." renders cleanly before SQLite revert completes.
-      await new Promise((r) => setTimeout(r, 1250));
+      await new Promise((r) => setTimeout(r, LIVE_REVERT_SLOW_SERVER_DELAY_MS));
       await route.continue();
     });
 
@@ -689,6 +702,7 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
     await page.getByTestId("merge-back-to-loom-link").click();
     await expect(page).toHaveURL(/\/app$/);
     await expect(page.locator('[data-draft-patch="p_005"]')).toContainText("To: Neha Sharma");
+    await waitForIdleNetwork(page);
 
     // Live /app/audit resolves real trusted names across SQLite audit log even after cold load.
     await page.goto(`${webBaseUrl}/app/audit`, { waitUntil: "networkidle" });
@@ -703,6 +717,7 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
   test("live /app/audit verifies chain, supports empty/loading/error-retry/Show-older states, and reports Chain broken at entry N on SQLite tamper", async ({
     browser,
   }) => {
+    expectErrors(["500 (Internal Server Error)"]);
     const shotDir = process.env.LIFELINT_SCREENSHOTS_DIR;
     const captureShot = async (page: import("@playwright/test").Page, name: string) => {
       if (!shotDir) return;
@@ -721,7 +736,7 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
     await page.route("**/api/audit*", async (route) => {
       auditRouteCall += 1;
       if (auditRouteCall === 1) {
-        await new Promise((resolve) => setTimeout(resolve, 250));
+        await new Promise((resolve) => setTimeout(resolve, LIVE_AUDIT_SKELETON_DELAY_MS));
         await route.fulfill({
           status: 500,
           contentType: "application/json",

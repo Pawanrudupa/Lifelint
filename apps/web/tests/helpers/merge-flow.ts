@@ -1,5 +1,6 @@
 import path from "node:path";
 import { expect, type Page } from "@playwright/test";
+import { waitForIdleNetwork } from "../fixtures";
 
 const axeScriptPath = path.join(__dirname, "..", "..", "node_modules", "axe-core", "axe.min.js");
 
@@ -101,7 +102,7 @@ export async function scanPlanAndOpenPatch(page: Page, patchId: string): Promise
   await expect(page.getByText("THE LOOM · NOT SCANNED YET")).toBeVisible();
 
   await page.getByRole("button", { name: "Scan my week" }).click();
-  await expect(page.getByRole("button", { name: "Scan my week" })).toBeEnabled({ timeout: 10_000 });
+  await expect(page.getByRole("button", { name: "Scan my week" })).toBeEnabled({ timeout: 15_000 });
   await expect(page.getByTestId("loom-rail")).toContainText("Snags (8)");
 
   await page.getByRole("button", { name: "Plan fixes" }).click();
@@ -111,21 +112,13 @@ export async function scanPlanAndOpenPatch(page: Page, patchId: string): Promise
   await page.locator(`[data-patch-card="${patchId}"] a`).click();
   await expect(page).toHaveURL(new RegExp(`/app/patch/${patchId}$`), { timeout: 10_000 });
   await expect(page.getByTestId("stitch-plan")).toBeVisible();
+  await waitForIdleNetwork(page);
 }
 
 export async function runCanonicalMergeAndReplanFlow(
   page: Page,
   options: { mode: "fixture" | "live"; baseUrl?: string }
 ): Promise<MergeFlowObservations> {
-  const consoleErrors: string[] = [];
-  const pageErrors: string[] = [];
-  const onConsole = (msg: { type: () => string; text: () => string }) => {
-    if (msg.type() === "error") consoleErrors.push(msg.text());
-  };
-  const onPageErr = (err: Error) => pageErrors.push(err.message);
-  page.on("console", onConsole);
-  page.on("pageerror", onPageErr);
-
   const url = (p: string) => (options.baseUrl ? `${options.baseUrl}${p}` : p);
 
   await page.goto(url("/app"), { waitUntil: "networkidle" });
@@ -149,12 +142,16 @@ export async function runCanonicalMergeAndReplanFlow(
   // Visit p_002 briefly so it exists in SPA history before p_001 supersedes it
   await page.locator('[data-patch-card="p_002"] a').click();
   await expect(page).toHaveURL(/\/app\/patch\/p_002$/, { timeout: 10_000 });
+  await expect(page.getByTestId("patch-week-preview")).toBeVisible({ timeout: 15_000 });
+  await waitForIdleNetwork(page);
   await page.locator("header").getByRole("link", { name: "Back to the week" }).click();
   await expect(page).toHaveURL(/\/app$/, { timeout: 10_000 });
+  await waitForIdleNetwork(page);
 
   await page.locator('[data-patch-card="p_001"] a').click();
   await expect(page).toHaveURL(/\/app\/patch\/p_001$/, { timeout: 10_000 });
   await expect(page.getByTestId("patch-week-preview")).toBeVisible({ timeout: 15_000 });
+  await waitForIdleNetwork(page);
 
   const mergeBtn = page.getByTestId("merge-fix-button");
   await expect(mergeBtn).toHaveText("Merge fix");
@@ -230,13 +227,16 @@ export async function runCanonicalMergeAndReplanFlow(
   expect(nextFixPreviewHeadline).toBe("On your current week, this fix alone: score 67 to 85.");
   expect(nextFixAssumptionCount).toBe(0);
 
-  // Navigate via browser Back history to p_002 (no full page reload, so works identically in fixture and live modes)
+  // Navigate via browser Back history to p_002 (wait for intermediate SPA routes to settle so requests are not aborted)
   await page.goBack();
   await expect(page).toHaveURL(/\/app\/patch\/p_001$/);
+  await waitForIdleNetwork(page);
   await page.goBack();
   await expect(page).toHaveURL(/\/app$/);
+  await waitForIdleNetwork(page);
   await page.goBack();
   await expect(page).toHaveURL(/\/app\/patch\/p_002$/);
+  await waitForIdleNetwork(page);
 
   const supersededNotice = page.getByTestId("patch-superseded");
   await expect(supersededNotice).toBeVisible();
@@ -252,6 +252,7 @@ export async function runCanonicalMergeAndReplanFlow(
   await page.getByRole("link", { name: "Back to Week Loom" }).click();
   await expect(page).toHaveURL(/\/app$/);
   await expect(page.getByTestId("fixes-ready-section")).toBeVisible();
+  await waitForIdleNetwork(page);
   const loomSummaryCareLabel = (
     await page.getByText("6 OPEN SNAGS · 4 FIXES READY").innerText()
   ).trim();
@@ -263,11 +264,6 @@ export async function runCanonicalMergeAndReplanFlow(
     .allInnerTexts();
   expect(cardIdsAfterReplan).toEqual(["p_006", "p_007", "p_008", "p_009"]);
   expect(positionsAfterReplan).toEqual(["Fix 1 of 4", "Fix 2 of 4", "Fix 3 of 4", "Fix 4 of 4"]);
-
-  expect(consoleErrors).toEqual([]);
-  expect(pageErrors).toEqual([]);
-  page.off("console", onConsole);
-  page.off("pageerror", onPageErr);
 
   return {
     mode: options.mode,

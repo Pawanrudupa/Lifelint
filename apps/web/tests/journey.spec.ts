@@ -1,25 +1,70 @@
 import path from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, expectErrors, test, type Page } from "./fixtures";
 
 const axeScriptPath = path.join(__dirname, "..", "node_modules", "axe-core", "axe.min.js");
+
+async function waitForScrollAndTrackSettled(page: Page, targetSelector?: string): Promise<void> {
+  await page.evaluate(
+    (sel) =>
+      new Promise<void>((resolve) => {
+        let lastY = window.scrollY;
+        let lastLeft = sel ? (document.querySelector(sel)?.getBoundingClientRect().left ?? 0) : 0;
+        let stableFrames = 0;
+        const step = () => {
+          const curY = window.scrollY;
+          const curLeft = sel
+            ? (document.querySelector(sel)?.getBoundingClientRect().left ?? 0)
+            : 0;
+          if (Math.abs(curY - lastY) < 0.5 && Math.abs(curLeft - lastLeft) < 0.5) {
+            stableFrames += 1;
+            if (stableFrames >= 4) {
+              resolve();
+              return;
+            }
+          } else {
+            stableFrames = 0;
+          }
+          lastY = curY;
+          lastLeft = curLeft;
+          requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
+      }),
+    targetSelector ?? null
+  );
+}
+
+async function waitForHeroSettled(page: Page): Promise<void> {
+  await expect(page.getByText("Threading your week")).toHaveCount(0, { timeout: 5000 });
+  await page.evaluate(() => document.fonts?.ready);
+  await expect
+    .poll(async () =>
+      page
+        .locator("[data-kinetic-scope='hero'] .kinetic-word")
+        .evaluateAll((els) => els.every((el) => getComputedStyle(el).opacity === "1"))
+    )
+    .toBe(true);
+}
+
+async function jumpAndWaitForChapter(
+  page: Page,
+  buttonLabel: string,
+  expectedStep: RegExp,
+  targetSelector?: string
+): Promise<void> {
+  const topNav = page.locator('nav[aria-label="Story chapters"]');
+  await topNav.getByRole("button", { name: buttonLabel }).click();
+  await expect(topNav.locator('button[aria-current="step"]')).toContainText(expectedStep);
+  await waitForScrollAndTrackSettled(page, targetSelector);
+}
 
 test.describe("Lifelint landing journey smoke & accessibility suite", () => {
   test("desktop 1440x900 interactions, flip cards, ledger strip, and zero console errors", async ({
     page,
   }) => {
-    const consoleErrors: string[] = [];
-    const failedRequests: string[] = [];
-
-    page.on("console", (msg) => {
-      if (msg.type() === "error") consoleErrors.push(msg.text());
-    });
-    page.on("requestfailed", (req) => {
-      failedRequests.push(`${req.method()} ${req.url()}`);
-    });
-
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/", { waitUntil: "networkidle" });
-    await page.waitForTimeout(1200);
+    await waitForHeroSettled(page);
 
     // Top marquee ticker ribbon + floating pill header
     await expect(page.getByText("LIFELINT · YOUR LIFE, LINTED").first()).toBeVisible();
@@ -97,8 +142,7 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
 
     // Ch 2: Roller button + 8 snag cards live announcement
     const ch2 = page.locator("#chapter-roller");
-    await topNav.getByRole("button", { name: "Jump to chapter 2: roller" }).click();
-    await page.waitForTimeout(1150);
+    await jumpAndWaitForChapter(page, "Jump to chapter 2: roller", /roller/i, "#chapter-roller");
     await ch2.getByRole("button", { name: "Run the roller" }).click();
     await expect(ch2.getByText("SAMPLE · 8 OF 8 SNAGS SPOTTED", { exact: true })).toBeVisible();
     await expect(ch2.locator('[data-snag-lit="true"]')).toHaveCount(8);
@@ -106,8 +150,7 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
 
     // Ch 4: Attach patch -> score 43 -> 67
     const ch4 = page.locator("#chapter-patch");
-    await topNav.getByRole("button", { name: "Jump to chapter 4: patch" }).click();
-    await page.waitForTimeout(1200);
+    await jumpAndWaitForChapter(page, "Jump to chapter 4: patch", /patch/i, "#chapter-patch");
     await ch4.getByRole("button", { name: "Attach patch" }).click();
     await expect(
       ch4.getByText(
@@ -118,16 +161,14 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
 
     // Ch 5: Undo with seam ripper -> 43, Stitch patch -> 67
     const ch5 = page.locator("#chapter-seal");
-    await topNav.getByRole("button", { name: "Jump to chapter 5: seal" }).click();
-    await page.waitForTimeout(1200);
+    await jumpAndWaitForChapter(page, "Jump to chapter 5: seal", /seal/i, "#chapter-seal");
     await ch5.getByRole("button", { name: "Undo with seam ripper" }).click();
     await expect(ch5.getByLabel("Week health: 43 out of 100")).toBeVisible();
     await ch5.getByRole("button", { name: "Stitch patch" }).click();
     await expect(ch5.getByLabel("Week health: 67 out of 100")).toBeVisible();
 
     // Ch 6: Woven apricot proof panel with identical empty pending bars ("Not measured yet")
-    await topNav.getByRole("button", { name: "Jump to chapter 6: proof" }).click();
-    await page.waitForTimeout(1200);
+    await jumpAndWaitForChapter(page, "Jump to chapter 6: proof", /proof/i, "#chapter-proof");
     await expect(page.getByText("SAMPLE FIGURES · PENDING SUITE RUN")).toBeVisible();
     await expect(page.locator('[data-proof-track="pending"]')).toHaveCount(3);
     await expect(page.locator('[data-proof-track="pending"] .proof-bar')).toHaveCount(0);
@@ -169,9 +210,6 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
       .locator("> div")
       .evaluate((el) => getComputedStyle(el).backgroundColor);
     expect(safetyBg).toBe("rgb(252, 232, 213)");
-
-    expect(consoleErrors).toEqual([]);
-    expect(failedRequests).toEqual([]);
   });
 
   test("responsive layouts at 390, 768, 1024, and 1440 have zero overflow and clear top nav", async ({
@@ -183,9 +221,10 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
       { width: 1024, height: 768 },
       { width: 1440, height: 900 },
     ]) {
+      await page.goto("about:blank");
       await page.setViewportSize(vp);
       await page.goto("/", { waitUntil: "networkidle" });
-      await page.waitForTimeout(1100);
+      await waitForHeroSettled(page);
 
       const overflow = await page.evaluate(
         () => document.documentElement.scrollWidth - window.innerWidth
@@ -247,9 +286,10 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
   });
 
   test("keyboard Tab order, SEO routes, /app, and branded 404 page", async ({ page, request }) => {
+    expectErrors(["404 (Not Found)"]);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/", { waitUntil: "networkidle" });
-    await page.waitForTimeout(1100);
+    await waitForHeroSettled(page);
 
     await page.keyboard.press("Tab");
     const firstHref = await page.evaluate(() => document.activeElement?.getAttribute("href"));
@@ -282,12 +322,10 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/", { waitUntil: "networkidle" });
-    await page.waitForTimeout(1000);
+    await waitForHeroSettled(page);
 
-    const topNav = page.locator('nav[aria-label="Story chapters"]');
     const ch2 = page.locator("#chapter-roller");
-    await topNav.getByRole("button", { name: "Jump to chapter 2: roller" }).click();
-    await page.waitForTimeout(1150);
+    await jumpAndWaitForChapter(page, "Jump to chapter 2: roller", /roller/i, "#chapter-roller");
 
     const snagCards = ch2.locator("[data-snag-card]");
     await expect(snagCards).toHaveCount(8);
@@ -359,7 +397,7 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/", { waitUntil: "networkidle" });
-    await page.waitForTimeout(1100);
+    await waitForHeroSettled(page);
 
     const topNav = page.locator('nav[aria-label="Story chapters"]');
     await expect(topNav.locator("button")).toHaveCount(8);
@@ -370,16 +408,14 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
 
     // Scroll through horizontal chapters via top nav + verify aria-current tracks each panel
     const navSequence = [
-      { label: "Jump to chapter 1: tangle", expected: /tangle/i },
-      { label: "Jump to chapter 2: roller", expected: /roller/i },
-      { label: "Jump to chapter 3: pattern", expected: /pattern/i },
-      { label: "Jump to chapter 4: patch", expected: /patch/i },
-      { label: "Jump to chapter 5: seal", expected: /seal/i },
+      { label: "Jump to chapter 1: tangle", expected: /tangle/i, selector: "#chapter-tangle" },
+      { label: "Jump to chapter 2: roller", expected: /roller/i, selector: "#chapter-roller" },
+      { label: "Jump to chapter 3: pattern", expected: /pattern/i, selector: "#chapter-pattern" },
+      { label: "Jump to chapter 4: patch", expected: /patch/i, selector: "#chapter-patch" },
+      { label: "Jump to chapter 5: seal", expected: /seal/i, selector: "#chapter-seal" },
     ];
     for (const step of navSequence) {
-      await topNav.getByRole("button", { name: step.label }).click();
-      await page.waitForTimeout(1150);
-      await expect(topNav.locator('button[aria-current="step"]')).toContainText(step.expected);
+      await jumpAndWaitForChapter(page, step.label, step.expected, step.selector);
     }
 
     // Native scrolling through vertical bottom sections: proof, gallery (stays proof), safety, begin
@@ -394,7 +430,6 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
         const el = document.getElementById(elId);
         el?.scrollIntoView({ behavior: "instant", block: "center" });
       }, item.id);
-      await page.waitForTimeout(150);
       await expect(topNav.locator('button[aria-current="step"]')).toHaveCount(1);
       await expect(topNav.locator('button[aria-current="step"]')).toContainText(item.expected);
     }
@@ -407,10 +442,10 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
       { width: 1366, height: 768 },
       { width: 1440, height: 900 },
     ]) {
+      await page.goto("about:blank");
       await page.setViewportSize(vp);
       await page.goto("/", { waitUntil: "networkidle" });
-      await page.evaluate(() => document.fonts?.ready);
-      await page.waitForTimeout(900);
+      await waitForHeroSettled(page);
 
       const hero = page.locator("#chapter-hero");
       const metrics = await hero.locator("h1").evaluate((h1) => {
@@ -544,7 +579,7 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
   test("4x CPU throttling keeps ThreadCanvas and scroll responsive", async ({ page, context }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/", { waitUntil: "networkidle" });
-    await page.waitForTimeout(1100);
+    await waitForHeroSettled(page);
 
     const cdp = await context.newCDPSession(page);
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });

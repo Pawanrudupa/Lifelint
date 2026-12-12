@@ -281,11 +281,13 @@ export function AppPatchView({ patchId }: { patchId: string }) {
     void fetchPatch(patchId);
   }, [fetchPatch, patchId]);
 
+  const patchIdToPreview = patch?.id ?? null;
+  const patchStatusToPreview = patch?.status ?? null;
   useEffect(() => {
-    if (patch && patch.status === "proposed") {
-      void fetchPatchPreview(patch.id);
+    if (patchIdToPreview && patchStatusToPreview === "proposed") {
+      void fetchPatchPreview(patchIdToPreview);
     }
-  }, [fetchPatchPreview, patch]);
+  }, [fetchPatchPreview, patchIdToPreview, patchStatusToPreview]);
 
   const isNotFound = patch === null && patchNotFoundId === patchId;
   const isError = patch === null && patchError !== null && !isNotFound;

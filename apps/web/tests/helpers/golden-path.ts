@@ -242,6 +242,7 @@ export async function runGoldenPathJourney(
   await expect(page.getByTestId("patch-reverted-status")).toHaveText(
     "Changes undone. Your week is back as it was."
   );
+  // Score returns to 70 rather than 43 because p_001 (+24) and the draft reply (+3) stay merged while undoing p_006 reopens its 18 points of snags (43 + 24 + 3 = 70).
   await expect(page.getByLabel("Week health: 70 out of 100")).toBeVisible();
 
   // Return to Week Loom (/app) where AppShell header exposes Run safety check

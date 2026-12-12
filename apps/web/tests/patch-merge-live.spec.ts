@@ -5,6 +5,10 @@ import os from "node:os";
 import path from "node:path";
 import { expect, expectErrors, test, waitForIdleNetwork } from "./fixtures";
 import { runGoldenPathJourney } from "./helpers/golden-path";
+import {
+  assertMobile390LayoutAndTargets,
+  type SmallButtonFinding,
+} from "./helpers/golden-path-variants";
 import { runCanonicalMergeAndReplanFlow, scanPlanAndOpenPatch } from "./helpers/merge-flow";
 import { createTempNextApp, type TempNextApp } from "./helpers/temp-next-dir";
 
@@ -887,6 +891,28 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
     expect(postReset.ok).toBe(true);
 
     await context.close();
+  });
+
+  test("live 390px mobile golden path: zero overflow, reachable controls, and primary buttons >= 44px", async ({
+    page,
+  }) => {
+    const smallButtons: SmallButtonFinding[] = [];
+    try {
+      await runGoldenPathJourney(page, {
+        mode: "live",
+        baseUrl: webBaseUrl,
+        viewport: { width: 390, height: 844 },
+        onStep: async (stepName, activePage) => {
+          await assertMobile390LayoutAndTargets(activePage, stepName, smallButtons);
+        },
+      });
+      if (smallButtons.length > 0) {
+        console.log("[390px live primary buttons < 44px]", JSON.stringify(smallButtons));
+      }
+      expect(smallButtons).toEqual([]);
+    } finally {
+      await fetch(`${apiBaseUrl}/api/seed/reset`, { method: "POST" });
+    }
   });
 
   test("canonical golden path end to end (temp SQLite, mock LLM, SETTLE_SECONDS=3, dev tools on, tamper check last)", async ({

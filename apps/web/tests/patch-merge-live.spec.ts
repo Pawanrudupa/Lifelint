@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { expect, expectErrors, test, waitForIdleNetwork } from "./fixtures";
 import { runCanonicalMergeAndReplanFlow, scanPlanAndOpenPatch } from "./helpers/merge-flow";
+import { createTempNextApp, type TempNextApp } from "./helpers/temp-next-dir";
 
 /** Deliberate route delays / timing thresholds under test in live mode. */
 const LIVE_MERGE_SLOW_SERVER_DELAY_MS = 1450;
@@ -14,7 +15,6 @@ const LIVE_SETTLE_WINDOW_WAIT_MS = 3500;
 const LIVE_AUDIT_SKELETON_DELAY_MS = 250;
 
 const REPO_ROOT = path.resolve(__dirname, "..", "..", "..");
-const WEB_ROOT = path.resolve(__dirname, "..");
 const API_ROOT = path.join(REPO_ROOT, "services", "api");
 
 function getApiPythonPath(): string {
@@ -78,6 +78,7 @@ async function stopChild(proc: ChildProcessWithoutNullStreams | null): Promise<v
 test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
   let tmpDir = "";
   let lifelintDb = "";
+  let stagedApp: TempNextApp | null = null;
   let apiProc: ChildProcessWithoutNullStreams | null = null;
   let webProc: ChildProcessWithoutNullStreams | null = null;
   const apiLogs: string[] = [];
@@ -86,22 +87,15 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
     buf.push(String(chunk));
     if (buf.length > 60) buf.splice(0, buf.length - 60);
   };
-  let origNextEnv: string | null = null;
-  let origTsconfig: string | null = null;
   let apiBaseUrl = "";
   const webBaseUrl = "http://127.0.0.1:3000";
 
   test.beforeAll(async () => {
     test.setTimeout(120_000);
-    const nextEnvPath = path.join(WEB_ROOT, "next-env.d.ts");
-    const tsconfigPath = path.join(WEB_ROOT, "tsconfig.json");
-    if (fs.existsSync(nextEnvPath)) origNextEnv = fs.readFileSync(nextEnvPath, "utf-8");
-    if (fs.existsSync(tsconfigPath)) origTsconfig = fs.readFileSync(tsconfigPath, "utf-8");
-
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "lifelint-live-e2e-"));
     const workspaceDb = path.join(tmpDir, "workspace.db");
     lifelintDb = path.join(tmpDir, "lifelint.db");
-    const liveDistRel = ".next-live-e2e";
+    stagedApp = createTempNextApp("lifelint-live-web-");
 
     const apiPort = await getFreePort();
     apiBaseUrl = `http://127.0.0.1:${apiPort}`;
@@ -129,16 +123,14 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
 
     await waitForHttpOk(`${apiBaseUrl}/health`, 60_000);
 
-    // Build production live bundle into isolated distDir so .next stays untouched
-    const nextBin = path.join(WEB_ROOT, "node_modules", "next", "dist", "bin", "next");
+    // Build production live bundle inside the staged temp app directory so tracked files stay clean
     const liveEnv = {
       ...process.env,
-      NEXT_DIST_DIR: liveDistRel,
       NEXT_PUBLIC_USE_FIXTURES: "0",
       NEXT_PUBLIC_API_URL: apiBaseUrl,
     };
-    const buildRes = spawnSync(process.execPath, [nextBin, "build"], {
-      cwd: WEB_ROOT,
+    const buildRes = spawnSync(process.execPath, [stagedApp.nextBin, "build"], {
+      cwd: stagedApp.appDir,
       env: liveEnv,
       stdio: "pipe",
       encoding: "utf-8",
@@ -147,11 +139,15 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
       throw new Error(`next build for live e2e failed:\n${buildRes.stderr}\n${buildRes.stdout}`);
     }
 
-    webProc = spawn(process.execPath, [nextBin, "start", "-H", "127.0.0.1", "-p", "3000"], {
-      cwd: WEB_ROOT,
-      env: liveEnv,
-      stdio: "pipe",
-    });
+    webProc = spawn(
+      process.execPath,
+      [stagedApp.nextBin, "start", "-H", "127.0.0.1", "-p", "3000"],
+      {
+        cwd: stagedApp.appDir,
+        env: liveEnv,
+        stdio: "pipe",
+      }
+    );
     webProc.stdout.on("data", (chunk) => appendLog(webLogs, chunk));
     webProc.stderr.on("data", (chunk) => appendLog(webLogs, chunk));
     await waitForHttpOk(`${webBaseUrl}/app`, 30_000);
@@ -177,13 +173,7 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
   test.afterAll(async () => {
     await stopChild(webProc);
     await stopChild(apiProc);
-    if (origNextEnv !== null) {
-      fs.writeFileSync(path.join(WEB_ROOT, "next-env.d.ts"), origNextEnv, "utf-8");
-    }
-    if (origTsconfig !== null) {
-      fs.writeFileSync(path.join(WEB_ROOT, "tsconfig.json"), origTsconfig, "utf-8");
-    }
-    fs.rmSync(path.join(WEB_ROOT, ".next-live-e2e"), { recursive: true, force: true });
+    stagedApp?.cleanup();
     if (tmpDir) {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }

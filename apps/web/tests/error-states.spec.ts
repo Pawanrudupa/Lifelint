@@ -1,7 +1,5 @@
 import { spawn, type ChildProcess } from "node:child_process";
-import fs from "node:fs";
 import net from "node:net";
-import path from "node:path";
 import type { ChangeSet, LoomResponse, PatchPreviewResponse } from "@contracts/types";
 import auditFixture from "@contracts/fixtures/audit.json";
 import eventsFixture from "@contracts/fixtures/events.json";
@@ -17,8 +15,8 @@ import settleScheduledFixture from "@contracts/fixtures/settle-scheduled.json";
 import violationsFixture from "@contracts/fixtures/violations.json";
 import { expect, expectErrors, test, type Page } from "./fixtures";
 import { assertLegibleAndNoOverflow, runAxeCheck } from "./helpers/merge-flow";
+import { createTempNextApp, type TempNextApp } from "./helpers/temp-next-dir";
 
-const WEB_ROOT = path.resolve(__dirname, "..");
 const MOCK_API_BASE = "http://127.0.0.1:18999";
 
 /** Deliberate route delay (>300ms threshold and >5s slow-load check) for LoadingSkeleton coverage. */
@@ -275,40 +273,26 @@ async function scanAndPlanOnMockApi(page: Page, baseUrl: string): Promise<void> 
 }
 
 test.describe("Plain-language empty, loading, stale, and error states (route-mocked HttpClient)", () => {
-  const distDirName = ".next-error-states-test";
-  const distDirPath = path.join(WEB_ROOT, distDirName);
-  const tsconfigPath = path.join(WEB_ROOT, "tsconfig.json");
-  const nextEnvPath = path.join(WEB_ROOT, "next-env.d.ts");
-  let origTsconfig: Buffer | null = null;
-  let origNextEnv: Buffer | null = null;
+  let stagedApp: TempNextApp | null = null;
   let webProc: ChildProcess | null = null;
   let webBaseUrl = "";
   const mockState: MockApiState = { scanned: false, patches: [] };
 
   test.beforeAll(async () => {
     test.setTimeout(90_000);
-    if (fs.existsSync(tsconfigPath)) origTsconfig = fs.readFileSync(tsconfigPath);
-    if (fs.existsSync(nextEnvPath)) origNextEnv = fs.readFileSync(nextEnvPath);
+    stagedApp = createTempNextApp("lifelint-error-states-");
 
     const port = await getFreePort();
     webBaseUrl = `http://127.0.0.1:${port}`;
     webProc = spawn(
       process.execPath,
-      [
-        path.join(WEB_ROOT, "node_modules", "next", "dist", "bin", "next"),
-        "dev",
-        "-H",
-        "127.0.0.1",
-        "-p",
-        String(port),
-      ],
+      [stagedApp.nextBin, "dev", "-H", "127.0.0.1", "-p", String(port)],
       {
-        cwd: WEB_ROOT,
+        cwd: stagedApp.appDir,
         env: {
           ...process.env,
           NEXT_PUBLIC_USE_FIXTURES: "0",
           NEXT_PUBLIC_API_URL: MOCK_API_BASE,
-          NEXT_DIST_DIR: distDirName,
         },
         stdio: "ignore",
       }
@@ -319,9 +303,7 @@ test.describe("Plain-language empty, loading, stale, and error states (route-moc
 
   test.afterAll(async () => {
     await stopChild(webProc);
-    if (origTsconfig) fs.writeFileSync(tsconfigPath, origTsconfig);
-    if (origNextEnv) fs.writeFileSync(nextEnvPath, origNextEnv);
-    fs.rmSync(distDirPath, { recursive: true, force: true });
+    stagedApp?.cleanup();
   });
 
   test.beforeEach(async ({ page }) => {

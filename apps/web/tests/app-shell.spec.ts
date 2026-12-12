@@ -1,7 +1,8 @@
 import { execSync, spawn } from "node:child_process";
-import fs from "node:fs";
+import net from "node:net";
 import path from "node:path";
 import { expect, test, type Page } from "./fixtures";
+import { createTempNextApp } from "./helpers/temp-next-dir";
 
 const axeScriptPath = path.join(__dirname, "..", "node_modules", "axe-core", "axe.min.js");
 
@@ -71,6 +72,23 @@ async function assertTypographyAndNoOverflow(page: Page) {
 }
 
 const DEV_SERVER_POLL_INTERVAL_MS = 400;
+
+function getFreePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.unref();
+    server.on("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const addr = server.address();
+      if (!addr || typeof addr === "string") {
+        server.close(() => reject(new Error("Could not allocate local port.")));
+        return;
+      }
+      const { port } = addr;
+      server.close(() => resolve(port));
+    });
+  });
+}
 
 async function pollUntilServerReady(url: string, timeoutMs: number): Promise<boolean> {
   const deadline = Date.now() + timeoutMs;
@@ -232,33 +250,19 @@ test.describe("Lifelint app shell (/app and /app/audit)", () => {
     page,
   }) => {
     test.setTimeout(60_000);
-    const webDir = path.resolve(__dirname, "..");
-    const distDirName = ".next-devtools-test";
-    const distDirPath = path.join(webDir, distDirName);
-    const tsconfigPath = path.join(webDir, "tsconfig.json");
-    const nextEnvPath = path.join(webDir, "next-env.d.ts");
-    const origTsconfig = fs.readFileSync(tsconfigPath);
-    const origNextEnv = fs.readFileSync(nextEnvPath);
-    const port = 3011;
+    const staged = createTempNextApp("lifelint-devtools-");
+    const port = await getFreePort();
     const url = `http://127.0.0.1:${port}/app`;
 
     const child = spawn(
       process.execPath,
-      [
-        path.join(webDir, "node_modules", "next", "dist", "bin", "next"),
-        "dev",
-        "-H",
-        "127.0.0.1",
-        "-p",
-        String(port),
-      ],
+      [staged.nextBin, "dev", "-H", "127.0.0.1", "-p", String(port)],
       {
-        cwd: webDir,
+        cwd: staged.appDir,
         env: {
           ...process.env,
           NEXT_PUBLIC_USE_FIXTURES: "1",
           NEXT_PUBLIC_DEV_TOOLS: "1",
-          NEXT_DIST_DIR: distDirName,
         },
         stdio: "ignore",
       }
@@ -294,9 +298,13 @@ test.describe("Lifelint app shell (/app and /app/audit)", () => {
       } else {
         child.kill("SIGKILL");
       }
-      fs.rmSync(distDirPath, { recursive: true, force: true });
-      fs.writeFileSync(tsconfigPath, origTsconfig);
-      fs.writeFileSync(nextEnvPath, origNextEnv);
+      if (child.exitCode === null && child.signalCode === null) {
+        await Promise.race([
+          new Promise<void>((resolve) => child.once("exit", () => resolve())),
+          new Promise<void>((resolve) => setTimeout(resolve, 2_000)),
+        ]);
+      }
+      staged.cleanup();
     }
   });
 });

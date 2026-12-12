@@ -4,6 +4,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { expect, expectErrors, test, waitForIdleNetwork } from "./fixtures";
+import { runGoldenPathJourney } from "./helpers/golden-path";
 import { runCanonicalMergeAndReplanFlow, scanPlanAndOpenPatch } from "./helpers/merge-flow";
 import { createTempNextApp, type TempNextApp } from "./helpers/temp-next-dir";
 
@@ -128,6 +129,7 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
       ...process.env,
       NEXT_PUBLIC_USE_FIXTURES: "0",
       NEXT_PUBLIC_API_URL: apiBaseUrl,
+      NEXT_PUBLIC_DEV_TOOLS: "1",
     };
     const buildRes = spawnSync(process.execPath, [stagedApp.nextBin, "build"], {
       cwd: stagedApp.appDir,
@@ -885,5 +887,52 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
     expect(postReset.ok).toBe(true);
 
     await context.close();
+  });
+
+  test("canonical golden path end to end (temp SQLite, mock LLM, SETTLE_SECONDS=3, dev tools on, tamper check last)", async ({
+    page,
+  }) => {
+    try {
+      await runGoldenPathJourney(page, {
+        mode: "live",
+        baseUrl: webBaseUrl,
+        viewport: { width: 1440, height: 900 },
+        afterAuditVerified: async (auditPage) => {
+          const tamperRes = spawnSync(
+            getApiPythonPath(),
+            [
+              "-c",
+              [
+                "import sqlite3, sys",
+                "conn = sqlite3.connect(sys.argv[1])",
+                "row = conn.execute('SELECT seq FROM audit_log ORDER BY seq ASC LIMIT 1 OFFSET 1').fetchone()",
+                "assert row is not None",
+                "seq = int(row[0])",
+                'conn.execute("UPDATE audit_log SET payload = \'{\\"tampered\\":true}\' WHERE seq = ?", (seq,))',
+                "conn.commit()",
+                "conn.close()",
+                "print(seq)",
+              ].join("\n"),
+              lifelintDb,
+            ],
+            { encoding: "utf-8" }
+          );
+          expect(tamperRes.status, tamperRes.stderr).toBe(0);
+          const tamperedSeq = Number(tamperRes.stdout.trim());
+          expect(tamperedSeq).toBeGreaterThan(0);
+
+          await auditPage.reload({ waitUntil: "networkidle" });
+          await expect(auditPage.getByTestId("audit-chain-banner")).toHaveAttribute(
+            "data-chain-status",
+            "broken"
+          );
+          await expect(auditPage.getByTestId("audit-chain-summary")).toHaveText(
+            `Chain broken at entry ${tamperedSeq}.`
+          );
+        },
+      });
+    } finally {
+      await fetch(`${apiBaseUrl}/api/seed/reset`, { method: "POST" });
+    }
   });
 });

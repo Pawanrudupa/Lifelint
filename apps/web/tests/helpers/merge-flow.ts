@@ -1,8 +1,6 @@
-import path from "node:path";
 import { expect, type Page } from "@playwright/test";
 import { waitForIdleNetwork } from "../fixtures";
-
-const axeScriptPath = path.join(__dirname, "..", "..", "node_modules", "axe-core", "axe.min.js");
+import { expectNoSeriousAxeViolations } from "./axe-sweep";
 
 export interface MergeFlowObservations {
   mode: "fixture" | "live";
@@ -26,33 +24,8 @@ export interface MergeFlowObservations {
   positionsAfterReplan: string[];
 }
 
-export async function runAxeCheck(page: Page): Promise<void> {
-  await page.addScriptTag({ path: axeScriptPath });
-  const result = await page.evaluate(async () => {
-    const win = window as unknown as {
-      axe: {
-        run: (
-          ctx?: Document,
-          opts?: { runOnly?: { type: string; values: string[] } }
-        ) => Promise<{
-          violations: Array<{
-            id: string;
-            impact?: string;
-            description: string;
-            nodes: Array<{ html: string }>;
-          }>;
-        }>;
-      };
-    };
-    return win.axe.run(document, {
-      runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
-    });
-  });
-
-  const serious = result.violations.filter(
-    (v) => v.impact === "serious" || v.impact === "critical"
-  );
-  expect(serious, JSON.stringify(serious, null, 2)).toEqual([]);
+export async function runAxeCheck(page: Page, label = "merge-flow"): Promise<void> {
+  await expectNoSeriousAxeViolations(page, label);
 }
 
 export async function assertLegibleAndNoOverflow(page: Page): Promise<void> {

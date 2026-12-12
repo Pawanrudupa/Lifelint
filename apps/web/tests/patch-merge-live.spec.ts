@@ -4,6 +4,7 @@ import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { expect, expectErrors, test, waitForIdleNetwork } from "./fixtures";
+import { expectNoSeriousAxeViolations, type AxeViolationSummary } from "./helpers/axe-sweep";
 import { runGoldenPathJourney } from "./helpers/golden-path";
 import {
   assertMobile390LayoutAndTargets,
@@ -836,9 +837,12 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
 
     await page.getByTestId("audit-clear-patch-filter").click();
     await expect(page).toHaveURL(/\/app\/audit$/);
+    const liveAxeMinorMod: AxeViolationSummary[] = [];
+    await expectNoSeriousAxeViolations(page, "live-audit-verified @1440", liveAxeMinorMod);
     await captureShot(page, "b13b-audit-verified-1440.png");
 
     await page.setViewportSize({ width: 390, height: 844 });
+    await expectNoSeriousAxeViolations(page, "live-audit-verified @390", liveAxeMinorMod);
     await captureShot(page, "b13b-audit-verified-390.png");
     await page.setViewportSize({ width: 1440, height: 900 });
 
@@ -882,9 +886,14 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
     await expect(page.getByTestId("audit-chain-summary")).toHaveText(
       `Chain broken at entry ${tamperedSeq}.`
     );
+    await expectNoSeriousAxeViolations(page, "live-audit-broken @1440", liveAxeMinorMod);
     await captureShot(page, "b13b-audit-broken-1440.png");
     await page.setViewportSize({ width: 390, height: 844 });
+    await expectNoSeriousAxeViolations(page, "live-audit-broken @390", liveAxeMinorMod);
     await captureShot(page, "b13b-audit-broken-390.png");
+    if (liveAxeMinorMod.length > 0) {
+      console.log("[axe minor/moderate live audit findings]", JSON.stringify(liveAxeMinorMod));
+    }
 
     // Reset seed cleanly so lifelintDb does not remain tampered.
     const postReset = await fetch(`${apiBaseUrl}/api/seed/reset`, { method: "POST" });

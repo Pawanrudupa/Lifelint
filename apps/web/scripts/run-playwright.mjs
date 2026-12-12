@@ -14,6 +14,7 @@ import net from "node:net";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+import { createTempNextApp } from "./temp-next-dir.cjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -195,44 +196,7 @@ async function waitForServerReady(url, proc, getTail, timeoutMs) {
   );
 }
 
-async function main() {
-  const rawArgs = process.argv.slice(2);
-  let shouldBuild = false;
-  const playwrightArgs = [];
-  for (const arg of rawArgs) {
-    if (arg === "--build") {
-      shouldBuild = true;
-    } else {
-      playwrightArgs.push(arg);
-    }
-  }
-
-  const nextBin = path.join(WEB_ROOT, "node_modules", "next", "dist", "bin", "next");
-  const playwrightCli = path.join(WEB_ROOT, "node_modules", "@playwright", "test", "cli.js");
-  const buildIdPath = path.join(WEB_ROOT, ".next", "BUILD_ID");
-
-  if (shouldBuild) {
-    const buildRes = spawnSync(process.execPath, [nextBin, "build"], {
-      cwd: WEB_ROOT,
-      shell: false,
-      stdio: "inherit",
-      env: {
-        ...process.env,
-        NEXT_PUBLIC_USE_FIXTURES: "1",
-      },
-    });
-    if (buildRes.status !== 0) {
-      process.exit(buildRes.status ?? 1);
-    }
-  } else if (!fs.existsSync(buildIdPath)) {
-    console.error(
-      `[run-playwright] Missing production build (${buildIdPath}).\n` +
-        `Build first with: NEXT_PUBLIC_USE_FIXTURES=1 npm run build\n` +
-        `Or pass --build (e.g. npm run test:e2e -- --build).`
-    );
-    process.exit(1);
-  }
-
+async function runServerPhase({ appDir, nextBin, playwrightCli, serverEnv, specs }) {
   const portFreeAtStart = await isPortFree(HOST, PORT);
   if (!portFreeAtStart) {
     const pids = findListeningPids(PORT);
@@ -241,7 +205,7 @@ async function main() {
       `[run-playwright] Port ${PORT} on ${HOST} is already in use by ${pidText}. ` +
         `Stop that process and re-run; this runner will not kill other processes.`
     );
-    process.exit(1);
+    return 1;
   }
 
   const outputLines = [];
@@ -259,13 +223,10 @@ async function main() {
     outputLines.length > 0 ? outputLines.join("\n") : "(no server output captured)";
 
   const serverProc = spawn(process.execPath, [nextBin, "start", "-H", HOST, "-p", String(PORT)], {
-    cwd: WEB_ROOT,
+    cwd: appDir,
     shell: false,
     detached: process.platform !== "win32",
-    env: {
-      ...process.env,
-      NEXT_PUBLIC_USE_FIXTURES: "1",
-    },
+    env: serverEnv,
     stdio: ["ignore", "pipe", "pipe"],
   });
 
@@ -301,13 +262,12 @@ async function main() {
   try {
     await waitForServerReady(BASE_URL, serverProc, getTail, READY_TIMEOUT_MS);
 
-    pwProc = spawn(process.execPath, [playwrightCli, "test", ...playwrightArgs], {
+    pwProc = spawn(process.execPath, [playwrightCli, "test", ...specs], {
       cwd: WEB_ROOT,
       shell: false,
       stdio: "inherit",
       env: {
-        ...process.env,
-        NEXT_PUBLIC_USE_FIXTURES: "1",
+        ...serverEnv,
         PLAYWRIGHT_EXTERNAL_SERVER: "1",
       },
     });
@@ -328,6 +288,8 @@ async function main() {
     console.error(`[run-playwright] ${error instanceof Error ? error.message : String(error)}`);
     exitCode = 1;
   } finally {
+    process.removeAllListeners("SIGINT");
+    process.removeAllListeners("SIGTERM");
     const freed = await cleanup();
     if (!freed) {
       const pids = findListeningPids(PORT);
@@ -339,6 +301,110 @@ async function main() {
       if (exitCode === 0) {
         exitCode = 1;
       }
+    }
+  }
+
+  return exitCode;
+}
+
+async function main() {
+  const rawArgs = process.argv.slice(2);
+  let shouldBuild = false;
+  let parsingDevtools = false;
+  const playwrightArgs = [];
+  const devtoolsArgs = [];
+  for (const arg of rawArgs) {
+    if (arg === "--build") {
+      shouldBuild = true;
+    } else if (arg === "--devtools") {
+      parsingDevtools = true;
+    } else if (parsingDevtools) {
+      devtoolsArgs.push(arg);
+    } else {
+      playwrightArgs.push(arg);
+    }
+  }
+
+  const nextBin = path.join(WEB_ROOT, "node_modules", "next", "dist", "bin", "next");
+  const playwrightCli = path.join(WEB_ROOT, "node_modules", "@playwright", "test", "cli.js");
+  const buildIdPath = path.join(WEB_ROOT, ".next", "BUILD_ID");
+
+  if (shouldBuild) {
+    const buildRes = spawnSync(process.execPath, [nextBin, "build"], {
+      cwd: WEB_ROOT,
+      shell: false,
+      stdio: "inherit",
+      env: {
+        ...process.env,
+        NEXT_PUBLIC_USE_FIXTURES: "1",
+      },
+    });
+    if (buildRes.status !== 0) {
+      process.exit(buildRes.status ?? 1);
+    }
+  }
+
+  let exitCode = 0;
+
+  if (playwrightArgs.length > 0 || devtoolsArgs.length === 0) {
+    if (!fs.existsSync(buildIdPath)) {
+      console.error(
+        `[run-playwright] Missing production build (${buildIdPath}).\n` +
+          `Build first with: NEXT_PUBLIC_USE_FIXTURES=1 npm run build\n` +
+          `Or pass --build (e.g. npm run test:e2e -- --build).`
+      );
+      process.exit(1);
+    }
+
+    exitCode = await runServerPhase({
+      appDir: WEB_ROOT,
+      nextBin,
+      playwrightCli,
+      serverEnv: {
+        ...process.env,
+        NEXT_PUBLIC_USE_FIXTURES: "1",
+      },
+      specs: playwrightArgs,
+    });
+    if (exitCode !== 0) {
+      process.exit(exitCode);
+    }
+  }
+
+  if (devtoolsArgs.length > 0) {
+    const staged = createTempNextApp("lifelint-devtools-build-");
+    try {
+      const buildStart = Date.now();
+      const devtoolsEnv = {
+        ...process.env,
+        NEXT_PUBLIC_USE_FIXTURES: "1",
+        NEXT_PUBLIC_DEV_TOOLS: "1",
+      };
+      const buildRes = spawnSync(process.execPath, [staged.nextBin, "build"], {
+        cwd: staged.appDir,
+        shell: false,
+        stdio: "pipe",
+        encoding: "utf-8",
+        env: devtoolsEnv,
+      });
+      const buildSecs = ((Date.now() - buildStart) / 1000).toFixed(1);
+      if (buildRes.status !== 0) {
+        console.error(
+          `[run-playwright] Dev-tools Next.js build failed in ${buildSecs}s:\n${buildRes.stderr}\n${buildRes.stdout}`
+        );
+        process.exit(buildRes.status ?? 1);
+      }
+      console.log(`[run-playwright] Built NEXT_PUBLIC_DEV_TOOLS=1 fixture bundle in ${buildSecs}s`);
+
+      exitCode = await runServerPhase({
+        appDir: staged.appDir,
+        nextBin: staged.nextBin,
+        playwrightCli,
+        serverEnv: devtoolsEnv,
+        specs: devtoolsArgs,
+      });
+    } finally {
+      staged.cleanup();
     }
   }
 

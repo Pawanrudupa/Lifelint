@@ -23,6 +23,7 @@ services/api/data/
 # Node / Next.js
 apps/web/node_modules/
 apps/web/.next/
+apps/web/.tmp-e2e/
 apps/web/out/
 apps/web/playwright-report/
 apps/web/test-results/

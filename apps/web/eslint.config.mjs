@@ -14,6 +14,7 @@ const eslintConfig = [
   {
     ignores: [
       ".next/**",
+      ".tmp-e2e/**",
       "out/**",
       "build/**",
       "next-env.d.ts",

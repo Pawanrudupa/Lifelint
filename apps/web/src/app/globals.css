@@ -69,7 +69,8 @@ body {
 }
 
 /* Visible dual-ring keyboard focus: 2px apricot-deep inner ring + 2px ink outer ring */
-:where(a, button, input, textarea, select, [tabindex]):focus-visible {
+:where(a, button, input, textarea, select, [tabindex]):focus-visible,
+input[type="date"]:focus-within {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
   box-shadow: 0 0 0 2px var(--apricot-deep);
@@ -147,6 +148,12 @@ body {
   .tactile-btn-primary {
     background-color: var(--apricot);
     color: var(--ink);
+  }
+
+  @media (max-width: 639px) {
+    .lifelint-app-surface .tactile-btn-primary {
+      min-height: 44px;
+    }
   }
 
   .tactile-btn-primary:hover:not(:disabled):not([aria-disabled="true"]) {

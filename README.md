@@ -86,7 +86,7 @@ Lifelint applies the idea behind [CaMeL](https://arxiv.org/abs/2503.18813) (sepa
 | Mistakes after merge | Saga compensations, a settle window for sends, one-click revert |
 | Tampering or silent changes | Append-only audit log with a verifiable hash chain |
 
-**Limits.** This is not formally verified and does not make an agent "injection-proof". It reduces the attack surface by design, and its behaviour will be measured by the eval suite in `evals/` (Phase J of the [master plan](docs/07_MASTER_PLAN.md)). Real numbers are published in `evals/results/` once the suite has been run.
+**Limits.** This is not formally verified and does not make an agent "injection-proof". It reduces the attack surface by design, and its behaviour will be measured by the eval suite in `evals/` (Phase J of [plan v3](docs/12_PLAN_V3_REMAINING.md)). Real numbers are published in `evals/results/` once the suite has been run.
 
 ## Tech stack
 
@@ -180,8 +180,8 @@ evals/           Injection suite, fault-injection tests, extraction set (planned
 | M2 | Graph, invariants, CP-SAT fixer, shadow verification, patches | Done |
 | M3 | Policy gate, audit chain, saga executor, revert | Done |
 | M4 | Landing journey | Done |
-| M5 | The Loom app, patch review, audit view | Planned under plan v2 ([Phase B](docs/07_MASTER_PLAN.md)) |
-| M6+ | Landing v2, hardening, real Google sync, evals and release | Planned under plan v2 ([Phases C–J](docs/07_MASTER_PLAN.md)) |
+| M5 | Palette v2, the Loom app, patch review, settle, undo, audit trail, E2E CI gate | Done ([Phase B](docs/07_MASTER_PLAN.md)) |
+| M6+ | Landing v2, settings, core hardening, real Google sync, evals and release | Planned under plan v3 ([Phases C–J](docs/12_PLAN_V3_REMAINING.md)) |
 
 ## Roadmap
 
@@ -192,7 +192,7 @@ evals/           Injection suite, fault-injection tests, extraction set (planned
 
 ## Documentation
 
-[Project brief](docs/00_PROJECT_BRIEF.md) · [Architecture](docs/01_ARCHITECTURE.md) · [Data model and invariants](docs/02_DATA_MODEL_AND_INVARIANTS.md) · [Safety and saga](docs/03_SAFETY_AND_SAGA.md) · [Design system](docs/04_DESIGN_SYSTEM.md) · [Seed data and evals](docs/05_SEED_DATA_AND_EVALS.md) · [Master plan](docs/07_MASTER_PLAN.md) · [Git workflow](docs/08_GIT_WORKFLOW.md)
+[Project brief](docs/00_PROJECT_BRIEF.md) · [Architecture](docs/01_ARCHITECTURE.md) · [Data model and invariants](docs/02_DATA_MODEL_AND_INVARIANTS.md) · [Safety and saga](docs/03_SAFETY_AND_SAGA.md) · [Design system](docs/04_DESIGN_SYSTEM.md) · [Seed data and evals](docs/05_SEED_DATA_AND_EVALS.md) · [Master plan (Phases A–B)](docs/07_MASTER_PLAN.md) · [Plan v3 (Phases C–J)](docs/12_PLAN_V3_REMAINING.md) · [Git workflow](docs/08_GIT_WORKFLOW.md)
 
 ## Why this exists
 

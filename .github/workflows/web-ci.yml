@@ -13,7 +13,7 @@ jobs:
   web-quality-1:
     name: web-quality-1
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     defaults:
       run:
         working-directory: apps/web
@@ -42,7 +42,7 @@ jobs:
   web-quality-2:
     name: web-quality-2
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     defaults:
       run:
         working-directory: apps/web

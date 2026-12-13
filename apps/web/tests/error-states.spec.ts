@@ -14,6 +14,7 @@ import seedResetFixture from "@contracts/fixtures/seed-reset.json";
 import settleScheduledFixture from "@contracts/fixtures/settle-scheduled.json";
 import violationsFixture from "@contracts/fixtures/violations.json";
 import { expect, expectErrors, test, type Page } from "./fixtures";
+import { expectNoSeriousAxeViolations } from "./helpers/axe-sweep";
 import { assertLegibleAndNoOverflow, runAxeCheck } from "./helpers/merge-flow";
 import { createTempNextApp, type TempNextApp } from "./helpers/temp-next-dir";
 
@@ -329,10 +330,11 @@ test.describe("Plain-language empty, loading, stale, and error states (route-moc
     );
     await expect(offlineBanner).toBeFocused();
     await assertNoLeakyPageText(page);
-    await runAxeCheck(page);
+    await expectNoSeriousAxeViolations(page, "app-offline @1440");
     await assertLegibleAndNoOverflow(page);
 
     await page.setViewportSize({ width: 390, height: 844 });
+    await expectNoSeriousAxeViolations(page, "app-offline @390");
     await assertLegibleAndNoOverflow(page);
     await page.setViewportSize({ width: 1440, height: 900 });
 
@@ -365,10 +367,11 @@ test.describe("Plain-language empty, loading, stale, and error states (route-moc
     );
     await expect(loomErr).toBeFocused();
     await assertNoLeakyPageText(page);
-    await runAxeCheck(page);
+    await expectNoSeriousAxeViolations(page, "app-error-500 @1440");
     await assertLegibleAndNoOverflow(page);
 
     await page.setViewportSize({ width: 390, height: 844 });
+    await expectNoSeriousAxeViolations(page, "app-error-500 @390");
     await assertLegibleAndNoOverflow(page);
     await page.setViewportSize({ width: 1440, height: 900 });
 
@@ -614,12 +617,45 @@ test.describe("Plain-language empty, loading, stale, and error states (route-moc
     );
     await expect(auditErr).toBeFocused();
     await assertNoLeakyPageText(page);
-    await runAxeCheck(page);
+    await expectNoSeriousAxeViolations(page, "audit-error-500 @1440");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expectNoSeriousAxeViolations(page, "audit-error-500 @390");
+    await assertLegibleAndNoOverflow(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
 
     await page.unroute(`${MOCK_API_BASE}/api/audit*`);
     await page.getByTestId("audit-retry-button").click();
     await expect(auditErr).toHaveCount(0, { timeout: 8000 });
     await expect(page.getByRole("heading", { level: 1, name: "Audit trail" })).toBeFocused();
     await page.waitForLoadState("networkidle");
+  });
+
+  test("App error boundary (/app/error.tsx) renders safe recovery and passes axe at 1440 and 390", async ({
+    page,
+  }) => {
+    expectErrors([/Cannot read properties of undefined/i, /is not iterable/i, /error occurred/i]);
+    await page.route(`${MOCK_API_BASE}/api/loom*`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: CORS_HEADERS,
+        contentType: "application/json",
+        body: JSON.stringify({
+          now: "2026-12-01T09:00:00+05:30",
+          score: 43,
+          violations: [],
+          commitments: [],
+        }),
+      });
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${webBaseUrl}/app`, { waitUntil: "networkidle" });
+    await expect(page.getByTestId("app-error-boundary")).toBeVisible({ timeout: 15_000 });
+    await assertNoLeakyPageText(page);
+    await expectNoSeriousAxeViolations(page, "app-error-boundary @1440");
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expectNoSeriousAxeViolations(page, "app-error-boundary @390");
+    await assertLegibleAndNoOverflow(page);
   });
 });

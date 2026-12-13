@@ -1,12 +1,9 @@
-import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import net from "node:net";
 import { expect, expectErrors, test, type Page } from "./fixtures";
 import {
   expectNoSeriousAxeViolations,
   runRawAxeAudit,
   type AxeViolationSummary,
 } from "./helpers/axe-sweep";
-import { createTempNextApp, type TempNextApp } from "./helpers/temp-next-dir";
 
 const VIEWPORTS = [
   { name: "1440", width: 1440, height: 900 },
@@ -23,37 +20,6 @@ async function sweepBothViewports(
     await expectNoSeriousAxeViolations(page, `${stateLabel} @${vp.name}`, recorder);
   }
   await page.setViewportSize({ width: 1440, height: 900 });
-}
-
-function getFreePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer();
-    server.unref();
-    server.on("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const addr = server.address();
-      if (!addr || typeof addr === "string") {
-        server.close(() => reject(new Error("Could not allocate local port.")));
-        return;
-      }
-      const { port } = addr;
-      server.close(() => resolve(port));
-    });
-  });
-}
-
-async function pollUntilReady(url: string, timeoutMs: number): Promise<boolean> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    try {
-      const res = await fetch(url);
-      if (res.ok) return true;
-    } catch {
-      // Wait for next dev server startup
-    }
-    await new Promise((resolve) => setTimeout(resolve, 400));
-  }
-  return false;
 }
 
 test.describe("Axe WCAG A/AA sweep across fixture routes and states", () => {
@@ -157,9 +123,14 @@ test.describe("Axe WCAG A/AA sweep across fixture routes and states", () => {
       .click();
     await expect(page.getByTestId("merge-fix-button")).toBeEnabled();
     await page.getByTestId("merge-fix-button").click();
+    await expect(page.getByTestId("patch-merged-state")).toBeVisible({ timeout: 15_000 });
+    const draftId1 = page.url().split("/").pop() ?? "";
     await expect(page.getByTestId("prepare-send-button")).toBeEnabled({ timeout: 10_000 });
     await page.getByTestId("prepare-send-button").click();
-    await expect(page.locator("main h1")).toHaveText("Send reply to Neha");
+    await expect(page).toHaveURL(new RegExp(`/app/patch/p_(?!${draftId1.slice(2)}$)\\d+$`), {
+      timeout: 15_000,
+    });
+    await expect(page.locator("main h1")).toHaveText("Send reply to Neha", { timeout: 10_000 });
     const sendPatchId = page.url().split("/").pop() ?? "";
     await page.locator('[data-testid^="approve-checkbox-"]').check();
     await page.getByTestId("merge-fix-button").click();
@@ -188,7 +159,10 @@ test.describe("Axe WCAG A/AA sweep across fixture routes and states", () => {
     await expect(page.getByTestId("fixes-ready-section")).toBeVisible({ timeout: 15_000 });
     await page.locator('[data-patch-card="p_005"] a').click();
     await page.getByTestId("merge-fix-button").click();
+    await expect(page.getByTestId("patch-merged-state")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId("prepare-send-button")).toBeEnabled({ timeout: 10_000 });
     await page.getByTestId("prepare-send-button").click();
+    await expect(page).toHaveURL(/\/app\/patch\/p_(?!005$)\d+$/, { timeout: 15_000 });
     await page.locator('[data-testid^="approve-checkbox-"]').check();
     await page.getByTestId("merge-fix-button").click();
     await expect(page.getByTestId("settle-cancel-button")).toBeVisible({ timeout: 10_000 });
@@ -218,151 +192,5 @@ test.describe("Axe WCAG A/AA sweep across fixture routes and states", () => {
       console.log("[axe minor/moderate fixture findings]", JSON.stringify(minorModFindings));
     }
     console.log("[axe fixture states swept]", checkedStates.join(", "));
-  });
-});
-
-test.describe("Axe WCAG A/AA sweep across offline and HTTP 500 states", () => {
-  let staged: TempNextApp | null = null;
-  let devProc: ChildProcess | null = null;
-  let webBaseUrl = "";
-
-  test.beforeAll(async () => {
-    test.setTimeout(120_000);
-    staged = createTempNextApp("lifelint-axe-http-");
-    const port = await getFreePort();
-    webBaseUrl = `http://127.0.0.1:${port}`;
-    const serverEnv = {
-      ...process.env,
-      NEXT_PUBLIC_USE_FIXTURES: "0",
-      NEXT_PUBLIC_API_URL: webBaseUrl,
-    };
-
-    const buildRes = spawnSync(process.execPath, [staged.nextBin, "build"], {
-      cwd: staged.appDir,
-      env: serverEnv,
-      stdio: "pipe",
-      encoding: "utf-8",
-    });
-    if (buildRes.status !== 0) {
-      throw new Error(`Axe HTTP build failed:\n${buildRes.stderr}\n${buildRes.stdout}`);
-    }
-
-    devProc = spawn(
-      process.execPath,
-      [staged.nextBin, "start", "-H", "127.0.0.1", "-p", String(port)],
-      {
-        cwd: staged.appDir,
-        env: serverEnv,
-        stdio: "ignore",
-      }
-    );
-
-    const ready = await pollUntilReady(`${webBaseUrl}/app`, 45_000);
-    expect(ready, "Server for axe offline/error sweep did not become ready").toBe(true);
-  });
-
-  test.afterAll(async () => {
-    if (devProc) {
-      devProc.kill("SIGKILL");
-      if (devProc.exitCode === null && devProc.signalCode === null) {
-        await Promise.race([
-          new Promise<void>((resolve) => devProc?.once("exit", () => resolve())),
-          new Promise<void>((resolve) => setTimeout(resolve, 2_000)),
-        ]);
-      }
-    }
-    staged?.cleanup();
-  });
-
-  test("offline banner, 500 error states, and /app error boundary pass axe at 1440 and 390", async ({
-    page,
-  }) => {
-    const minorModFindings: AxeViolationSummary[] = [];
-
-    expectErrors([
-      /net::ERR_FAILED/i,
-      /Failed to load resource/i,
-      /HTTP status 500/i,
-      /Cannot read properties of undefined/i,
-      /is not iterable/i,
-      /error occurred/i,
-    ]);
-
-    // 1. Offline banner on /app
-    await page.route("**/api/**", async (route) => {
-      await route.abort("failed");
-    });
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`${webBaseUrl}/app`, { waitUntil: "networkidle" });
-    await expect(page.getByTestId("loom-offline-banner")).toBeVisible({ timeout: 15_000 });
-    await sweepBothViewports(page, "app-offline", minorModFindings);
-    await page.unroute("**/api/**");
-
-    // 2. 500 ErrorState on /app
-    await page.route("**/api/loom**", async (route) => {
-      await route.fulfill({
-        status: 500,
-        contentType: "application/json",
-        body: JSON.stringify({ error: { code: "HTTP_500", message: "boom" } }),
-      });
-    });
-    await page.route("**/api/people**", async (route) => {
-      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
-    });
-    await page.goto(`${webBaseUrl}/app`, { waitUntil: "networkidle" });
-    await expect(page.getByTestId("loom-error-state")).toBeVisible({ timeout: 15_000 });
-    await sweepBothViewports(page, "app-error-500", minorModFindings);
-    await page.unroute("**/api/loom**");
-
-    // 3. 500 ErrorState on /app/audit
-    await page.route("**/api/audit**", async (route) => {
-      await route.fulfill({
-        status: 500,
-        contentType: "application/json",
-        body: JSON.stringify({ error: { code: "HTTP_500", message: "boom" } }),
-      });
-    });
-    await page.goto(`${webBaseUrl}/app/audit`, { waitUntil: "networkidle" });
-    await expect(page.getByTestId("audit-error-state")).toBeVisible({ timeout: 15_000 });
-    await sweepBothViewports(page, "audit-error-500", minorModFindings);
-    await page.unroute("**/api/audit**");
-
-    // 4. App render error boundary (/app/error.tsx) triggered by malformed loom payload lacking days[]
-    await page.route("**/api/loom**", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({
-          now: "2026-12-01T09:00:00+05:30",
-          score: 43,
-          violations: [],
-          commitments: [],
-        }),
-      });
-    });
-    await page.route("**/api/score**", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ score: 43, breakdown: { high: 0, medium: 0, low: 0 } }),
-      });
-    });
-    await page.route("**/api/patches**", async (route) => {
-      await route.fulfill({ status: 200, contentType: "application/json", body: "[]" });
-    });
-    await page.route("**/api/audit**", async (route) => {
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify({ entries: [], chainValid: true, firstBrokenSeq: null }),
-      });
-    });
-    await page.goto(`${webBaseUrl}/app`, { waitUntil: "networkidle" });
-    await expect(page.getByTestId("app-error-boundary")).toBeVisible({ timeout: 15_000 });
-    await sweepBothViewports(page, "app-error-boundary", minorModFindings);
-
-    if (minorModFindings.length > 0) {
-      console.log("[axe minor/moderate offline/500 findings]", JSON.stringify(minorModFindings));
-    }
   });
 });

@@ -129,7 +129,12 @@ function attachPageListeners(page: Page, collector: CollectorState): void {
 
   page.on("request", (req: Request) => {
     checkRequestHost(req, page, collector);
-    if (!req.url().includes("/api/events")) {
+    const reqUrl = req.url();
+    const isLongLivedOrPrefetch =
+      req.resourceType() === "eventsource" ||
+      reqUrl.includes("/api/events") ||
+      reqUrl.includes("_rsc=");
+    if (!isLongLivedOrPrefetch) {
       let pending = collector.inFlightByPage.get(page);
       if (!pending) {
         pending = new Set<Request>();

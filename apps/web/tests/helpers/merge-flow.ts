@@ -200,15 +200,27 @@ export async function runCanonicalMergeAndReplanFlow(
   expect(nextFixPreviewHeadline).toBe("On your current week, this fix alone: score 67 to 85.");
   expect(nextFixAssumptionCount).toBe(0);
 
-  // Navigate via browser Back history to p_002 (wait for intermediate SPA routes to settle so requests are not aborted)
-  await page.goBack();
+  // Navigate via browser Back history to p_002 (wait for specific view state & live responses before leaving each route)
+  const waitBackResponse = (pattern: string) =>
+    options.mode === "live"
+      ? page.waitForResponse((res) => res.url().includes(pattern) && res.status() === 200, {
+          timeout: 10_000,
+        })
+      : Promise.resolve(null);
+
+  await Promise.all([waitBackResponse("/api/patches/p_001"), page.goBack()]);
   await expect(page).toHaveURL(/\/app\/patch\/p_001$/);
+  await expect(page.getByTestId("patch-merged-state")).toBeVisible();
   await waitForIdleNetwork(page);
-  await page.goBack();
+
+  await Promise.all([waitBackResponse("/api/patches"), page.goBack()]);
   await expect(page).toHaveURL(/\/app$/);
+  await expect(page.getByTestId("fixes-ready-section")).toBeVisible();
   await waitForIdleNetwork(page);
+
   await page.goBack();
   await expect(page).toHaveURL(/\/app\/patch\/p_002$/);
+  await expect(page.getByTestId("patch-superseded")).toBeVisible();
   await waitForIdleNetwork(page);
 
   const supersededNotice = page.getByTestId("patch-superseded");

@@ -61,98 +61,10 @@ M1 backend core, M2 lint and fix, M3 safety and saga, M4 landing journey (commit
 
 **Exit gate:** the full flow works in the browser and in e2e on both fixture and live backends; zero serious axe violations; palette audit passes.
 
-## Phase C. Landing v2: photographs, new sections, motion (12)
-- [ ] C1 feat(assets): add the curated photo set with CREDITS.md and an optimisation script (AVIF and WebP, sizes, blur placeholders)
-- [ ] C2 feat(ui): Photo component (next/image, warm grade, stitched or deckled mask, caption label)
-- [ ] C3 feat(journey): hero collage with parallax photos and line-by-line headline reveal
-- [ ] C4 feat(journey): chapter backdrops from weave textures and a scroll-linked background wash
-- [ ] C5 feat(journey): "see a snag" section: type a promise and watch it become a thread (labelled as an illustration, not your data)
-- [ ] C6 feat(journey): before and after week compare slider
-- [ ] C7 feat(journey): rules gallery with flip care-label cards for the checks
-- [ ] C8 feat(journey): safety section with the suspicious-email interactive
-- [ ] C9 feat(journey): privacy section with an honest data-flow diagram (what leaves your computer in each mode)
-- [ ] C10 feat(journey): comparison table, honest status strip (what works today), FAQ accordion and footer with photo credits
-- [ ] C11 feat(motion): scroll-velocity marquee, count-up stats from fixtures, magnetic CTA, view transition into /app
-- [ ] C12 feat(journey): product preview section with real Loom screenshots in a browser frame
+**Phase B complete:** B15e (`web-quality` aggregate merge gate and `e2e-live` CI job) is done.
 
-**Exit gate:** every new section works with keyboard and reduced motion; image budget met; no claim on the page is untrue for the current state of the product.
-
-## Phase D. Landing quality, settings and release v0.1.0 (3)
-- [ ] D1 test(web): landing Playwright tests (desktop, tablet, 390 px, reduced motion, CPU throttle), axe, Lighthouse budgets
-- [ ] D2 feat(settings): timezone, working hours, scan window and rule toggles (UI and API)
-- [ ] D3 docs(readme): screenshots, status table, CHANGELOG, tag v0.1.0
-
-## Phase E. Core hardening (7)
-- [ ] E1 refactor(domain): injected Clock and UTC storage with timezone conversion at the edges (settle already uses the real UTC Clock from app/clock.py; E1 should extend this Clock across the remaining domain/routes)
-- [ ] E2 feat(db): migration runner, baseline migration and a migration for real-world calendar and mail fields (note: replace inline ALTER TABLE migrations (sends.scheduled_at) with the versioned runner; audit payloads never contain email addresses; migration must not rewrite existing audit rows)
-- [ ] E3 feat(logging): structured logs with request ids and a redaction filter; error taxonomy and uniform errors
-- [ ] E4 feat(executor): write-ahead merge journal and startup recovery for patches left merging (patch stuck at merging, steps applied without compensation ids, crash between the workspace write and the compensation record)
-- [ ] E5 feat(settle): persistent settle queue; never send late silently (a background finaliser must send due messages even when nobody is looking at the page (real Gmail sends must not wait for a page view). Re-approval past tolerance)
-- [ ] E6 test(core): property-based saga and solver tests, policy table tests, audit tamper tests, coverage gate of 90 percent on safety and executor
-- [ ] E7 feat(contracts): generate TypeScript types from OpenAPI with a CI drift check (type GET /api/patches/{id}/settle with a Pydantic response_model; remove scoreIsStub from ScanResponse if always false; GET /api/loom should return days for the requested range, not the demo week)
-
-**Exit gate:** merge is crash-safe (tested); UTC everywhere; migrations apply to empty and existing databases; contracts generated.
-
-## Phase F. Real Google integration (12)
-- [ ] F1 refactor(adapters): WorkspaceAdapter, SandboxAdapter and a shared contract test suite
-- [ ] F2 docs(google): Cloud project, consent screen and test-user guide including the 7-day Testing expiry
-- [ ] F3 feat(auth): OAuth code flow with state and PKCE (loopback), incremental scopes (read-only first)
-- [ ] F4 feat(auth): encrypted token vault, refresh handling, invalid_grant detection, disconnect and revoke
-- [ ] F5 feat(ui): Connect Google screen (scopes in plain language), mode switch with confirmation, reconnect banner
-- [ ] F6 feat(gcal): list calendars, full sync with singleEvents, incremental syncToken with 410 fallback, event mapping (all-day, status, transparency, attendees)
-- [ ] F7 feat(gcal): create, move and delete only Lifelint-tagged events with etag preconditions and sendUpdates none; policy rules P9 and P10
-- [ ] F8 feat(gmail): full sync with filters and history incremental sync with 404 fallback
-- [ ] F9 feat(gmail): MIME parsing, HTML to text, quote and signature stripping, bulk-mail filter
-- [ ] F10 feat(gmail): threaded reply drafts, send through the settle queue, delete drafts and cancel
-- [ ] F11 feat(sync): rate limiting, backoff and resumable sync jobs
-- [ ] F12 test(google): recorded-response fixtures, opt-in live tests and a script to seed a dedicated test Google account
-
-**Exit gate:** read-only sync works on the test account (v0.2.0); E4 (merge journal and crash recovery) must be done before any real Google write; writes, undo and policy verified live (v0.3.0).
-
-## Phase G. Extraction and invariants v2 (9)
-- [ ] G1 refactor(llm): versioned prompts, strict structured output, response cache and a per-scan cost cap (do not send sampling parameters; check each model's parameters in Anthropic's docs; read text content blocks by type (already done in call_json; add a test with a thinking block first), check stop_reason and raise a clear truncation error instead of a JSON error, disable adaptive thinking or set effort for extraction, and size max_tokens accordingly)
-- [ ] G2 feat(extract): deterministic date resolver; English, Hindi and Hinglish handling
-- [ ] G3 feat(privacy): redaction of OTPs, cards and phone numbers; sender and label allow and deny lists; local-only heuristic mode
-- [ ] G4 feat(extract): confidence thresholds, feedback labels and an extraction review screen
-- [ ] G5 test(extract): seeded synthetic email generator, labelled set and metrics script; 40-attack injection regression
-- [ ] G6 feat(invariants): recurrence, declined and transparent events, all-day, multiple calendars, per-weekday working hours, DST-safe time
-- [ ] G7 feat(violations): stable fingerprints, lifecycle (new, ongoing, resolved, snoozed, dismissed) and dismiss with reasons
-- [ ] G8 feat(invariants): payment reminder, waiting-on, focus-floor rules and the declarative custom rule format with preview
-- [ ] G9 test(invariants): scenario suite, fuzzing, empty-world property and a six-month performance benchmark
-
-**Exit gate:** measured extraction precision and recall; no email content in logs; violation ids stable across scans.
-
-## Phase H. Fixer v2, autonomy, background operation (8)
-- [ ] H1 feat(prefs): preferences (focus windows, no-meeting days, buffers) as soft constraints in the solver
-- [ ] H2 feat(solver): split blocks, ranked alternatives, joint planning of all open violations and explanations
-- [ ] H3 feat(drafts): tone profiles and edit-before-create
-- [ ] H4 feat(autonomy): trust ladder per action type, bounded promotion, automatic demotion, kill switch and settings UI; tests that irreversible actions never auto-merge
-- [ ] H5 feat(jobs): scheduler with locking, backoff, circuit breaker and restart recovery; publish real scan progress events from the running job (a background finaliser must send due messages even when nobody is looking at the page (real Gmail sends must not wait for a page view))
-- [ ] H6 feat(notify): in-app inbox, browser notifications with quiet hours, local daily summary
-- [ ] H7 feat(ops): health, ready and status endpoints, sync panel, retention cleanup with audit checkpoints
-- [ ] H8 test(jobs): crash, restart and one-week soak tests on the test account
-
-## Phase I. Security and privacy (7)
-- [ ] I1 docs(security): updated threat model (STRIDE and LLM-specific)
-- [ ] I2 feat(auth): local passcode login, sessions, CSRF, secure cookies, CORS allowlist, security headers, rate limits
-- [ ] I3 feat(security): encrypt message bodies at rest and a master key rotation procedure
-- [ ] I4 feat(privacy): first-run consent screen, data export, delete-all and a privacy notice
-- [ ] I5 test(security): log redaction tests, API fuzzing, extended injection and tool-poisoning suite
-- [ ] I6 feat(mcp): pin tool descriptions by hash, alert on change, per-tool scopes and read-only server mode
-- [ ] I7 ci(security): gitleaks, pip-audit, npm audit, CodeQL, lockfiles, licence check, SBOM, and the completed security checklist
-
-## Phase J. Evals, packaging, documentation, release (11)
-- [ ] J1 feat(evals): harness with seeds and result schema; extraction, invariant and solver benchmarks
-- [ ] J2 feat(evals): 40-attack injection benchmark with a naive baseline and ablations
-- [ ] J3 feat(evals): exhaustive saga fault-injection report, latency and cost per scan
-- [ ] J4 feat(evals): report generator, nightly replay run in CI, landing and README read the published results
-- [ ] J5 build(docker): Dockerfiles, compose, Windows run script, backup and restore, upgrade test
-- [ ] J6 ci(release): build and push images on tag; GitHub release with changelog and SBOM
-- [ ] J7 docs(user): getting started, violations, patches, Google connection, privacy
-- [ ] J8 docs(admin): configuration reference and deployment guide (HTTPS, redirect URIs)
-- [ ] J9 docs(arch): final architecture, ADR backfill and API reference
-- [ ] J10 docs(readme): final README with results table and the AI-assisted workflow disclosure
-- [ ] J11 chore(release): finalise changelog, tag v1.0.0, social preview
+## Phases C to J (consolidated into plan v3)
+Phases C to J have been consolidated into **[`docs/12_PLAN_V3_REMAINING.md`](12_PLAN_V3_REMAINING.md)** (44 tasks, one prompt each). Track and tick all remaining tasks there.
 
 ## Stretch backlog (issues labelled `stretch`)
 Outlook and Microsoft Graph adapter; Todoist and Notion adapters through MCP; spoken morning briefing; multi-user; natural-language custom rules; map-based travel time; CalDAV; mobile app.

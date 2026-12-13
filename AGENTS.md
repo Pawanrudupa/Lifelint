@@ -10,6 +10,7 @@ Lifelint lints your digital life. It is a real personal product built solo with 
 @docs/04_DESIGN_SYSTEM.md
 @docs/05_SEED_DATA_AND_EVALS.md
 @docs/07_MASTER_PLAN.md
+@docs/12_PLAN_V3_REMAINING.md
 @docs/08_GIT_WORKFLOW.md
 @docs/09_REAL_INTEGRATIONS.md
 @docs/10_QUALITY_SECURITY_OPS.md
@@ -42,8 +43,8 @@ Contracts shared by frontend and backend live in `contracts/` (types.ts and fixt
 - Evals (planned, Phase J): `services/api\.venv\Scripts\python evals\run_evals.py`
 
 ## Working agreement
-- Follow plan v2 in `@docs/07_MASTER_PLAN.md` task by task using `/next-task`, and run `/phase-review` at the end of each phase.
-- If a task cannot be finished cleanly in one commit, propose a split (for example `A4a`, `A4b`) and wait for approval before editing.
+- Follow plan v3 in `@docs/12_PLAN_V3_REMAINING.md` (Phases C to J; completed Phases A and B are recorded in `@docs/07_MASTER_PLAN.md`) task by task using `/next-task`, and run `/phase-review` at the end of each phase.
+- Each task is one prompt with up to four atomic commits (logic, UI, tests, docs), each passing `scripts/check`; no `a/b/c` sub-tasks. For tasks marked **STOP**, post a ten-line design note and wait for "go" before editing.
 - After UI work, run the app, take screenshots at 1440px, 1024px and 390px, verify reduced motion and keyboard order, compare against `docs/04_DESIGN_SYSTEM.md`, and fix drift.
 - Do not rewrite unrelated files or make drive-by edits.
 - Ask before adding any dependency not listed in `docs/01_ARCHITECTURE.md`.
@@ -54,20 +55,20 @@ Contracts shared by frontend and backend live in `contracts/` (types.ts and fixt
 Light, warm, tactile and editorial. Metaphor: life is a fabric; commitments are threads; violations are snags; fixes are patches; merge is stitching; undo is a seam ripper. Orange (apricot) is the brand colour, used mainly as fills; problems are crimson (`#B3123F`) paired with the knot shape and a text label (never colour alone); green (`#237857`) is for resolved states only. No dark mode, no blue or indigo anywhere, no neon, no glass-on-black, no purple gradients, no chat-bubble UI, no emoji in the product UI. Curated photographs of textiles, thread, sewing tools and hands at work (no faces) are allowed with credits in `CREDITS.md`, warm-graded to the palette. Full rules in `docs/04_DESIGN_SYSTEM.md`.
 
 ## Definition of done (every task)
-Tests pass, no TypeScript or ruff errors, app runs from a clean clone with `LLM_MODE=mock`, UI checked at 1440px, 1024px and 390px, reduced-motion respected, and the task's acceptance criteria in `docs/07_MASTER_PLAN.md` and `docs/10_QUALITY_SECURITY_OPS.md` are met.
+Tests pass, no TypeScript or ruff errors, app runs from a clean clone with `LLM_MODE=mock`, UI checked at 1440px, 1024px and 390px, reduced-motion respected, and the task's acceptance criteria in `docs/12_PLAN_V3_REMAINING.md` and `docs/10_QUALITY_SECURITY_OPS.md` are met.
 
 ## Project mode
 Lifelint is a real product built by one person with no deadline. There is no demo path. Sandbox mode (seeded workspace) exists for tests, development and trying the app without connecting an account; the UI always labels it "Sandbox" and never presents it as real data. Live mode uses real Google accounts.
 
 ## Plan and workflows
-The plan is @docs/07_MASTER_PLAN.md (about 90 tasks). Use `/next-task` for each task and `/phase-review` at the end of each phase. Related: @docs/04_DESIGN_SYSTEM.md, @docs/08_GIT_WORKFLOW.md, @docs/09_REAL_INTEGRATIONS.md, @docs/10_QUALITY_SECURITY_OPS.md.
+The active plan is @docs/12_PLAN_V3_REMAINING.md (plan v3: Phases C to J, 44 tasks; completed Phases A and B are recorded in @docs/07_MASTER_PLAN.md). Use `/next-task` for each task (ticking checkboxes in `docs/12_PLAN_V3_REMAINING.md`) and `/phase-review` at the end of each phase. Related: @docs/04_DESIGN_SYSTEM.md, @docs/08_GIT_WORKFLOW.md, @docs/09_REAL_INTEGRATIONS.md, @docs/10_QUALITY_SECURITY_OPS.md.
 
 ## Git discipline
-- One task, one prompt, one commit, using the exact message from the plan plus a short body and `Refs: <id>`.
+- One task, one prompt (up to four atomic commits: logic, UI, tests, docs), using Conventional Commits plus a short body and `Refs: <id>`.
 - Every commit builds and passes `scripts/check`; tests are in the same commit as the code.
 - Never combine tasks, rewrite pushed history, force-push main, or commit secrets or personal data.
 - Branch per phase chunk; PRs merged with rebase-and-merge.
-- Tick the task's checkbox in the plan in the same commit.
+- Tick the task's checkbox in `docs/12_PLAN_V3_REMAINING.md` in the final commit of the task.
 
 ## Design rules (palette v2)
 Light only. Orange (apricot) is the brand colour, used mainly as fills. Problems are crimson and are always paired with the knot shape and a text label; never rely on colour alone. No blue or indigo anywhere. Real photographs are allowed only from the curated set with credits, graded to the palette. See the design system doc.

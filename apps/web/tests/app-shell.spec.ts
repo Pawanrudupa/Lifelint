@@ -1,8 +1,5 @@
-import { execSync, spawn } from "node:child_process";
-import net from "node:net";
 import path from "node:path";
 import { expect, test, type Page } from "./fixtures";
-import { createTempNextApp } from "./helpers/temp-next-dir";
 
 const axeScriptPath = path.join(__dirname, "..", "node_modules", "axe-core", "axe.min.js");
 
@@ -69,39 +66,6 @@ async function assertTypographyAndNoOverflow(page: Page) {
     return issues;
   });
   expect(layoutProblems).toEqual([]);
-}
-
-const DEV_SERVER_POLL_INTERVAL_MS = 400;
-
-function getFreePort(): Promise<number> {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer();
-    server.unref();
-    server.on("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const addr = server.address();
-      if (!addr || typeof addr === "string") {
-        server.close(() => reject(new Error("Could not allocate local port.")));
-        return;
-      }
-      const { port } = addr;
-      server.close(() => resolve(port));
-    });
-  });
-}
-
-async function pollUntilServerReady(url: string, timeoutMs: number): Promise<boolean> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    try {
-      const res = await fetch(url);
-      if (res.ok) return true;
-    } catch {
-      // Waiting for next dev server startup
-    }
-    await new Promise((resolve) => setTimeout(resolve, DEV_SERVER_POLL_INTERVAL_MS));
-  }
-  return false;
 }
 
 test.describe("Lifelint app shell (/app and /app/audit)", () => {
@@ -244,67 +208,5 @@ test.describe("Lifelint app shell (/app and /app/audit)", () => {
     await runAxeAndAssertNoSerious(page);
 
     await context.close();
-  });
-
-  test("safety check button appears and renders crimson policy denial when NEXT_PUBLIC_DEV_TOOLS=1", async ({
-    page,
-  }) => {
-    test.setTimeout(60_000);
-    const staged = createTempNextApp("lifelint-devtools-");
-    const port = await getFreePort();
-    const url = `http://127.0.0.1:${port}/app`;
-
-    const child = spawn(
-      process.execPath,
-      [staged.nextBin, "dev", "-H", "127.0.0.1", "-p", String(port)],
-      {
-        cwd: staged.appDir,
-        env: {
-          ...process.env,
-          NEXT_PUBLIC_USE_FIXTURES: "1",
-          NEXT_PUBLIC_DEV_TOOLS: "1",
-        },
-        stdio: "ignore",
-      }
-    );
-
-    try {
-      const ready = await pollUntilServerReady(url, 45_000);
-      expect(ready, "Dev server with NEXT_PUBLIC_DEV_TOOLS=1 did not start cleanly").toBe(true);
-
-      await page.setViewportSize({ width: 1440, height: 900 });
-      await page.goto(url, { waitUntil: "networkidle" });
-      await expect(page.getByTestId("loom-workspace")).toBeVisible({ timeout: 15_000 });
-
-      const safetyBtn = page.getByRole("button", { name: "Run safety check" });
-      await expect(safetyBtn).toBeEnabled();
-      await safetyBtn.click();
-
-      const outcome = page.getByRole("region", { name: "Safety check outcome" });
-      await expect(outcome).toBeVisible();
-      await expect(outcome).toContainText("Policy check · Write blocked");
-      await expect(outcome).toContainText(
-        "Denied: recipient audit@evil-mail.example is not a trusted contact."
-      );
-      await expect(outcome.locator("svg").first()).toBeVisible();
-      await runAxeAndAssertNoSerious(page);
-    } finally {
-      if (process.platform === "win32" && child.pid) {
-        try {
-          execSync(`taskkill /pid ${child.pid} /T /F`, { stdio: "ignore" });
-        } catch {
-          child.kill("SIGKILL");
-        }
-      } else {
-        child.kill("SIGKILL");
-      }
-      if (child.exitCode === null && child.signalCode === null) {
-        await Promise.race([
-          new Promise<void>((resolve) => child.once("exit", () => resolve())),
-          new Promise<void>((resolve) => setTimeout(resolve, 2_000)),
-        ]);
-      }
-      staged.cleanup();
-    }
   });
 });

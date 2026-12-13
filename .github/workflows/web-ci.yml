@@ -8,14 +8,12 @@ on:
       - "contracts/**"
       - ".github/workflows/web-ci.yml"
   pull_request:
-    paths:
-      - "apps/web/**"
-      - "contracts/**"
-      - ".github/workflows/web-ci.yml"
 
 jobs:
-  web-quality:
+  web-quality-1:
+    name: web-quality-1
     runs-on: ubuntu-latest
+    timeout-minutes: 8
     defaults:
       run:
         working-directory: apps/web
@@ -30,7 +28,7 @@ jobs:
       - run: npm run typecheck
       - run: NEXT_PUBLIC_USE_FIXTURES=1 npm run build
       - run: npx playwright install --with-deps chromium
-      - run: NEXT_PUBLIC_USE_FIXTURES=1 npm run test:e2e
+      - run: NEXT_PUBLIC_USE_FIXTURES=1 npm run test:e2e:shard1
       # Visual snapshots are regenerated on every run until D1 makes them real regression tests.
       - run: NEXT_PUBLIC_USE_FIXTURES=1 npx playwright test tests/visual.spec.ts --update-snapshots
       - uses: actions/upload-artifact@v4
@@ -40,3 +38,75 @@ jobs:
           path: apps/web/tests/__snapshots__/linux
           if-no-files-found: ignore
       - run: NEXT_PUBLIC_USE_FIXTURES=1 npx lhci autorun
+
+  web-quality-2:
+    name: web-quality-2
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: apps/web/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: NEXT_PUBLIC_USE_FIXTURES=1 npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: NEXT_PUBLIC_USE_FIXTURES=1 npm run test:e2e:shard2
+
+  web-quality:
+    name: web-quality
+    needs: [web-quality-1, web-quality-2]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Verify browser quality shards passed
+        run: |
+          if [ "${{ needs.web-quality-1.result }}" != "success" ] || [ "${{ needs.web-quality-2.result }}" != "success" ]; then
+            echo "web-quality-1=${{ needs.web-quality-1.result }}, web-quality-2=${{ needs.web-quality-2.result }}"
+            exit 1
+          fi
+
+  e2e-live:
+    name: e2e-live
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      LLM_MODE: mock
+      MCP_TRANSPORT: inproc
+      SETTLE_SECONDS: "3"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            services/api/requirements.txt
+            services/api/requirements-dev.txt
+      - name: Setup API environment
+        working-directory: services/api
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt -r requirements-dev.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Install Web dependencies and Playwright Chromium
+        working-directory: apps/web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Run live end-to-end suite (one retry)
+        working-directory: apps/web
+        run: |
+          npm run test:e2e:live || (echo "::warning::Retrying test:e2e:live once after initial failure" && npm run test:e2e:live)

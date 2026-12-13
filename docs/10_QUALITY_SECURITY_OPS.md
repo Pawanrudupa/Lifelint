@@ -23,6 +23,24 @@
 Coverage: at least 90 percent on `safety/` and `executor/` (CI gate), at least 80 percent elsewhere in the backend.
 Determinism: injected clock, seeded generators, fixed sandbox week.
 
+### Playwright E2E coverage matrix
+Every browser test uses the shared `apps/web/tests/fixtures.ts` guard (failing on `console.error`, uncaught `pageerror`, aborted/failed requests, and non-local network calls). `web-quality` runs on every PR (`push` to `main` and `pull_request`), and becomes a required merge check after three consecutive green PR runs; `e2e-live` runs on pull requests (non-required, 12 minute timeout, one retry).
+
+| Journey / state | Fixture suite (`test:e2e`) | Live suite (`test:e2e:live`) |
+| --- | --- | --- |
+| Landing journey, 404 boundaries, typography | `journey.spec.ts`, `axe-sweep.spec.ts` | — |
+| App shell, navigation, Week Loom, snags, scan SSE | `app-shell.spec.ts`, `devtools-app-shell.spec.ts`, `week-loom.spec.ts`, `snags.spec.ts`, `scan-flow.spec.ts`, `week-navigation.spec.ts` | Covered in `patch-merge-live.spec.ts` |
+| Fix review, inline edits, shadow test, policy denial | `patch-review.spec.ts` | Covered in `patch-merge-live.spec.ts` |
+| Merge, auto-replan (`p_006..p_009`), 409 stale, double-click guard | `patch-merge.spec.ts` | `patch-merge-live.spec.ts` |
+| Settle window countdown, cancel inside window, expiry race (`Sent`) | `settle-countdown.spec.ts` | `patch-merge-live.spec.ts` |
+| Seam-ripper undo, sent-mail lock, 409/recovery | `patch-undo.spec.ts` | `patch-merge-live.spec.ts` |
+| Trusted people display map (no leaked IDs or emails) | `people-names.spec.ts` | `patch-merge-live.spec.ts` |
+| Audit trail (sample vs `Chain verified.` vs SQLite tamper `Chain broken at entry N.`) | `audit-trail.spec.ts` (`sample`) | `patch-merge-live.spec.ts` (`verified` + `broken`) |
+| Offline banner, 404/409/500/slow states, partial loads, `/app/error.tsx` | `error-states.spec.ts` | Partial (409/error recovery) |
+| Golden path (`1440`, keyboard-only, reduced-motion, `390`) | `golden-path.spec.ts` | `patch-merge-live.spec.ts` (`1440` + `390` + tamper last) |
+| Axe WCAG A/AA sweep across all routes/states (`1440` & `390`) | `axe-sweep.spec.ts`, `error-states.spec.ts` | `patch-merge-live.spec.ts` (`audit` verified & broken) |
+| Visual screenshot baselines (`1440` & `390`) | `visual.spec.ts` (`test:visual`) | — |
+
 ## Performance budgets (measure, then adjust)
 - Scan of 500 messages and 6 months of events in replay mode: under 30 seconds on a laptop.
 - Invariant run on 6 months of data: under 1 second.

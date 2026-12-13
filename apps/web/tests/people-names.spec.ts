@@ -18,6 +18,7 @@ test.describe("Trusted people display map across counterparties, drafts, and aud
   test("displays real trusted names in SnagRail counterparties, draft steps, edit drawer, Week Loom cards, and /app/audit without raw IDs or emails", async ({
     page,
   }) => {
+    expect(false, "Deliberate shard-2 failure to verify aggregate web-quality gate").toBe(true);
     const consoleErrors: string[] = [];
     const pageErrors: string[] = [];
     page.on("console", (msg) => {

@@ -568,12 +568,164 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
       });
     });
 
-    const serious = axeResult.violations.filter(
-      (v) => v.impact === "serious" || v.impact === "critical"
+    const seriousOrModerate = axeResult.violations.filter(
+      (v) => v.impact === "moderate" || v.impact === "serious" || v.impact === "critical"
     );
-    expect(serious, JSON.stringify(serious, null, 2)).toEqual([]);
+    expect(seriousOrModerate, JSON.stringify(seriousOrModerate, null, 2)).toEqual([]);
 
     await context.close();
+  });
+
+  test("landing page has zero forbidden jargon, labelled sample figures, and landmark-safe top ticker", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/", { waitUntil: "networkidle" });
+    await waitForHeroSettled(page);
+
+    // Top ticker ribbon is decorative and excluded from the accessibility tree + keyboard tab order
+    const topTicker = page.locator("div.marquee-wrap").first();
+    await expect(topTicker).toHaveAttribute("aria-hidden", "true");
+    const focusablesInsideTicker = await topTicker
+      .locator("a, button, input, select, textarea, [tabindex]:not([tabindex='-1'])")
+      .count();
+    expect(focusablesInsideTicker).toBe(0);
+
+    // Inspect both Before/After states, Chapter 4 fix attach, and all 3 flip cards before scanning visible copy
+    const collectVisibleText = async () =>
+      page.evaluate(() => document.body.innerText.replace(/\s+/g, " ").trim());
+
+    const assertNoForbiddenWords = (text: string, contextLabel: string) => {
+      const patterns: Array<{ label: string; re: RegExp }> = [
+        { label: "demo", re: /\bdemo\b/i },
+        { label: "patch", re: /\bpatch(?:es|ed|ing)?\b/i },
+        { label: "SagaExecutor", re: /\bSagaExecutor\b/ },
+        { label: "MCP", re: /\bMCP\b/ },
+        { label: "extractor", re: /\bextractor\b/i },
+        { label: "HTTP_", re: /HTTP_/ },
+      ];
+      for (const { label, re } of patterns) {
+        expect(text, `Found forbidden "${label}" in landing text (${contextLabel})`).not.toMatch(
+          re
+        );
+      }
+    };
+
+    assertNoForbiddenWords(await collectVisibleText(), "initial landing");
+
+    const ledger = page.locator('section[aria-label="Sample week ledger"]');
+    await ledger.getByRole("button", { name: "Before scan" }).click();
+    assertNoForbiddenWords(await collectVisibleText(), "ledger before scan");
+    await ledger.getByRole("button", { name: "After fixes" }).click();
+
+    const ch4 = page.locator("#chapter-patch");
+    await ch4.scrollIntoViewIfNeeded();
+    await ch4.getByRole("button", { name: "Attach fix" }).click();
+    assertNoForbiddenWords(await collectVisibleText(), "chapter 4 attached fix");
+
+    const craftStrip = page.locator('section[aria-label="Lifelint tactile workbench gallery"]');
+    await craftStrip.scrollIntoViewIfNeeded();
+    const flipButtons = craftStrip.getByRole("button", { name: "Flip card" });
+    const flipCount = await flipButtons.count();
+    for (let i = 0; i < flipCount; i += 1) {
+      await flipButtons.nth(i).click();
+    }
+    assertNoForbiddenWords(await collectVisibleText(), "craft strip card backs");
+
+    // Sample figures and unmeasured eval claims must stay explicitly labelled
+    const heroText = (await page.locator("#chapter-hero").innerText()).toLowerCase();
+    expect(heroText).toContain("sample week");
+    const rollerText = (await page.locator("#chapter-roller").innerText()).toLowerCase();
+    expect(rollerText).toContain("sample");
+    const ledgerText = (await ledger.innerText()).toLowerCase();
+    expect(ledgerText).toContain("sample week");
+    expect(ledgerText).toContain("sample figures");
+    const proofText = (await page.locator("#chapter-proof").innerText()).toLowerCase();
+    expect(proofText).toContain("not measured yet");
+    expect(proofText).not.toMatch(/\b100%\b|\b9[0-9]%\b/);
+  });
+
+  test("honest status strip, footer navigation links, and keyboard Tab order through footer", async ({
+    page,
+  }) => {
+    for (const vp of [
+      { width: 1440, height: 900 },
+      { width: 390, height: 844 },
+    ]) {
+      await page.goto("about:blank");
+      await page.setViewportSize(vp);
+      await page.goto("/", { waitUntil: "networkidle" });
+      await waitForHeroSettled(page);
+
+      const footer = page.getByRole("contentinfo");
+      await footer.scrollIntoViewIfNeeded();
+      await expect(footer).toBeVisible();
+
+      await expect(
+        footer.getByText("Works today: sandbox with a sample week. In progress: live Google sync.")
+      ).toBeVisible();
+
+      const footerNav = footer.getByRole("navigation");
+      await expect(footerNav.getByRole("link", { name: /GitHub/i })).toHaveAttribute(
+        "href",
+        "https://github.com/Pawanrudupa/Lifelint"
+      );
+      await expect(footerNav.getByRole("link", { name: /Docs/i })).toHaveAttribute(
+        "href",
+        "https://github.com/Pawanrudupa/Lifelint/tree/main/docs"
+      );
+      await expect(footerNav.getByRole("link", { name: /Licence \(MIT\)/i })).toHaveAttribute(
+        "href",
+        "https://github.com/Pawanrudupa/Lifelint/blob/main/LICENSE"
+      );
+      await expect(footerNav.getByRole("link", { name: /Photo credits/i })).toHaveAttribute(
+        "href",
+        "https://github.com/Pawanrudupa/Lifelint/blob/main/CREDITS.md"
+      );
+      await expect(footerNav.getByRole("link", { name: "Open the Loom" })).toHaveAttribute(
+        "href",
+        "/app"
+      );
+
+      const overflow = await page.evaluate(
+        () => document.documentElement.scrollWidth - window.innerWidth
+      );
+      expect(overflow, `Footer overflow at ${vp.width}px`).toBeLessThanOrEqual(0);
+    }
+
+    // Keyboard Tab order reaches footer links after #chapter-begin
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/", { waitUntil: "networkidle" });
+    await waitForHeroSettled(page);
+    const backLink = page
+      .locator("#chapter-begin")
+      .getByRole("link", { name: "Back to the first snag" });
+    await backLink.scrollIntoViewIfNeeded();
+    await backLink.focus();
+
+    const focusedFooterLabels: string[] = [];
+    for (let i = 0; i < 8; i += 1) {
+      await page.keyboard.press("Tab");
+      const info = await page.evaluate(() => {
+        const el = document.activeElement as HTMLElement | null;
+        return {
+          inFooter: Boolean(el?.closest("footer")),
+          text: el?.innerText?.trim() ?? "",
+        };
+      });
+      if (info.inFooter && info.text) {
+        focusedFooterLabels.push(info.text);
+      }
+    }
+    expect(focusedFooterLabels).toEqual(
+      expect.arrayContaining([
+        expect.stringMatching(/Open the Loom/i),
+        expect.stringMatching(/GitHub/i),
+        expect.stringMatching(/Docs/i),
+        expect.stringMatching(/Licence \(MIT\)/i),
+        expect.stringMatching(/Photo credits/i),
+      ])
+    );
   });
 
   test("4x CPU throttling keeps ThreadCanvas and scroll responsive", async ({ page, context }) => {

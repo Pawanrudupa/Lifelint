@@ -43,15 +43,25 @@ test.describe("Axe WCAG A/AA sweep across fixture routes and states", () => {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await page.goto("/", { waitUntil: "networkidle" });
       await expect(page.locator("main")).toBeVisible();
-      await expectNoSeriousAxeViolations(page, `landing @${vp.name}`, minorModFindings, {
-        excludeContrastSelectors: [
-          {
-            selector: "[data-scroll-reveal='text']",
-            reason:
-              "Offscreen GSAP scroll-reveal blocks start at opacity 0.08 until scrolled into view",
-          },
-        ],
-      });
+      const nonBlockingOnLanding = await expectNoSeriousAxeViolations(
+        page,
+        `landing @${vp.name}`,
+        minorModFindings,
+        {
+          excludeContrastSelectors: [
+            {
+              selector: "[data-scroll-reveal='text']",
+              reason:
+                "Offscreen GSAP scroll-reveal blocks start at opacity 0.08 until scrolled into view",
+            },
+          ],
+        }
+      );
+      const landingModerate = nonBlockingOnLanding.filter((v) => v.impact === "moderate");
+      expect(
+        landingModerate,
+        `Moderate axe violations on landing @${vp.name}: ${JSON.stringify(landingModerate, null, 2)}`
+      ).toEqual([]);
       await page.locator("#chapter-safety").scrollIntoViewIfNeeded();
       await page.waitForFunction(() => {
         const els = Array.from(

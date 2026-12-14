@@ -119,6 +119,30 @@ test.describe("Lifelint visual regression snapshots", () => {
       });
     }
 
+    const privacy = page.locator("#privacy-flow");
+    await privacy.scrollIntoViewIfNeeded();
+    if (compare) {
+      await expect(privacy).toHaveScreenshot("desktop-privacy-1440.png", {
+        maxDiffPixelRatio: 0.02,
+      });
+    }
+
+    const compareTools = page.locator("#compare-tools");
+    await compareTools.scrollIntoViewIfNeeded();
+    if (compare) {
+      await expect(compareTools).toHaveScreenshot("desktop-comparison-1440.png", {
+        maxDiffPixelRatio: 0.02,
+      });
+    }
+
+    const faq = page.locator("#faq");
+    await faq.scrollIntoViewIfNeeded();
+    if (compare) {
+      await expect(faq).toHaveScreenshot("desktop-faq-1440.png", {
+        maxDiffPixelRatio: 0.02,
+      });
+    }
+
     const footer = page.locator("#landing-footer");
     await footer.scrollIntoViewIfNeeded();
     if (compare) {

@@ -12,7 +12,7 @@ export function AtelierCraftStrip() {
     >
       <div data-scroll-reveal="text" className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <span className="font-mono text-xs font-semibold text-apricot-deep">
+          <span className="inline-block rounded-full border border-ink/25 bg-paper px-2.5 py-0.5 font-mono text-xs font-semibold text-apricot-deep">
             On the workbench
           </span>
           <h2 className="mt-1 font-serif text-3xl leading-[1.08] tracking-tight text-ink md:text-4xl">

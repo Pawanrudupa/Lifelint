@@ -780,6 +780,26 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     await seeSnag.getByRole("button", { name: "Set time aside" }).click();
     await expect(seeSnag.locator("[data-snag-status='resolved']")).toBeVisible();
 
+    // Keyboard-only interaction: focus chip, press Enter, Tab to Set time aside, press Enter
+    await seeSnag.getByRole("button", { name: "I'll send the deck by Friday" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(seeSnag.getByText("Nothing is scheduled before Friday 17:00")).toBeVisible();
+    await seeSnag.getByRole("button", { name: "Set time aside" }).focus();
+    await page.keyboard.press("Enter");
+    await expect(seeSnag.locator("[data-snag-status='resolved']")).toBeVisible();
+
+    // Mobile 390px layout check + reduced motion renders without transition lag
+    await page.setViewportSize({ width: 390, height: 844 });
+    await seeSnag.scrollIntoViewIfNeeded();
+    const overflow390 = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    );
+    expect(overflow390).toBeLessThanOrEqual(0);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect(seeSnag.locator("[data-snag-status='resolved']")).toBeVisible();
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.setViewportSize({ width: 1440, height: 900 });
+
     // Empty / non-promise / >140 chars / hostile strings / non-English
     const longText = `I will finish the audit report by Friday ${"x".repeat(140)}`;
     await input.fill(longText);

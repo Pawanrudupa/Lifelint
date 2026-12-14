@@ -1,4 +1,4 @@
-import { expect, test } from "./fixtures";
+import { expect, test, waitForIdleNetwork } from "./fixtures";
 import { expectNoSeriousAxeViolations } from "./helpers/axe-sweep";
 import { ensureDevToolsServer, type StandaloneDevToolsServer } from "./helpers/devtools-server";
 
@@ -18,8 +18,9 @@ test.describe("Lifelint dev-tools app shell (/app with NEXT_PUBLIC_DEV_TOOLS=1)"
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(`${server?.baseUrl ?? ""}/app`, { waitUntil: "networkidle" });
+    await page.goto(`${server?.baseUrl ?? ""}/app`, { waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("loom-workspace")).toBeVisible({ timeout: 15_000 });
+    await waitForIdleNetwork(page);
 
     const safetyBtn = page.getByRole("button", { name: "Run safety check" });
     await expect(safetyBtn).toBeEnabled();

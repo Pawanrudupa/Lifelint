@@ -73,7 +73,7 @@ export function AtelierCraftStrip() {
           tiltDeg={-1.1}
           seed={827}
           backTitle="Step-by-Step Merge & Seam Ripper"
-          backNote="Every calendar step runs through one guarded path with instant undo and a 20-second delay before mail sends."
+          backNote="Every calendar step runs through one guarded path with instant undo and a 20-second default delay before mail sends."
           backDetails={[
             { label: "Sample fix", value: "Score 43 → 67" },
             { label: "Audit log", value: "Hash-chained audit log" },

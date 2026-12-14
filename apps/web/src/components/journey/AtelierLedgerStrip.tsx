@@ -24,7 +24,7 @@ export function AtelierLedgerStrip({ loom }: { loom: LoomResponse }) {
           {
             value: "20 sec",
             label: "Settle guard on mail",
-            detail: "Cancel window before send fires",
+            detail: "Default cancel window before send fires",
           },
           {
             value: "0",

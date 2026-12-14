@@ -549,7 +549,7 @@ export function SealWorkbench({
           </div>
 
           <div className="flex items-center gap-3">
-            <CareLabel tone="apricot">SETTLE WINDOW: 20 SECONDS</CareLabel>
+            <CareLabel tone="apricot">SETTLE WINDOW: 20 SECONDS BY DEFAULT</CareLabel>
             <SeamRipperSvg className="h-12 w-12" />
           </div>
         </div>
@@ -593,7 +593,7 @@ export function SealWorkbench({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Hangtag
           label={stitched ? "Merged. You can undo this." : "Undone. Your week is back as it was."}
-          detail="Sample week · settle timer holds outgoing sends for 20s"
+          detail="Sample week · settle timer holds outgoing sends for 20s by default"
         />
         <div className="flex items-center gap-3">
           <div className="hidden overflow-hidden rounded border-2 border-ink bg-cotton sm:block">

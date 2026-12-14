@@ -232,16 +232,16 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
           }
         );
 
-        // Scroll-triggered fade + rise text reveals across vertical bands
+        // Scroll-triggered subtle rise across vertical bands (opacity stays 1 for WCAG contrast)
         gsap.utils.toArray<HTMLElement>("[data-scroll-reveal='text']").forEach((el) => {
           gsap.fromTo(
             el,
-            { opacity: 0.08, y: 26 },
+            { y: 16 },
             {
-              opacity: 1,
               y: 0,
-              duration: 0.72,
+              duration: 0.55,
               ease: "power3.out",
+              clearProps: "transform",
               scrollTrigger: {
                 trigger: el,
                 start: "top 90%",
@@ -429,16 +429,16 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
 
         trackTriggerRef.current = tween.scrollTrigger ?? null;
 
-        // Horizontal-scrolled text fade/slide reveals inside panels 3-5
+        // Horizontal-scrolled text rise reveals inside panels 3-5 (opacity stays 1)
         gsap.utils.toArray<HTMLElement>("[data-horiz-text='true']").forEach((el) => {
           gsap.fromTo(
             el,
-            { opacity: 0.12, y: 24 },
+            { y: 16 },
             {
-              opacity: 1,
               y: 0,
-              duration: 0.65,
+              duration: 0.55,
               ease: "power2.out",
+              clearProps: "transform",
               scrollTrigger: {
                 trigger: el,
                 containerAnimation: tween,
@@ -815,7 +815,8 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
                 <div data-horiz-text="true" className="lg:col-span-5">
                   <div className="font-mono text-xs text-apricot-deep">05 · The seal</div>
                   <h2 className="mt-2 font-serif text-4xl leading-[1.06] tracking-[-0.02em] text-ink md:text-5xl">
-                    Merge when you&apos;re ready. Undo when you&apos;re not. Sends wait 20 seconds.
+                    Merge when you&apos;re ready. Undo when you&apos;re not. Sends wait 20 seconds
+                    by default.
                   </h2>
                   <p className="mt-4 max-w-[52ch] text-base text-ink/85 md:text-lg">
                     Every calendar change reverses cleanly with the seam ripper, and outgoing email

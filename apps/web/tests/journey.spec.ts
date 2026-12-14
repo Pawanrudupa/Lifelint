@@ -535,7 +535,10 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
         ["#chapter-proof", "#workbench-gallery"],
         ["#workbench-gallery", "#compare-week"],
         ["#compare-week", "#chapter-safety"],
-        ["#chapter-safety", "#chapter-begin"],
+        ["#chapter-safety", "#privacy-flow"],
+        ["#privacy-flow", "#compare-tools"],
+        ["#compare-tools", "#faq"],
+        ["#faq", "#chapter-begin"],
       ];
       let worst = 0;
       for (const [aSel, bSel] of pairs) {
@@ -598,11 +601,24 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
       .count();
     expect(focusablesInsideTicker).toBe(0);
 
-    // Inspect both Before/After states, Chapter 4 fix attach, and all 3 flip cards before scanning visible copy
+    // Inspect Before/After, Chapter 4 fix attach, flip cards, and C3 trust sections before scanning visible copy
     const collectVisibleText = async () =>
-      page.evaluate(() => document.body.innerText.replace(/\s+/g, " ").trim());
+      page.evaluate(() => {
+        // Ignore the decorative xl scroll-ratio aside ("0%".."100%") when checking prose absolutes
+        const clone = document.body.cloneNode(true) as HTMLElement;
+        clone.querySelectorAll("aside[aria-hidden='true']").forEach((el) => el.remove());
+        return clone.innerText.replace(/\s+/g, " ").trim();
+      });
 
-    const assertNoForbiddenWords = (text: string, contextLabel: string) => {
+    // Explicit allowlist of existing pre-C3 architectural phrases that use "never"/"always"
+    // strictly for deterministic invariants or Marquee policy statement (never unbacked promises).
+    const ABSOLUTE_PHRASE_ALLOWLIST = [
+      "never guesses an unknown recipient.",
+      "scattered tools never cross-check each other.",
+      "rules that should always hold:",
+    ] as const;
+
+    const assertNoForbiddenWords = (rawText: string, contextLabel: string) => {
       const patterns: Array<{ label: string; re: RegExp }> = [
         { label: "demo", re: /\bdemo\b/i },
         { label: "patch", re: /\bpatch(?:es|ed|ing)?\b/i },
@@ -612,13 +628,42 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
         { label: "HTTP_", re: /HTTP_/ },
       ];
       for (const { label, re } of patterns) {
-        expect(text, `Found forbidden "${label}" in landing text (${contextLabel})`).not.toMatch(
+        expect(rawText, `Found forbidden "${label}" in landing text (${contextLabel})`).not.toMatch(
           re
         );
+      }
+
+      let scrubbed = rawText.toLowerCase();
+      for (const allowed of ABSOLUTE_PHRASE_ALLOWLIST) {
+        scrubbed = scrubbed.replaceAll(allowed, "");
+      }
+      const absolutePatterns: Array<{ label: string; re: RegExp }> = [
+        { label: "never", re: /\bnever\b/i },
+        { label: "always", re: /\balways\b/i },
+        { label: "100%", re: /100%/ },
+        { label: "unhackable", re: /\bunhackable\b/i },
+        { label: "end-to-end encrypted", re: /end-to-end\s+encrypted/i },
+        { label: "guaranteed", re: /\bguaranteed\b/i },
+      ];
+      for (const { label, re } of absolutePatterns) {
+        expect(
+          scrubbed,
+          `Found banned absolute "${label}" outside allowlist (${contextLabel})`
+        ).not.toMatch(re);
       }
     };
 
     assertNoForbiddenWords(await collectVisibleText(), "initial landing");
+
+    const faqBtns = page.locator("#faq button[aria-expanded]");
+    const faqCount = await faqBtns.count();
+    for (let i = 0; i < faqCount; i += 1) {
+      await faqBtns.nth(i).click();
+    }
+    assertNoForbiddenWords(await collectVisibleText(), "all FAQ items open");
+    for (let i = 0; i < faqCount; i += 1) {
+      await faqBtns.nth(i).click();
+    }
 
     const ledger = page.locator('section[aria-label="Sample week ledger"]');
     await ledger.getByRole("button", { name: "Before scan" }).click();
@@ -905,6 +950,167 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
       (el) => getComputedStyle(el).transitionDuration
     );
     expect(["0s", "0ms"]).toContain(transDuration);
+    await reducedContext.close();
+  });
+
+  test("Privacy data-flow section renders three planned modes, ordered text equivalent, honest sample notice, and storage note", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/", { waitUntil: "networkidle" });
+    await waitForHeroSettled(page);
+
+    const privacy = page.locator("#privacy-flow");
+    await privacy.scrollIntoViewIfNeeded();
+    await expect(privacy).toBeVisible();
+    await expect(
+      privacy.getByText(
+        "Today Lifelint runs on a sample week. Nothing from your real accounts is connected yet."
+      )
+    ).toBeVisible();
+
+    // All three modes exist in the visual diagram AND carry visible "Planned" badges
+    for (const mode of ["Hosted model", "Local model", "Heuristics only"]) {
+      await expect(privacy.getByRole("heading", { name: mode })).toBeVisible();
+    }
+    expect(await privacy.getByText("Planned", { exact: true }).count()).toBeGreaterThanOrEqual(4);
+    await expect(privacy.locator("svg").first()).toBeVisible();
+
+    // Ordered text equivalent carries the same information in plain words
+    const orderedList = privacy.getByRole("list", {
+      name: "Text description of data flow by mode",
+    });
+    await expect(orderedList).toBeVisible();
+    const listItems = orderedList.locator("li");
+    await expect(listItems).toHaveCount(4);
+    await expect(orderedList).toContainText("one-time codes");
+    await expect(orderedList).toContainText("stays on your machine");
+    await expect(orderedList).toContainText("no language model at all");
+
+    // 390px layout check
+    await page.setViewportSize({ width: 390, height: 844 });
+    await privacy.scrollIntoViewIfNeeded();
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+
+  test("Comparison table uses semantic table markup, honest Lifelint specifics, and focusable 390px scroll wrapper", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/", { waitUntil: "networkidle" });
+    await waitForHeroSettled(page);
+
+    const section = page.locator("#compare-tools");
+    await section.scrollIntoViewIfNeeded();
+    await expect(section).toBeVisible();
+
+    const table = section.getByRole("table");
+    await expect(table).toBeVisible();
+    await expect(table.locator("caption")).toBeVisible();
+    const colHeaders = await table.locator("thead th[scope='col']").allInnerTexts();
+    expect(colHeaders).toEqual([
+      "Capability",
+      "Reminder apps",
+      "General AI assistants",
+      "Lifelint",
+    ]);
+    expect(await table.locator("tbody th[scope='row']").count()).toBeGreaterThanOrEqual(5);
+
+    await expect(table).toContainText("20 seconds by default");
+    await expect(table).toContainText("Not yet (Planned)");
+    await expect(table).toContainText(/usually/i);
+    await expect(table).toContainText(/often/i);
+
+    // 390px: focusable horizontally scrollable region with visible hint and zero page overflow
+    await page.setViewportSize({ width: 390, height: 844 });
+    await section.scrollIntoViewIfNeeded();
+    await expect(
+      section.getByText("Scroll horizontally to compare all three columns.")
+    ).toBeVisible();
+    const scrollWrap = section.getByRole("region", { name: "Scrollable comparison table" });
+    await expect(scrollWrap).toHaveAttribute("tabindex", "0");
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
+
+  test("FAQ accordion renders 8 questions in DOM, toggles via mouse and keyboard without layout shift, checks links, and handles 390px + reduced motion", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    await page.goto("/", { waitUntil: "networkidle" });
+    await waitForHeroSettled(page);
+
+    const faq = page.locator("#faq");
+    await faq.scrollIntoViewIfNeeded();
+    await expect(faq).toBeVisible();
+
+    const buttons = faq.locator("button[aria-expanded]");
+    await expect(buttons).toHaveCount(8);
+
+    // Content present in DOM even when collapsed
+    const firstPanelId = await buttons.first().getAttribute("aria-controls");
+    expect(firstPanelId).toBeTruthy();
+    const firstPanel = page.locator(`#${firstPanelId}`);
+    expect((await firstPanel.textContent())?.trim().length).toBeGreaterThan(20);
+
+    // Mouse toggle
+    await buttons.first().click();
+    await expect(buttons.first()).toHaveAttribute("aria-expanded", "true");
+    await expect(firstPanel).toBeVisible();
+
+    // Keyboard toggle on question 5 (open source + GitHub/MIT links)
+    const repoQuestionBtn = buttons.nth(4);
+    await repoQuestionBtn.focus();
+    await page.keyboard.press("Enter");
+    await expect(repoQuestionBtn).toHaveAttribute("aria-expanded", "true");
+    const repoPanelId = await repoQuestionBtn.getAttribute("aria-controls");
+    const repoPanel = page.locator(`#${repoPanelId}`);
+    await expect(repoPanel).toBeVisible();
+    await expect(repoPanel.getByRole("link", { name: /GitHub/i })).toHaveAttribute(
+      "href",
+      "https://github.com/Pawanrudupa/Lifelint"
+    );
+    await expect(repoPanel.getByRole("link", { name: /MIT licence/i })).toHaveAttribute(
+      "href",
+      "https://github.com/Pawanrudupa/Lifelint/blob/main/LICENSE"
+    );
+
+    // Toggle open item with Space without shifting button x-offset
+    const beforeBox = await repoQuestionBtn.boundingBox();
+    await page.keyboard.press("Space");
+    await expect(repoQuestionBtn).toHaveAttribute("aria-expanded", "false");
+    const afterBox = await repoQuestionBtn.boundingBox();
+    if (beforeBox && afterBox) {
+      expect(Math.abs(afterBox.x - beforeBox.x)).toBeLessThanOrEqual(1);
+    }
+
+    // Check 390px horizontal overflow
+    await page.setViewportSize({ width: 390, height: 844 });
+    await faq.scrollIntoViewIfNeeded();
+    const overflow390 = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    );
+    expect(overflow390).toBeLessThanOrEqual(0);
+    await context.close();
+
+    // Reduced motion check
+    const reducedContext = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      reducedMotion: "reduce",
+    });
+    const reducedPage = await reducedContext.newPage();
+    await reducedPage.goto("/", { waitUntil: "networkidle" });
+    const reducedFaq = reducedPage.locator("#faq");
+    await reducedFaq.scrollIntoViewIfNeeded();
+    const reducedBtn = reducedFaq.locator("button[aria-expanded]").first();
+    await reducedBtn.click();
+    await expect(reducedBtn).toHaveAttribute("aria-expanded", "true");
     await reducedContext.close();
   });
 

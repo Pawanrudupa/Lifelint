@@ -529,10 +529,12 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
       };
       const pairs: Array<[string, string]> = [
         ['section[aria-label="Sample week ledger"]', "#chapter-tangle"],
-        ["#chapter-tangle", "#chapter-roller"],
+        ["#chapter-tangle", "#see-a-snag"],
+        ["#see-a-snag", "#chapter-roller"],
         ["#chapter-seal", "#chapter-proof"],
         ["#chapter-proof", "#workbench-gallery"],
-        ["#workbench-gallery", "#chapter-safety"],
+        ["#workbench-gallery", "#compare-week"],
+        ["#compare-week", "#chapter-safety"],
         ["#chapter-safety", "#chapter-begin"],
       ];
       let worst = 0;
@@ -732,6 +734,158 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
         expect.stringMatching(/Photo credits/i),
       ])
     );
+  });
+
+  test("See a snag interactive illustration runs client-side with zero network requests, resolves snags, and safely handles invalid/hostile input", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/", { waitUntil: "networkidle" });
+    await waitForHeroSettled(page);
+
+    const seeSnag = page.locator("#see-a-snag");
+    await seeSnag.scrollIntoViewIfNeeded();
+    await expect(seeSnag).toBeVisible();
+    await expect(
+      seeSnag.getByText(
+        "Illustration with fixed rules. Not your data. Nothing leaves your browser."
+      )
+    ).toBeVisible();
+
+    const networkAfterLoad: string[] = [];
+    page.on("request", (req) => {
+      networkAfterLoad.push(`${req.method()} ${req.url()}`);
+    });
+
+    const input = seeSnag.getByLabel("Type a promise");
+    await expect(input).toHaveAttribute("maxlength", "140");
+
+    // 4 required example chips resolve relative dates against Tue 1 Dec sample week
+    await seeSnag.getByRole("button", { name: "I'll send the deck by Friday" }).click();
+    await expect(seeSnag.getByText("Nothing is scheduled before Friday 17:00")).toBeVisible();
+    await expect(seeSnag.locator("[data-snag-status='snag']")).toBeVisible();
+
+    await seeSnag.getByRole("button", { name: "Rent is due on the 5th" }).click();
+    await expect(
+      seeSnag.getByText("Nothing is scheduled before Saturday 5 Dec, 17:00")
+    ).toBeVisible();
+
+    await seeSnag.getByRole("button", { name: "Let's catch up next week" }).click();
+    await expect(seeSnag.getByText("Nothing is scheduled before Monday 7 Dec")).toBeVisible();
+
+    await seeSnag.getByRole("button", { name: "Call mom on Sunday" }).click();
+    await expect(seeSnag.getByText("Nothing is scheduled before Sunday 18:00")).toBeVisible();
+
+    // Set time aside turns the crimson snag pin to a resolved work block
+    await seeSnag.getByRole("button", { name: "Set time aside" }).click();
+    await expect(seeSnag.locator("[data-snag-status='resolved']")).toBeVisible();
+
+    // Empty / non-promise / >140 chars / hostile strings / non-English
+    const longText = `I will finish the audit report by Friday ${"x".repeat(140)}`;
+    await input.fill(longText);
+    expect((await input.inputValue()).length).toBe(140);
+
+    await input.fill('<img src=x onerror=alert(1)> <script>bad()</script> "hello"');
+    await expect(
+      seeSnag.getByText("No promise found. Try something like 'I'll send it by Friday'")
+    ).toBeVisible();
+    await expect(seeSnag.locator("img[src='x'], script")).toHaveCount(0);
+
+    await input.fill("कल तक काम पूरा करना है");
+    await expect(
+      seeSnag.getByText("No promise found. Try something like 'I'll send it by Friday'")
+    ).toBeVisible();
+
+    expect(networkAfterLoad, "See a snag must make zero network requests").toEqual([]);
+  });
+
+  test("Before and after sample week compare slider works via buttons, keyboard, pointer drag, reduced motion, and 390px", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    await page.goto("/", { waitUntil: "networkidle" });
+    await waitForHeroSettled(page);
+
+    const compare = page.locator("#compare-week");
+    await compare.scrollIntoViewIfNeeded();
+    await expect(compare).toBeVisible();
+    await expect(compare.getByText("SAMPLE WEEK", { exact: true })).toBeVisible();
+
+    const slider = compare.getByRole("slider", {
+      name: "Compare sample week before and after the first fix",
+    });
+    await expect(slider).toHaveAttribute("aria-valuenow", "60");
+    await expect(slider).toHaveAttribute("aria-valuetext", "Showing 60 percent of the mended week");
+
+    // Keyboard controls: Arrows, Home, End
+    await slider.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(slider).toHaveAttribute("aria-valuenow", "65");
+    await expect(slider).toHaveAttribute("aria-valuetext", "Showing 65 percent of the mended week");
+    await page.keyboard.press("ArrowLeft");
+    await expect(slider).toHaveAttribute("aria-valuenow", "60");
+    await page.keyboard.press("Home");
+    await expect(slider).toHaveAttribute("aria-valuenow", "0");
+    await expect(slider).toHaveAttribute("aria-valuetext", "Showing 0 percent of the mended week");
+    await page.keyboard.press("End");
+    await expect(slider).toHaveAttribute("aria-valuenow", "100");
+    await expect(slider).toHaveAttribute(
+      "aria-valuetext",
+      "Showing 100 percent of the mended week"
+    );
+
+    // Explicit Before / After buttons
+    await compare.getByRole("button", { name: "Before", exact: true }).click();
+    await expect(slider).toHaveAttribute("aria-valuenow", "0");
+    await compare.getByRole("button", { name: "After", exact: true }).click();
+    await expect(slider).toHaveAttribute("aria-valuenow", "100");
+
+    // Pointer drag changes slider value
+    const track = compare.getByTestId("week-compare-track");
+    const box = await track.boundingBox();
+    expect(box).not.toBeNull();
+    if (box) {
+      await page.mouse.move(box.x + box.width * 0.85, box.y + box.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width * 0.25, box.y + box.height / 2, { steps: 5 });
+      await page.mouse.up();
+      const afterDrag = Number(await slider.getAttribute("aria-valuenow"));
+      expect(afterDrag).toBeGreaterThanOrEqual(15);
+      expect(afterDrag).toBeLessThanOrEqual(40);
+    }
+
+    // Accessible text diff list below states added and moved changes
+    const diffList = compare.getByRole("region", { name: "Changes in the first sample fix" });
+    await expect(diffList).toContainText("Added");
+    await expect(diffList).toContainText("Focus: Review Dev's PR and reply");
+    await expect(diffList).toContainText("Focus: Send the revised logo pack to Rohan");
+    await expect(diffList).toContainText("Moved");
+
+    // Verify 390px mobile overflow is zero
+    await page.setViewportSize({ width: 390, height: 844 });
+    await compare.scrollIntoViewIfNeeded();
+    const overflow390 = await page.evaluate(
+      () => document.documentElement.scrollWidth - window.innerWidth
+    );
+    expect(overflow390).toBeLessThanOrEqual(0);
+    await context.close();
+
+    // Verify reduced motion has no transition duration on the compare reveal layer
+    const reducedContext = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      reducedMotion: "reduce",
+    });
+    const reducedPage = await reducedContext.newPage();
+    await reducedPage.goto("/", { waitUntil: "networkidle" });
+    const reducedCompare = reducedPage.locator("#compare-week");
+    await reducedCompare.scrollIntoViewIfNeeded();
+    const afterOverlay = reducedCompare.getByTestId("week-compare-after-layer");
+    const transDuration = await afterOverlay.evaluate(
+      (el) => getComputedStyle(el).transitionDuration
+    );
+    expect(["0s", "0ms"]).toContain(transDuration);
+    await reducedContext.close();
   });
 
   test("4x CPU throttling keeps ThreadCanvas and scroll responsive", async ({ page, context }) => {

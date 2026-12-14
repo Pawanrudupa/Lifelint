@@ -90,7 +90,8 @@ export function SafetyBoundarySection() {
                   aria-hidden="true"
                 />
                 <span>
-                  Trusted contacts gate every write, mail waits 20s, and calendar changes reverse.
+                  Trusted contacts gate every write, mail waits 20s by default, and calendar changes
+                  reverse.
                 </span>
               </li>
             </ul>

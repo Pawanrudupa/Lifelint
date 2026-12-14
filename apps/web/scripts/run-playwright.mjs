@@ -20,8 +20,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const WEB_ROOT = path.resolve(__dirname, "..");
 const HOST = "127.0.0.1";
-const PORT = 3000;
-const BASE_URL = `http://${HOST}:${PORT}/`;
+const DEFAULT_PORT = 3000;
 const READY_TIMEOUT_MS = 60_000;
 const PORT_FREE_TIMEOUT_MS = 5_000;
 const POLL_INTERVAL_MS = 250;
@@ -133,7 +132,24 @@ async function waitForExit(proc, timeoutMs) {
   });
 }
 
-async function stopServerAndVerifyPortFree(proc) {
+function getFreePort() {
+  return new Promise((resolve, reject) => {
+    const server = net.createServer();
+    server.unref();
+    server.on("error", reject);
+    server.listen(0, HOST, () => {
+      const addr = server.address();
+      if (!addr || typeof addr === "string") {
+        server.close(() => reject(new Error("Could not allocate local port.")));
+        return;
+      }
+      const { port } = addr;
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+async function stopServerAndVerifyPortFree(proc, port) {
   if (proc && proc.pid) {
     killServerTree(proc);
     const exited = await waitForExit(proc, 4_000);
@@ -161,48 +177,63 @@ async function stopServerAndVerifyPortFree(proc) {
 
   const deadline = Date.now() + PORT_FREE_TIMEOUT_MS;
   while (Date.now() < deadline) {
-    if (await isPortFree(HOST, PORT)) {
+    if (await isPortFree(HOST, port)) {
       return true;
     }
     await sleep(150);
   }
-  return isPortFree(HOST, PORT);
+  return isPortFree(HOST, port);
 }
 
-async function waitForServerReady(url, proc, getTail, timeoutMs) {
+async function waitForServerReady(baseUrl, proc, getTail, timeoutMs, warmPaths = ["/", "/app"]) {
   const deadline = Date.now() + timeoutMs;
-  let lastError = "server did not respond";
-  while (Date.now() < deadline) {
-    if (proc.exitCode !== null || proc.signalCode !== null) {
+  for (const routePath of warmPaths) {
+    const targetUrl = `${baseUrl}${routePath}`;
+    let lastError = "server did not respond";
+    let ready = false;
+    while (Date.now() < deadline) {
+      if (proc.exitCode !== null || proc.signalCode !== null) {
+        throw new Error(
+          `Next.js server exited prematurely (code=${proc.exitCode}, signal=${proc.signalCode}).\n` +
+            `Server output tail:\n${getTail()}`
+        );
+      }
+      try {
+        const res = await fetch(targetUrl);
+        if (res.ok || res.status < 500) {
+          ready = true;
+          break;
+        }
+        lastError = `HTTP ${res.status}`;
+      } catch (error) {
+        lastError = error instanceof Error ? error.message : String(error);
+      }
+      await sleep(POLL_INTERVAL_MS);
+    }
+    if (!ready) {
       throw new Error(
-        `Next.js server exited prematurely (code=${proc.exitCode}, signal=${proc.signalCode}).\n` +
+        `Timed out after ${timeoutMs / 1000}s waiting for ${targetUrl} (${lastError}).\n` +
           `Server output tail:\n${getTail()}`
       );
     }
-    try {
-      const res = await fetch(url);
-      if (res.ok || res.status < 500) {
-        return;
-      }
-      lastError = `HTTP ${res.status}`;
-    } catch (error) {
-      lastError = error instanceof Error ? error.message : String(error);
-    }
-    await sleep(POLL_INTERVAL_MS);
   }
-  throw new Error(
-    `Timed out after ${timeoutMs / 1000}s waiting for ${url} (${lastError}).\n` +
-      `Server output tail:\n${getTail()}`
-  );
 }
 
-async function runServerPhase({ appDir, nextBin, playwrightCli, serverEnv, specs }) {
-  const portFreeAtStart = await isPortFree(HOST, PORT);
+async function runServerPhase({
+  appDir,
+  nextBin,
+  playwrightCli,
+  serverEnv,
+  specs,
+  port = DEFAULT_PORT,
+}) {
+  const baseUrl = `http://${HOST}:${port}`;
+  const portFreeAtStart = await isPortFree(HOST, port);
   if (!portFreeAtStart) {
-    const pids = findListeningPids(PORT);
+    const pids = findListeningPids(port);
     const pidText = pids.length > 0 ? `PID ${pids.join(", ")}` : "an existing process";
     console.error(
-      `[run-playwright] Port ${PORT} on ${HOST} is already in use by ${pidText}. ` +
+      `[run-playwright] Port ${port} on ${HOST} is already in use by ${pidText}. ` +
         `Stop that process and re-run; this runner will not kill other processes.`
     );
     return 1;
@@ -222,7 +253,7 @@ async function runServerPhase({ appDir, nextBin, playwrightCli, serverEnv, specs
   const getTail = () =>
     outputLines.length > 0 ? outputLines.join("\n") : "(no server output captured)";
 
-  const serverProc = spawn(process.execPath, [nextBin, "start", "-H", HOST, "-p", String(PORT)], {
+  const serverProc = spawn(process.execPath, [nextBin, "start", "-H", HOST, "-p", String(port)], {
     cwd: appDir,
     shell: false,
     detached: process.platform !== "win32",
@@ -247,7 +278,7 @@ async function runServerPhase({ appDir, nextBin, playwrightCli, serverEnv, specs
         // Ignore if already exited.
       }
     }
-    return stopServerAndVerifyPortFree(serverProc);
+    return stopServerAndVerifyPortFree(serverProc, port);
   };
 
   const onSignal = (signal) => {
@@ -260,7 +291,7 @@ async function runServerPhase({ appDir, nextBin, playwrightCli, serverEnv, specs
   process.once("SIGTERM", () => onSignal("SIGTERM"));
 
   try {
-    await waitForServerReady(BASE_URL, serverProc, getTail, READY_TIMEOUT_MS);
+    await waitForServerReady(baseUrl, serverProc, getTail, READY_TIMEOUT_MS);
 
     pwProc = spawn(process.execPath, [playwrightCli, "test", ...specs], {
       cwd: WEB_ROOT,
@@ -269,6 +300,7 @@ async function runServerPhase({ appDir, nextBin, playwrightCli, serverEnv, specs
       env: {
         ...serverEnv,
         PLAYWRIGHT_EXTERNAL_SERVER: "1",
+        PLAYWRIGHT_BASE_URL: baseUrl,
       },
     });
 
@@ -292,9 +324,9 @@ async function runServerPhase({ appDir, nextBin, playwrightCli, serverEnv, specs
     process.removeAllListeners("SIGTERM");
     const freed = await cleanup();
     if (!freed) {
-      const pids = findListeningPids(PORT);
+      const pids = findListeningPids(port);
       console.error(
-        `[run-playwright] Warning: port ${PORT} is still bound after shutdown` +
+        `[run-playwright] Warning: port ${port} is still bound after shutdown` +
           (pids.length > 0 ? ` (PID ${pids.join(", ")})` : "") +
           "."
       );
@@ -396,12 +428,14 @@ async function main() {
       }
       console.log(`[run-playwright] Built NEXT_PUBLIC_DEV_TOOLS=1 fixture bundle in ${buildSecs}s`);
 
+      const devtoolsPort = await getFreePort();
       exitCode = await runServerPhase({
         appDir: staged.appDir,
         nextBin: staged.nextBin,
         playwrightCli,
         serverEnv: devtoolsEnv,
         specs: devtoolsArgs,
+        port: devtoolsPort,
       });
     } finally {
       staged.cleanup();

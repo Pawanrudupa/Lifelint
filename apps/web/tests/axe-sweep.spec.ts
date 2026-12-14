@@ -1,9 +1,5 @@
 import { expect, expectErrors, test, type Page } from "./fixtures";
-import {
-  expectNoSeriousAxeViolations,
-  runRawAxeAudit,
-  type AxeViolationSummary,
-} from "./helpers/axe-sweep";
+import { expectNoSeriousAxeViolations, type AxeViolationSummary } from "./helpers/axe-sweep";
 
 const VIEWPORTS = [
   { name: "1440", width: 1440, height: 900 },
@@ -34,11 +30,7 @@ test.describe("Axe WCAG A/AA sweep across fixture routes and states", () => {
       checkedStates.push(`${stateLabel} @1440`, `${stateLabel} @390`);
     };
 
-    // 1. Landing journey /:
-    //    False-positive guard: GSAP ScrollTrigger in JourneyTrack.tsx sets `[data-scroll-reveal='text']`
-    //    to `opacity: 0.08` while offscreen (`toggleActions: "play none none reverse"`). Exclude only
-    //    that selector from the static scroll-y=0 contrast pass while auditing all non-contrast rules
-    //    on it, AND verify `#chapter-safety` passes full contrast once scrolled cleanly into view.
+    // 1. Landing journey /: full WCAG + best-practice sweep at scroll-y=0 with zero contrast exclusions
     for (const vp of VIEWPORTS) {
       await page.setViewportSize({ width: vp.width, height: vp.height });
       await page.goto("/", { waitUntil: "networkidle" });
@@ -46,34 +38,13 @@ test.describe("Axe WCAG A/AA sweep across fixture routes and states", () => {
       const nonBlockingOnLanding = await expectNoSeriousAxeViolations(
         page,
         `landing @${vp.name}`,
-        minorModFindings,
-        {
-          excludeContrastSelectors: [
-            {
-              selector: "[data-scroll-reveal='text']",
-              reason:
-                "Offscreen GSAP scroll-reveal blocks start at opacity 0.08 until scrolled into view",
-            },
-          ],
-        }
+        minorModFindings
       );
       const landingModerate = nonBlockingOnLanding.filter((v) => v.impact === "moderate");
       expect(
         landingModerate,
         `Moderate axe violations on landing @${vp.name}: ${JSON.stringify(landingModerate, null, 2)}`
       ).toEqual([]);
-      await page.locator("#chapter-safety").scrollIntoViewIfNeeded();
-      await page.waitForFunction(() => {
-        const els = Array.from(
-          document.querySelectorAll<HTMLElement>("#chapter-safety [data-scroll-reveal='text']")
-        );
-        return els.length > 0 && els.every((el) => Number(getComputedStyle(el).opacity) >= 0.99);
-      });
-      const safetyViolations = await runRawAxeAudit(page, [], "#chapter-safety");
-      const safetySerious = safetyViolations.filter(
-        (v) => v.impact === "serious" || v.impact === "critical"
-      );
-      expect(safetySerious, `landing #chapter-safety @${vp.name}`).toEqual([]);
       checkedStates.push(`landing @${vp.name}`);
     }
     await page.setViewportSize({ width: 1440, height: 900 });

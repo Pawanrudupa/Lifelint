@@ -86,6 +86,17 @@ export async function ensureDevToolsServer(): Promise<StandaloneDevToolsServer> 
     baseUrl,
     stop: async () => {
       serverProc.kill("SIGKILL");
+      if (
+        process.platform === "win32" &&
+        serverProc.pid &&
+        serverProc.exitCode === null &&
+        serverProc.signalCode === null
+      ) {
+        spawnSync("taskkill", ["/pid", String(serverProc.pid), "/T", "/F"], {
+          stdio: "ignore",
+          shell: false,
+        });
+      }
       if (serverProc.exitCode === null && serverProc.signalCode === null) {
         await Promise.race([
           new Promise<void>((resolve) => serverProc.once("exit", () => resolve())),

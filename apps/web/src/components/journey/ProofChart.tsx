@@ -136,7 +136,7 @@ export function ProofChart({ summary }: { summary: SampledEvalSummary }) {
           />
           <Hangtag
             label="Every merge has a seam ripper"
-            detail="Calendar changes reverse cleanly; outgoing mail pauses 20s"
+            detail="Calendar changes reverse cleanly; outgoing mail pauses 20s by default"
           />
         </div>
       </div>

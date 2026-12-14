@@ -29,7 +29,7 @@ export function ProofChart({ summary }: { summary: SampledEvalSummary }) {
           measured: true,
         },
         {
-          label: "First-pass verified patches",
+          label: "First-pass verified fixes",
           valueText: `${summary.firstPlanVerifiedRate}% clean`,
           widthPct: Math.max(8, summary.firstPlanVerifiedRate ?? 0),
           tone: "bg-apricot-deep",
@@ -52,7 +52,7 @@ export function ProofChart({ summary }: { summary: SampledEvalSummary }) {
           measured: false,
         },
         {
-          label: "First-pass verified patches",
+          label: "First-pass verified fixes",
           valueText: "Not measured yet",
           widthPct: 0,
           tone: "",
@@ -75,7 +75,7 @@ export function ProofChart({ summary }: { summary: SampledEvalSummary }) {
           {hasMeasuredEvals ? (
             <CareLabel tone="healed">VERIFIED SUITE RESULTS</CareLabel>
           ) : (
-            <CareLabel tone="apricot">SAMPLE FIGURES · PENDING SUITE RUN</CareLabel>
+            <CareLabel tone="apricot">EVALUATION SUITE · PENDING RUN</CareLabel>
           )}
         </div>
 
@@ -89,7 +89,7 @@ export function ProofChart({ summary }: { summary: SampledEvalSummary }) {
         <p data-scroll-reveal="text" className="mt-2.5 max-w-2xl text-base text-ink/90">
           {hasMeasuredEvals
             ? "Untrusted text never chooses recipients or tools, and every multi-step merge rolls back cleanly if any step fails."
-            : "Every external message stays isolated from calendar and mail changes. Only trusted people, copy-tested patches, and approved steps cross the boundary."}
+            : "Every external message stays isolated from calendar and mail changes. Only trusted people, copy-tested fixes, and approved steps cross the boundary."}
         </p>
 
         {/* Woven fabric bar ribbons (empty tracks until real evaluation results are loaded) */}
@@ -136,7 +136,7 @@ export function ProofChart({ summary }: { summary: SampledEvalSummary }) {
           />
           <Hangtag
             label="Every merge has a seam ripper"
-            detail="Undo reverses every step cleanly"
+            detail="Calendar changes reverse cleanly; outgoing mail pauses 20s"
           />
         </div>
       </div>

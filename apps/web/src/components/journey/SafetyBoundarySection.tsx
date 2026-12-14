@@ -82,9 +82,7 @@ export function SafetyBoundarySection() {
                   className="mt-2 h-2 w-2 shrink-0 rounded-full bg-apricot-deep"
                   aria-hidden="true"
                 />
-                <span>
-                  Every patch is tested on a copy of your week before entering your queue.
-                </span>
+                <span>Every fix is tested on a copy of your week before entering your queue.</span>
               </li>
               <li className="flex items-start gap-2.5">
                 <span
@@ -92,7 +90,7 @@ export function SafetyBoundarySection() {
                   aria-hidden="true"
                 />
                 <span>
-                  Trusted contacts gate every write, mail waits 20s, and every merge reverses.
+                  Trusted contacts gate every write, mail waits 20s, and calendar changes reverse.
                 </span>
               </li>
             </ul>

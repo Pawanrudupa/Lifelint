@@ -67,17 +67,17 @@ export function AtelierCraftStrip() {
         <AtelierFlatlayCard
           photo="atelier-mended-seam"
           slot="card"
-          alt="Macro closeup of neat apricot-orange hand stitches and green finishing knot holding a fabric patch"
+          alt="Macro closeup of neat apricot-orange hand stitches and green finishing knot holding a mended fabric swatch"
           caption="Sample seam stitched · instant undo"
           badge="STEP 03"
           tiltDeg={-1.1}
           seed={827}
           backTitle="Step-by-Step Merge & Seam Ripper"
-          backNote="Every change runs through one guarded path with instant undo and a 20-second delay before mail sends."
+          backNote="Every calendar step runs through one guarded path with instant undo and a 20-second delay before mail sends."
           backDetails={[
-            { label: "Sample patch", value: "Score 43 → 67" },
+            { label: "Sample fix", value: "Score 43 → 67" },
             { label: "Audit log", value: "Hash-chained audit log" },
-            { label: "Undo", value: "Reversible per step" },
+            { label: "Undo", value: "Calendar steps reversible" },
           ]}
         />
       </div>

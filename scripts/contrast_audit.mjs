@@ -210,6 +210,17 @@ const PAIRS = [
   { name: "focus inner apricot-deep vs cotton/paper", fg: C["apricot-deep"], bg: C.cotton, min: 3.0, where: "Global :focus-visible inner ring" },
 ];
 
+for (const stop of [0, 0.25, 0.5, 0.75, 1]) {
+  const washBg = blend(C["apricot-wash"], C.cotton, stop);
+  const pct = Math.round(stop * 100);
+  PAIRS.push(
+    { name: `ink on scroll-wash ${pct}%`, fg: C.ink, bg: washBg, min: 4.5, where: `Landing scroll wash ${pct}%` },
+    { name: `ink/85 on scroll-wash ${pct}%`, fg: blend(C.ink, washBg, 0.85), bg: washBg, min: 4.5, where: `Landing lead copy wash ${pct}%` },
+    { name: `ink/80 on scroll-wash ${pct}%`, fg: blend(C.ink, washBg, 0.80), bg: washBg, min: 4.5, where: `Landing hints wash ${pct}%` },
+    { name: `snag on scroll-wash ${pct}%`, fg: C.snag, bg: washBg, min: 4.5, where: `Landing snag pins wash ${pct}%` }
+  );
+}
+
 console.log("| Pair | Ratio | Min | Status | Where used |");
 console.log("| :--- | :---: | :---: | :---: | :--- |");
 for (const p of PAIRS) {

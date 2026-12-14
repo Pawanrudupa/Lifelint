@@ -134,11 +134,11 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
       .evaluate((el) => getComputedStyle(el).backgroundColor);
     expect(ledgerBg).toBe("rgb(253, 252, 247)");
     await expect(ledger.getByText("SAMPLE WEEK · DEC 01")).toBeVisible();
-    await expect(ledger.getByText("43 → 100")).toBeVisible();
+    await expect(ledger.locator('[data-stat-visual="true"]').first()).toHaveText("43 → 100");
     await ledger.getByRole("button", { name: "Before scan" }).click();
     await expect(ledger.getByText("Starting week health")).toBeVisible();
     await ledger.getByRole("button", { name: "After fixes" }).click();
-    await expect(ledger.getByText("43 → 100")).toBeVisible();
+    await expect(ledger.locator('[data-stat-visual="true"]').first()).toHaveText("43 → 100");
 
     // Ch 2: Roller button + 8 snag cards live announcement
     const ch2 = page.locator("#chapter-roller");
@@ -292,8 +292,11 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     await waitForHeroSettled(page);
 
     await page.keyboard.press("Tab");
-    const firstHref = await page.evaluate(() => document.activeElement?.getAttribute("href"));
-    expect(firstHref).toBe("/");
+    const firstAria = await page.evaluate(() => document.activeElement?.getAttribute("aria-label"));
+    expect(firstAria).toMatch(/pause scrolling ticker/i);
+    await page.keyboard.press("Tab");
+    const logoHref = await page.evaluate(() => document.activeElement?.getAttribute("href"));
+    expect(logoHref).toBe("/");
     await page.keyboard.press("Tab");
     const secondAria = await page.evaluate(() =>
       document.activeElement?.getAttribute("aria-label")

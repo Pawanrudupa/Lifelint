@@ -604,10 +604,23 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     // Inspect Before/After, Chapter 4 fix attach, flip cards, and C3 trust sections before scanning visible copy
     const collectVisibleText = async () =>
       page.evaluate(() => {
-        // Ignore the decorative xl scroll-ratio aside ("0%".."100%") when checking prose absolutes
-        const clone = document.body.cloneNode(true) as HTMLElement;
-        clone.querySelectorAll("aside[aria-hidden='true']").forEach((el) => el.remove());
-        return clone.innerText.replace(/\s+/g, " ").trim();
+        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+        const chunks: string[] = [];
+        let node: Node | null = walker.nextNode();
+        while (node) {
+          const parent = node.parentElement;
+          if (
+            parent &&
+            !parent.closest(
+              "script, style, noscript, template, [hidden], aside[aria-hidden='true']"
+            )
+          ) {
+            const val = node.nodeValue?.trim();
+            if (val) chunks.push(val);
+          }
+          node = walker.nextNode();
+        }
+        return chunks.join(" ").replace(/\s+/g, " ").trim();
       });
 
     // Explicit allowlist of existing pre-C3 architectural phrases that use "never"/"always"

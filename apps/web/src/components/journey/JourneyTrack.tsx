@@ -43,6 +43,13 @@ const SeeASnagSection = dynamic(() =>
 const WeekCompareSection = dynamic(() =>
   import("./WeekCompareSection").then((mod) => mod.WeekCompareSection)
 );
+const PrivacySection = dynamic(() => import("./PrivacySection").then((mod) => mod.PrivacySection));
+const ComparisonTableSection = dynamic(() =>
+  import("./ComparisonTableSection").then((mod) => mod.ComparisonTableSection)
+);
+const FaqAccordionSection = dynamic(() =>
+  import("./FaqAccordionSection").then((mod) => mod.FaqAccordionSection)
+);
 
 const NUMBER_WORDS: Record<number, string> = {
   0: "Zero",
@@ -874,6 +881,13 @@ export function JourneyTrack({
 
         {/* Safety boundary comparison panel */}
         <SafetyBoundarySection />
+
+        {/* C3 Trust sections: data flow diagram, comparison table, FAQ */}
+        <PrivacySection />
+
+        <ComparisonTableSection />
+
+        <FaqAccordionSection />
 
         <PinkingDivider seed={89} />
 

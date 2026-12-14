@@ -42,13 +42,11 @@ test.describe("Lifelint visual regression snapshots", () => {
       });
     }
 
-    await page.locator("#chapter-patch").scrollIntoViewIfNeeded();
-    await page.getByRole("button", { name: "Attach fix" }).click();
+    await page.locator("#see-a-snag").scrollIntoViewIfNeeded();
     if (compare) {
-      await expect(page.locator("#chapter-patch")).toHaveScreenshot(
-        "desktop-ch4-patch-attached.png",
-        { maxDiffPixelRatio: 0.02 }
-      );
+      await expect(page.locator("#see-a-snag")).toHaveScreenshot("desktop-see-snag-1440.png", {
+        maxDiffPixelRatio: 0.02,
+      });
     }
 
     await page.locator("#chapter-proof").scrollIntoViewIfNeeded();
@@ -77,6 +75,25 @@ test.describe("Lifelint visual regression snapshots", () => {
         maxDiffPixelRatio: 0.02,
       });
     }
+
+    await page.locator("#compare-week").scrollIntoViewIfNeeded();
+    if (compare) {
+      await expect(page.locator("#compare-week")).toHaveScreenshot(
+        "desktop-week-compare-1440.png",
+        { maxDiffPixelRatio: 0.02 }
+      );
+    }
+
+    await page.locator("#chapter-patch").scrollIntoViewIfNeeded();
+    await page.getByRole("button", { name: "Attach fix" }).click();
+    if (compare) {
+      await expect(page.locator("#chapter-patch")).toHaveScreenshot(
+        "desktop-ch4-patch-attached.png",
+        { maxDiffPixelRatio: 0.02 }
+      );
+    }
+
+    await craftStrip.scrollIntoViewIfNeeded();
 
     await craftStrip.getByRole("button", { name: "Flip card" }).first().click();
     await expect(craftStrip.getByRole("button", { name: "Back to photo" }).first()).toBeVisible();

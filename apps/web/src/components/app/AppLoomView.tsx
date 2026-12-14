@@ -14,6 +14,7 @@ import { ErrorState, LoadingSkeleton, OfflineBanner, StaleBanner } from "@/compo
 import { buildWeekLayout, type DayColumnLayout } from "@/lib/loom-layout";
 import { layoutSnags, type PlacedSnag } from "@/lib/snags";
 import { useOnlineStatus } from "@/lib/useOnlineStatus";
+import { consumeFocusAppHeadingFlag } from "@/lib/motion-pack";
 import {
   PLAIN_PARTIAL_NAMES_MESSAGE,
   PLAIN_STALE_DATA_MESSAGE,
@@ -259,6 +260,15 @@ export function AppLoomView() {
     stale: Boolean(loom && activeWorkspaceError),
     offline: !isOnline,
   });
+
+  useEffect(() => {
+    if (consumeFocusAppHeadingFlag()) {
+      const rafId = window.requestAnimationFrame(() => {
+        headingRef.current?.focus({ preventScroll: true });
+      });
+      return () => window.cancelAnimationFrame(rafId);
+    }
+  }, []);
 
   useEffect(() => {
     if ((workspaceViewState === "error" || workspaceViewState === "offline") && !loom) {

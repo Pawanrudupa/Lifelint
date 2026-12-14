@@ -1,8 +1,11 @@
+"use client";
+
 import React from "react";
 import Link from "next/link";
 import { CareLabel } from "@/components/CareLabel";
 import { NeedleSvg } from "@/components/RisoIllustrations";
 import { LANDING_RESOURCE_LINKS, LANDING_STATUS_STRIP } from "@/lib/landing-meta";
+import { markFocusAppHeadingOnNavigate } from "@/lib/motion-pack";
 
 export function LandingFooter() {
   return (
@@ -50,6 +53,11 @@ export function LandingFooter() {
                   ) : (
                     <Link
                       href={item.href}
+                      onClick={() => {
+                        if (item.href.startsWith("/app")) {
+                          markFocusAppHeadingOnNavigate();
+                        }
+                      }}
                       className="stitched-link inline-flex min-h-[44px] items-center whitespace-nowrap text-[15px] font-medium"
                     >
                       {item.label}

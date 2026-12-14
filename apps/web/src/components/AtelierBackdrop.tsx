@@ -110,7 +110,10 @@ function renderMotif(kind: MotifKind, warm: boolean) {
 
 export function AtelierBackdrop() {
   return (
-    <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+    <div
+      aria-hidden="true"
+      className="pointer-events-none fixed inset-0 z-0 overflow-hidden will-change-transform"
+    >
       {SHAPES.map((shape) => (
         <svg
           key={shape.id}
@@ -118,7 +121,7 @@ export function AtelierBackdrop() {
           fill="none"
           data-bg-float={String(shape.driftDir)}
           data-bg-spin={String(shape.spinSpeed)}
-          className="absolute opacity-[0.11] will-change-transform"
+          className="absolute opacity-[0.11]"
           style={{
             left: `${shape.xPct}%`,
             top: `${shape.yPct}%`,

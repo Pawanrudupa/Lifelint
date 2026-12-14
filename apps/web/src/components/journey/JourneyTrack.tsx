@@ -15,6 +15,7 @@ import { ThreadCanvas } from "@/components/ThreadCanvas";
 import { Toast } from "@/components/Toast";
 import { Button } from "@/components/ui/Button";
 import { StitchedLink } from "@/components/ui/StitchedLink";
+import { computeScrollWashOpacity } from "@/lib/motion-pack";
 import { AtelierCraftStrip } from "./AtelierCraftStrip";
 import { AtelierFlatlayCard } from "./AtelierFlatlayCard";
 import { AtelierLedgerStrip } from "./AtelierLedgerStrip";
@@ -105,9 +106,14 @@ export function JourneyTrack({
   const lenisRef = useRef<Lenis | null>(null);
   const trackTriggerRef = useRef<ScrollTrigger | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const scrollWashRef = useRef<HTMLDivElement | null>(null);
+  const scrollSpoolFillRef = useRef<HTMLDivElement | null>(null);
+  const scrollPctRef = useRef<HTMLSpanElement | null>(null);
+  const activeChapterRef = useRef(0);
+  const rollerProgressRef = useRef(0.18);
+  const sealStitchedRef = useRef(true);
 
   const [activeChapter, setActiveChapter] = useState(0);
-  const [scrollRatio, setScrollRatio] = useState(0);
   const [rollerProgress, setRollerProgress] = useState(0.18);
   const [rollerUserLocked, setRollerUserLocked] = useState(false);
   const [patchAttached, setPatchAttached] = useState(false);
@@ -186,15 +192,48 @@ export function JourneyTrack({
     });
     lenisRef.current = lenis;
 
+    const commitChapter = (idx: number) => {
+      if (activeChapterRef.current !== idx) {
+        activeChapterRef.current = idx;
+        setActiveChapter(idx);
+      }
+    };
+
+    let cachedMaxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+
+    const updateScrollIndicators = () => {
+      const ratio = Math.max(0, Math.min(1, window.scrollY / cachedMaxScroll));
+      if (scrollWashRef.current) {
+        const quantized = Math.round(ratio * 60) / 60;
+        const nextOpacity = String(computeScrollWashOpacity(quantized, reducedMotion));
+        if (scrollWashRef.current.style.opacity !== nextOpacity) {
+          scrollWashRef.current.style.opacity = nextOpacity;
+        }
+      }
+      if (scrollSpoolFillRef.current) {
+        scrollSpoolFillRef.current.style.transform = `scaleY(${Math.max(0.08, ratio).toFixed(3)})`;
+      }
+      if (scrollPctRef.current) {
+        const nextPct = `${Math.round(ratio * 100)}%`;
+        if (scrollPctRef.current.textContent !== nextPct) {
+          scrollPctRef.current.textContent = nextPct;
+        }
+      }
+    };
+
+    const refreshMaxScroll = () => {
+      cachedMaxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      cachedNodes = null;
+    };
+
     const syncActiveSection = () => {
       const st = trackTriggerRef.current;
-      const isReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-      const isDesktopPin = window.innerWidth >= 1024 && !isReduced && st !== null;
+      const isDesktopPin = window.innerWidth >= 1024 && !reducedMotion && st !== null;
       const y = window.scrollY;
-      const atBottom = y + window.innerHeight >= document.documentElement.scrollHeight - 24;
+      const atBottom = y >= cachedMaxScroll - 24;
 
       if (atBottom) {
-        setActiveChapter(STORY_CHAPTERS.length - 1);
+        commitChapter(STORY_CHAPTERS.length - 1);
         return;
       }
 
@@ -202,11 +241,11 @@ export function JourneyTrack({
         if (y >= st.start && y <= st.end + 2) {
           const p = (y - st.start) / Math.max(1, st.end - st.start);
           const panelIdx = Math.min(3, Math.floor(Math.max(0, Math.min(1, p)) * 3.99));
-          setActiveChapter(1 + panelIdx);
+          commitChapter(1 + panelIdx);
           return;
         }
         if (y < st.start) {
-          setActiveChapter(0);
+          commitChapter(0);
           return;
         }
       }
@@ -246,18 +285,95 @@ export function JourneyTrack({
           bestIdx = item.idx;
         }
       }
-      setActiveChapter(bestIdx);
+      commitChapter(bestIdx);
     };
 
-    const handleScroll = () => {
+    let scrollRafId = 0;
+    let cachedNodes: Array<{ el: HTMLElement; idx: number }> | null = null;
+    const syncScrollFrame = () => {
+      scrollRafId = 0;
+      updateScrollIndicators();
+      const st = trackTriggerRef.current;
+      const isDesktopPin = window.innerWidth >= 1024 && !reducedMotion && st !== null;
+      const y = window.scrollY;
+      const atBottom = y >= cachedMaxScroll - 24;
+
+      if (atBottom) {
+        commitChapter(STORY_CHAPTERS.length - 1);
+        return;
+      }
+
+      if (isDesktopPin && st) {
+        if (y >= st.start && y <= st.end + 2) {
+          const p = (y - st.start) / Math.max(1, st.end - st.start);
+          const panelIdx = Math.min(3, Math.floor(Math.max(0, Math.min(1, p)) * 3.99));
+          commitChapter(1 + panelIdx);
+          return;
+        }
+        if (y < st.start) {
+          commitChapter(0);
+          return;
+        }
+      }
+
+      if (!cachedNodes) {
+        const ids: Array<{ id: string; idx: number }> = [
+          { id: "chapter-hero", idx: 0 },
+          { id: "chapter-tangle", idx: 0 },
+          ...(isDesktopPin
+            ? []
+            : [
+                { id: "chapter-roller", idx: 1 },
+                { id: "chapter-pattern", idx: 2 },
+                { id: "chapter-patch", idx: 3 },
+                { id: "chapter-seal", idx: 4 },
+              ]),
+          { id: "chapter-proof", idx: 5 },
+          { id: "workbench-gallery", idx: 5 },
+          { id: "chapter-safety", idx: 6 },
+          { id: "chapter-begin", idx: 7 },
+        ];
+        cachedNodes = ids
+          .map((item) => {
+            const el = document.getElementById(item.id);
+            return el ? { el, idx: item.idx } : null;
+          })
+          .filter((x): x is { el: HTMLElement; idx: number } => x !== null);
+      }
+
+      const viewTop = 88;
+      const viewBottom = window.innerHeight;
+      let bestIdx = 0;
+      let bestVisible = -1;
+
+      for (const item of cachedNodes) {
+        const rect = item.el.getBoundingClientRect();
+        const visible = Math.max(
+          0,
+          Math.min(rect.bottom, viewBottom) - Math.max(rect.top, viewTop)
+        );
+        if (visible > bestVisible) {
+          bestVisible = visible;
+          bestIdx = item.idx;
+        }
+      }
+      commitChapter(bestIdx);
+    };
+
+    const scheduleScrollSync = () => {
+      if (scrollRafId !== 0) return;
+      scrollRafId = window.requestAnimationFrame(syncScrollFrame);
+    };
+
+    const handleLenisScroll = () => {
       ScrollTrigger.update();
-      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      setScrollRatio(Math.max(0, Math.min(1, window.scrollY / maxScroll)));
-      syncActiveSection();
+      scheduleScrollSync();
     };
 
-    lenis.on("scroll", handleScroll);
-    window.addEventListener("scroll", syncActiveSection, { passive: true });
+    updateScrollIndicators();
+    lenis.on("scroll", handleLenisScroll);
+    window.addEventListener("scroll", scheduleScrollSync, { passive: true });
+    window.addEventListener("resize", refreshMaxScroll, { passive: true });
 
     const tick = (time: number) => {
       lenis.raf(time * 1000);
@@ -268,18 +384,24 @@ export function JourneyTrack({
     let cleanupPointerParallax: (() => void) | null = null;
 
     const ctx = gsap.context(() => {
+      /*
+       * HEAVY ANIMATION BUDGET (at most 2 heavy animations active at any scroll position):
+       * 1. Active in-viewport continuous visual (Hero ThreadCanvas, TopAtelierBar marquee, or Ch 7 Marquee;
+       *    all three pause via IntersectionObserver when outside the viewport).
+       * 2. Active scroll-scrubbed stage (desktop Ch 2-5 pinned horizontal Loom track OR visible 9-tile shatter scrub).
+       * All text reveals below use transform-only slides with opacity fixed at 1 to protect contrast.
+       */
       if (!reducedMotion) {
-        // Hero masked typography reveal
+        // Hero masked typography reveal (transform-only inside overflow-hidden clip; opacity stays 1)
         gsap.fromTo(
           "[data-kinetic-scope='hero'] .kinetic-word",
-          { yPercent: 108, opacity: 0 },
+          { yPercent: 108 },
           {
             yPercent: 0,
-            opacity: 1,
             duration: 0.72,
             stagger: 0.032,
             ease: "power3.out",
-            clearProps: "transform,opacity",
+            clearProps: "transform",
           }
         );
 
@@ -354,23 +476,6 @@ export function JourneyTrack({
             }
           );
         });
-
-        // Subtle ambient drift & spin on background atelier shapes
-        gsap.utils.toArray<HTMLElement>("[data-bg-float]").forEach((el) => {
-          const dir = Number(el.dataset.bgFloat ?? "1");
-          const spin = Number(el.dataset.bgSpin ?? "0");
-          gsap.to(el, {
-            y: dir * 48,
-            rotation: `+=${spin}`,
-            ease: "none",
-            scrollTrigger: {
-              trigger: document.documentElement,
-              start: "top top",
-              end: "bottom bottom",
-              scrub: 1.2,
-            },
-          });
-        });
       }
 
       // Top thread scrub (Hero -> Chapter 1)
@@ -441,6 +546,9 @@ export function JourneyTrack({
             anticipatePin: 1,
             invalidateOnRefresh: true,
             end: () => `+=${Math.max(1200, getShift())}`,
+            onToggle: (self) => {
+              wrapper.dataset.heavyActive = self.isActive ? "true" : "false";
+            },
             onUpdate: (self) => {
               trackTriggerRef.current = self;
               const p = self.progress;
@@ -461,18 +569,26 @@ export function JourneyTrack({
 
               if (self.isActive) {
                 const panelIdx = Math.min(3, Math.floor(p * 3.99));
-                setActiveChapter(1 + panelIdx);
+                commitChapter(1 + panelIdx);
               } else {
                 syncActiveSection();
               }
 
               if (!rollerLockedRef.current && p <= 0.34) {
-                setRollerProgress(Math.min(1, Math.max(0.1, p / 0.28)));
+                const nextProgress = Math.min(1, Math.max(0.1, p / 0.28));
+                if (Math.abs(nextProgress - rollerProgressRef.current) >= 0.02) {
+                  rollerProgressRef.current = nextProgress;
+                  setRollerProgress(nextProgress);
+                }
               }
 
               if (!sealLockedRef.current && p >= 0.7) {
                 const local = (p - 0.7) / 0.3;
-                setSealStitched(local < 0.52 || local > 0.85);
+                const nextSeal = local < 0.52 || local > 0.85;
+                if (nextSeal !== sealStitchedRef.current) {
+                  sealStitchedRef.current = nextSeal;
+                  setSealStitched(nextSeal);
+                }
               }
             },
           },
@@ -537,6 +653,7 @@ export function JourneyTrack({
         };
 
         return () => {
+          wrapper.dataset.heavyActive = "false";
           trackTriggerRef.current = null;
           cleanupPointerParallax?.();
           cleanupPointerParallax = null;
@@ -562,11 +679,16 @@ export function JourneyTrack({
 
     document.fonts?.ready.then(() => {
       ScrollTrigger.refresh();
-      syncActiveSection();
+      refreshMaxScroll();
+      syncScrollFrame();
     });
 
     return () => {
-      window.removeEventListener("scroll", syncActiveSection);
+      if (scrollRafId !== 0) {
+        window.cancelAnimationFrame(scrollRafId);
+      }
+      window.removeEventListener("scroll", scheduleScrollSync);
+      window.removeEventListener("resize", refreshMaxScroll);
       cleanupPointerParallax?.();
       ctx.revert();
       gsap.ticker.remove(tick);
@@ -604,6 +726,13 @@ export function JourneyTrack({
 
   return (
     <div ref={rootRef} className="relative">
+      <div
+        ref={scrollWashRef}
+        data-scroll-wash="true"
+        aria-hidden="true"
+        className="pointer-events-none fixed inset-0 z-0 bg-apricot-wash will-change-[opacity]"
+        style={{ opacity: 0 }}
+      />
       <AtelierBackdrop />
       <NeedlePreloader />
 
@@ -615,15 +744,18 @@ export function JourneyTrack({
         <div className="h-2.5 w-6 rounded-sm border-2 border-ink bg-paper" />
         <div className="relative h-36 w-2.5 overflow-hidden border-x-2 border-ink bg-paper">
           <div
-            className="w-full bg-apricot"
+            ref={scrollSpoolFillRef}
+            className="h-full w-full origin-top bg-apricot"
             style={{
-              height: `${Math.max(8, Math.round(scrollRatio * 100))}%`,
+              transform: "scaleY(0.08)",
               borderBottom: "2px solid var(--apricot-deep)",
             }}
           />
         </div>
         <div className="h-2.5 w-6 rounded-sm border-2 border-ink bg-paper" />
-        <span className="font-mono text-xs text-ink/75">{Math.round(scrollRatio * 100)}%</span>
+        <span ref={scrollPctRef} className="font-mono text-xs text-ink/75">
+          0%
+        </span>
       </aside>
 
       {/* Top Ticker Ribbon + Enlarged Floating Pill Navigation Panel */}
@@ -660,7 +792,7 @@ export function JourneyTrack({
               </p>
 
               <div className="mt-5 flex flex-wrap items-center gap-3.5">
-                <Button href="/app" tone="primary">
+                <Button href="/app" tone="primary" magnetic viewTransition>
                   Open the Loom
                 </Button>
                 <Button href="#chapter-roller" tone="paper">
@@ -725,7 +857,9 @@ export function JourneyTrack({
 
           <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
             <div data-scroll-reveal="text" className="lg:col-span-5">
-              <div className="font-mono text-xs text-apricot-deep">01 · The tangle</div>
+              <div className="inline-block rounded-full border border-ink/25 bg-paper px-2.5 py-0.5 font-mono text-xs font-semibold text-apricot-deep">
+                01 · The tangle
+              </div>
               <h2 className="mt-2 font-serif text-4xl leading-[1.06] tracking-[-0.02em] text-ink md:text-5xl">
                 You said Friday. Your calendar said nothing.
               </h2>
@@ -784,7 +918,9 @@ export function JourneyTrack({
             >
               <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-10 lg:grid-cols-12">
                 <div className="lg:col-span-5">
-                  <div className="font-mono text-xs text-apricot-deep">02 · The inspection</div>
+                  <div className="inline-block rounded-full border border-ink/25 bg-paper px-2.5 py-0.5 font-mono text-xs font-semibold text-apricot-deep">
+                    02 · The inspection
+                  </div>
                   <h2 className="mt-2 font-serif text-4xl leading-[1.06] tracking-[-0.02em] text-ink md:text-5xl">
                     Lint roller on. {countWord(loom.violations.length)} sample snags are about to
                     come loose.
@@ -825,7 +961,9 @@ export function JourneyTrack({
             >
               <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-10 lg:grid-cols-12">
                 <div data-horiz-text="true" className="lg:col-span-5">
-                  <div className="font-mono text-xs text-apricot-deep">03 · The pattern</div>
+                  <div className="inline-block rounded-full border border-ink/25 bg-paper px-2.5 py-0.5 font-mono text-xs font-semibold text-apricot-deep">
+                    03 · The pattern
+                  </div>
                   <h2 className="mt-2 font-serif text-4xl leading-[1.06] tracking-[-0.02em] text-ink md:text-5xl">
                     Rules that should always hold: every deadline has time set aside. No two
                     obligations overlap.
@@ -848,7 +986,9 @@ export function JourneyTrack({
             >
               <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-10 lg:grid-cols-12">
                 <div data-horiz-text="true" className="lg:col-span-5">
-                  <div className="font-mono text-xs text-apricot-deep">04 · The fix</div>
+                  <div className="inline-block rounded-full border border-ink/25 bg-paper px-2.5 py-0.5 font-mono text-xs font-semibold text-apricot-deep">
+                    04 · The fix
+                  </div>
                   <h2 className="mt-2 font-serif text-4xl leading-[1.06] tracking-[-0.02em] text-ink md:text-5xl">
                     Each change is a verified fix. We test it on a copy of your week before you see
                     it.
@@ -886,7 +1026,9 @@ export function JourneyTrack({
             >
               <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-10 lg:grid-cols-12">
                 <div data-horiz-text="true" className="lg:col-span-5">
-                  <div className="font-mono text-xs text-apricot-deep">05 · The seal</div>
+                  <div className="inline-block rounded-full border border-ink/25 bg-paper px-2.5 py-0.5 font-mono text-xs font-semibold text-apricot-deep">
+                    05 · The seal
+                  </div>
                   <h2 className="mt-2 font-serif text-4xl leading-[1.06] tracking-[-0.02em] text-ink md:text-5xl">
                     Merge when you&apos;re ready. Undo when you&apos;re not. Sends wait 20 seconds
                     by default.
@@ -974,7 +1116,9 @@ export function JourneyTrack({
             <FinishedBowProp />
 
             <div data-scroll-reveal="text">
-              <div className="mt-4 font-mono text-xs text-apricot-deep">07 · Begin</div>
+              <div className="mt-4 inline-block rounded-full border border-ink/25 bg-paper px-2.5 py-0.5 font-mono text-xs font-semibold text-apricot-deep">
+                07 · Begin
+              </div>
               <h2 className="mt-2 font-serif text-[clamp(2.5rem,5.4vw,4.6rem)] leading-[1.02] tracking-[-0.02em] text-ink">
                 Your week, mended.
               </h2>
@@ -985,10 +1129,10 @@ export function JourneyTrack({
             </div>
 
             <div className="mt-8 flex flex-wrap items-center justify-center gap-4">
-              <Button href="/app" tone="primary">
+              <Button href="/app" tone="primary" magnetic viewTransition>
                 Open the Loom
               </Button>
-              <StitchedLink href="#chapter-tangle" className="text-[15px]">
+              <StitchedLink href="#chapter-tangle" className="text-[15px] !text-ink">
                 Back to the first snag
               </StitchedLink>
             </div>

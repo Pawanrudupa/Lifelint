@@ -244,12 +244,18 @@ export function ThreadCanvas({
       rafId = window.requestAnimationFrame(loop);
     };
 
+    const syncHeavyAttr = () => {
+      canvas.dataset.heavyActive = isVisible && isTabActive && !reducedMotion ? "true" : "false";
+    };
+
     const startLoop = () => {
+      syncHeavyAttr();
       if (reducedMotion || rafId !== 0 || !isVisible || !isTabActive) return;
       rafId = window.requestAnimationFrame(loop);
     };
 
     const stopLoop = () => {
+      syncHeavyAttr();
       if (rafId !== 0) {
         window.cancelAnimationFrame(rafId);
         rafId = 0;
@@ -258,6 +264,7 @@ export function ThreadCanvas({
 
     initChains();
     drawFrame();
+    syncHeavyAttr();
     if (!reducedMotion) {
       startLoop();
     }

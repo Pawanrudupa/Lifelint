@@ -19,6 +19,7 @@ import { AtelierFlatlayCard } from "./AtelierFlatlayCard";
 import { AtelierLedgerStrip } from "./AtelierLedgerStrip";
 import { ChapterShell } from "./ChapterShell";
 import { KineticHeadline } from "./KineticHeadline";
+import { LandingFooter } from "./LandingFooter";
 import { NeedlePreloader } from "./NeedlePreloader";
 import { ProofChart } from "./ProofChart";
 import { SafetyBoundarySection } from "./SafetyBoundarySection";
@@ -604,7 +605,7 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
               />
               <p className="mt-3 max-w-[60ch] text-base leading-[1.6] text-ink/85 md:text-lg">
                 It reads your mail and calendar, checks that your commitments add up, and fixes what
-                doesn&apos;t as patches you can review and undo.
+                doesn&apos;t as reviewable changes you can undo.
               </p>
 
               <div className="mt-5 flex flex-wrap items-center gap-3.5">
@@ -732,8 +733,8 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
                 <div className="lg:col-span-5">
                   <div className="font-mono text-xs text-apricot-deep">02 · The inspection</div>
                   <h2 className="mt-2 font-serif text-4xl leading-[1.06] tracking-[-0.02em] text-ink md:text-5xl">
-                    Lint roller on. {countWord(loom.violations.length)} things are about to come
-                    loose.
+                    Lint roller on. {countWord(loom.violations.length)} sample snags are about to
+                    come loose.
                   </h2>
                   <p className="mt-4 max-w-[52ch] text-base text-ink/85 md:text-lg">
                     One sweep compares every promise, deadline, renewal, and travel gap against your
@@ -784,9 +785,10 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
             >
               <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-center gap-10 lg:grid-cols-12">
                 <div data-horiz-text="true" className="lg:col-span-5">
-                  <div className="font-mono text-xs text-apricot-deep">04 · The patch</div>
+                  <div className="font-mono text-xs text-apricot-deep">04 · The fix</div>
                   <h2 className="mt-2 font-serif text-4xl leading-[1.06] tracking-[-0.02em] text-ink md:text-5xl">
-                    Each fix is a patch. We test it on a copy of your week before you see it.
+                    Each change is a verified fix. We test it on a copy of your week before you see
+                    it.
                   </h2>
                   <p className="mt-4 max-w-[52ch] text-base text-ink/85 md:text-lg">
                     Lifelint moves as little of your calendar as possible and verifies zero new
@@ -899,12 +901,14 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
             </div>
           </div>
         </ChapterShell>
+
+        {/* Polite aria-live toast for interactive workbench changes (inside main landmark) */}
+        <div className="pointer-events-none fixed bottom-4 right-4 z-40 max-w-[calc(100vw-2rem)]">
+          <Toast message={liveToast} tone="healed" />
+        </div>
       </main>
 
-      {/* Polite aria-live toast for interactive workbench changes */}
-      <div className="pointer-events-none fixed bottom-4 right-4 z-40 max-w-[calc(100vw-2rem)]">
-        <Toast message={liveToast} tone="healed" />
-      </div>
+      <LandingFooter />
     </div>
   );
 }

@@ -13,12 +13,12 @@ export function AtelierLedgerStrip({ loom }: { loom: LoomResponse }) {
       ? [
           {
             value: `${loom.score} → 100`,
-            label: "Week health score",
-            detail: "Cumulative verified stitch plan",
+            label: "Sample week health",
+            detail: "Sample cumulative stitch plan",
           },
           {
             value: `${openCount} / ${openCount}`,
-            label: "Snags resolved cleanly",
+            label: "Sample snags resolved",
             detail: `${highCount} urgent commitments protected`,
           },
           {
@@ -29,7 +29,7 @@ export function AtelierLedgerStrip({ loom }: { loom: LoomResponse }) {
           {
             value: "0",
             label: "Unapproved writes",
-            detail: "Trusted contacts only",
+            detail: "Policy rule: trusted contacts only",
           },
         ]
       : [
@@ -101,7 +101,7 @@ export function AtelierLedgerStrip({ loom }: { loom: LoomResponse }) {
                   : "border-transparent text-ink/75 hover:text-ink"
               }`}
             >
-              After patches
+              After fixes
             </button>
           </div>
         </div>

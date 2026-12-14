@@ -137,7 +137,7 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     await expect(ledger.getByText("43 → 100")).toBeVisible();
     await ledger.getByRole("button", { name: "Before scan" }).click();
     await expect(ledger.getByText("Starting week health")).toBeVisible();
-    await ledger.getByRole("button", { name: "After patches" }).click();
+    await ledger.getByRole("button", { name: "After fixes" }).click();
     await expect(ledger.getByText("43 → 100")).toBeVisible();
 
     // Ch 2: Roller button + 8 snag cards live announcement
@@ -148,10 +148,10 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     await expect(ch2.locator('[data-snag-lit="true"]')).toHaveCount(8);
     await expect(page.getByRole("status")).toContainText("Lint roller swept the week");
 
-    // Ch 4: Attach patch -> score 43 -> 67
+    // Ch 4: Attach fix -> score 43 -> 67
     const ch4 = page.locator("#chapter-patch");
-    await jumpAndWaitForChapter(page, "Jump to chapter 4: patch", /patch/i, "#chapter-patch");
-    await ch4.getByRole("button", { name: "Attach patch" }).click();
+    await jumpAndWaitForChapter(page, "Jump to chapter 4: fix", /fix/i, "#chapter-patch");
+    await ch4.getByRole("button", { name: "Attach fix" }).click();
     await expect(
       ch4.getByText(
         "SAMPLE · TESTED ON A COPY OF YOUR WEEK: FIXES 2, CREATES 0 NEW PROBLEMS. SCORE 43 TO 67."
@@ -159,17 +159,17 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     ).toBeVisible();
     await expect(ch4.getByLabel("Week health: 67 out of 100")).toBeVisible();
 
-    // Ch 5: Undo with seam ripper -> 43, Stitch patch -> 67
+    // Ch 5: Undo with seam ripper -> 43, Stitch fix -> 67
     const ch5 = page.locator("#chapter-seal");
     await jumpAndWaitForChapter(page, "Jump to chapter 5: seal", /seal/i, "#chapter-seal");
     await ch5.getByRole("button", { name: "Undo with seam ripper" }).click();
     await expect(ch5.getByLabel("Week health: 43 out of 100")).toBeVisible();
-    await ch5.getByRole("button", { name: "Stitch patch" }).click();
+    await ch5.getByRole("button", { name: "Stitch fix" }).click();
     await expect(ch5.getByLabel("Week health: 67 out of 100")).toBeVisible();
 
     // Ch 6: Woven apricot proof panel with identical empty pending bars ("Not measured yet")
     await jumpAndWaitForChapter(page, "Jump to chapter 6: proof", /proof/i, "#chapter-proof");
-    await expect(page.getByText("SAMPLE FIGURES · PENDING SUITE RUN")).toBeVisible();
+    await expect(page.getByText("EVALUATION SUITE · PENDING RUN")).toBeVisible();
     await expect(page.locator('[data-proof-track="pending"]')).toHaveCount(3);
     await expect(page.locator('[data-proof-track="pending"] .proof-bar')).toHaveCount(0);
     await expect(page.getByText("Not measured yet")).toHaveCount(3);
@@ -411,7 +411,7 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
       { label: "Jump to chapter 1: tangle", expected: /tangle/i, selector: "#chapter-tangle" },
       { label: "Jump to chapter 2: roller", expected: /roller/i, selector: "#chapter-roller" },
       { label: "Jump to chapter 3: pattern", expected: /pattern/i, selector: "#chapter-pattern" },
-      { label: "Jump to chapter 4: patch", expected: /patch/i, selector: "#chapter-patch" },
+      { label: "Jump to chapter 4: fix", expected: /fix/i, selector: "#chapter-patch" },
       { label: "Jump to chapter 5: seal", expected: /seal/i, selector: "#chapter-seal" },
     ];
     for (const step of navSequence) {
@@ -491,7 +491,9 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     // Check computed font sizes across visible DOM copy
     const typoViolations = await page.evaluate(() => {
       const problems: string[] = [];
-      for (const el of Array.from(document.querySelectorAll<HTMLElement>("main p, main li"))) {
+      for (const el of Array.from(
+        document.querySelectorAll<HTMLElement>("main p, main li, footer p, footer li, footer a")
+      )) {
         const rect = el.getBoundingClientRect();
         if (rect.width === 0 || rect.height === 0) continue;
         const px = parseFloat(getComputedStyle(el).fontSize);
@@ -501,7 +503,7 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
       }
       for (const el of Array.from(
         document.querySelectorAll<HTMLElement>(
-          "main .font-mono, header .font-mono, aside .font-mono"
+          "main .font-mono, header .font-mono, aside .font-mono, footer .font-mono"
         )
       )) {
         const rect = el.getBoundingClientRect();
@@ -564,7 +566,10 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
         };
       };
       return win.axe.run(document, {
-        runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"] },
+        runOnly: {
+          type: "tag",
+          values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"],
+        },
       });
     });
 
@@ -628,7 +633,7 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     const flipButtons = craftStrip.getByRole("button", { name: "Flip card" });
     const flipCount = await flipButtons.count();
     for (let i = 0; i < flipCount; i += 1) {
-      await flipButtons.nth(i).click();
+      await flipButtons.first().click();
     }
     assertNoForbiddenWords(await collectVisibleText(), "craft strip card backs");
 
@@ -641,6 +646,7 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     expect(ledgerText).toContain("sample week");
     expect(ledgerText).toContain("sample figures");
     const proofText = (await page.locator("#chapter-proof").innerText()).toLowerCase();
+    expect(proofText).toContain("pending run");
     expect(proofText).toContain("not measured yet");
     expect(proofText).not.toMatch(/\b100%\b|\b9[0-9]%\b/);
   });

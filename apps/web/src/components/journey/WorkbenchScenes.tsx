@@ -367,7 +367,7 @@ export function PatchWorkbench({
     onAnnounce?.(
       next
         ? `Sample figures. Tested on a copy of your week: fixes ${patch.verification.resolves.length}, creates ${patch.verification.introduces.length} new problems. Score ${patch.verification.scoreBefore} to ${patch.verification.scoreAfter}.`
-        : "Patch detached back to snag state."
+        : "Fix detached back to snag state."
     );
   };
 
@@ -377,14 +377,14 @@ export function PatchWorkbench({
         <CareLabel tone={attached ? "healed" : "apricot"}>
           {attached
             ? `SAMPLE · TESTED ON A COPY OF YOUR WEEK: FIXES ${patch.verification.resolves.length}, CREATES ${patch.verification.introduces.length} NEW PROBLEMS. SCORE ${patch.verification.scoreBefore} TO ${patch.verification.scoreAfter}.`
-            : `SAMPLE PATCH READY · SCORE ${patch.verification.scoreBefore} TO ${patch.verification.scoreAfter}`}
+            : `SAMPLE FIX READY · SCORE ${patch.verification.scoreBefore} TO ${patch.verification.scoreAfter}`}
         </CareLabel>
         <Button
           tone={attached ? "paper" : "primary"}
           size="sm"
           onClick={() => triggerAttach(!attached)}
         >
-          {attached ? "Reset patch" : "Attach patch"}
+          {attached ? "Reset fix" : "Attach fix"}
         </Button>
       </div>
 
@@ -445,7 +445,7 @@ export function PatchWorkbench({
             <div className="flex flex-col items-start gap-2 py-4">
               <SnagPin label="Open snag target" />
               <p className="text-[15px] leading-snug text-ink/80">
-                Drop the patch here or press Attach patch to preview the stitch plan.
+                Drop the fix here or press Attach fix to preview the stitch plan.
               </p>
             </div>
           ) : (
@@ -515,7 +515,7 @@ export function SealWorkbench({
             }}
             disabled={stitched}
           >
-            Stitch patch
+            Stitch fix
           </Button>
           <Button
             tone="paper"
@@ -601,7 +601,7 @@ export function SealWorkbench({
               photo="atelier-mended-seam"
               slot="thumb"
               sizes="64px"
-              alt="Macro view of apricot stitches securing a cream linen patch"
+              alt="Macro view of apricot stitches securing a cream linen swatch"
               className="h-11 w-16 object-cover"
             />
           </div>

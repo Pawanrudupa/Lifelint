@@ -12,7 +12,7 @@ export const STORY_CHAPTERS: ChapterItem[] = [
   { id: "chapter-tangle", label: "tangle" },
   { id: "chapter-roller", label: "roller" },
   { id: "chapter-pattern", label: "pattern" },
-  { id: "chapter-patch", label: "patch" },
+  { id: "chapter-patch", label: "fix" },
   { id: "chapter-seal", label: "seal" },
   { id: "chapter-proof", label: "proof" },
   { id: "chapter-safety", label: "safety" },

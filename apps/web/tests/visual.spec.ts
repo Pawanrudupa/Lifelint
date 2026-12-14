@@ -43,7 +43,7 @@ test.describe("Lifelint visual regression snapshots", () => {
     }
 
     await page.locator("#chapter-patch").scrollIntoViewIfNeeded();
-    await page.getByRole("button", { name: "Attach patch" }).click();
+    await page.getByRole("button", { name: "Attach fix" }).click();
     if (compare) {
       await expect(page.locator("#chapter-patch")).toHaveScreenshot(
         "desktop-ch4-patch-attached.png",

@@ -23,14 +23,17 @@ export function TopAtelierBar({
   const tickerItems = [
     "LIFELINT · YOUR LIFE, LINTED",
     `SAMPLE WEEK · ${violationCount} COMMITMENT SNAGS · SCORE ${score}`,
-    "PATCHES TESTED ON A COPY OF YOUR WEEK",
+    "FIXES TESTED ON A COPY OF YOUR WEEK",
     "SENDS WAIT 20 SECONDS · EVERY MERGE HAS A SEAM RIPPER",
   ];
 
   return (
     <>
-      {/* Top announcement ribbon */}
-      <div className="marquee-wrap w-full overflow-hidden border-b-2 border-ink bg-ink py-1.5 text-paper">
+      {/* Top announcement ribbon (decorative copy; facts are inside main) */}
+      <div
+        aria-hidden="true"
+        className="marquee-wrap w-full overflow-hidden border-b-2 border-ink bg-ink py-1.5 text-paper"
+      >
         <div className="marquee-top-track items-center gap-6 px-3 font-mono text-xs uppercase tracking-[0.11em] motion-reduce:w-full motion-reduce:flex-wrap motion-reduce:justify-center motion-reduce:gap-x-5 motion-reduce:gap-y-1">
           {[...tickerItems, ...tickerItems].map((item, idx) => {
             const isDuplicate = idx >= tickerItems.length;

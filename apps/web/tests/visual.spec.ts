@@ -102,6 +102,14 @@ test.describe("Lifelint visual regression snapshots", () => {
       });
     }
 
+    const footer = page.locator("#landing-footer");
+    await footer.scrollIntoViewIfNeeded();
+    if (compare) {
+      await expect(footer).toHaveScreenshot("desktop-footer-1440.png", {
+        maxDiffPixelRatio: 0.02,
+      });
+    }
+
     await page.goto("/missing-thread-404", { waitUntil: "networkidle" });
     if (compare) {
       await expect(page).toHaveScreenshot("desktop-404.png", { maxDiffPixelRatio: 0.02 });

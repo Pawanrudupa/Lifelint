@@ -113,7 +113,8 @@ export function JourneyTrack({
   const [patchAttached, setPatchAttached] = useState(false);
   const [sealStitched, setSealStitched] = useState(true);
   const [sealUserLocked, setSealUserLocked] = useState(false);
-  const [liveToast, setLiveToast] = useState<string | null>(null);
+  const [liveAnnouncement, setLiveAnnouncement] = useState<string | null>(null);
+  const [visualToast, setVisualToast] = useState<{ chapter: number; message: string } | null>(null);
 
   const rollerLockedRef = useRef(false);
   const sealLockedRef = useRef(false);
@@ -134,12 +135,41 @@ export function JourneyTrack({
     };
   }, []);
 
-  const announce = (msg: string) => {
-    setLiveToast(msg);
+  useEffect(() => {
+    if (visualToast !== null && activeChapter !== visualToast.chapter) {
+      setVisualToast(null);
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = null;
+      }
+    }
+  }, [activeChapter, visualToast]);
+
+  useEffect(() => {
+    if (visualToast === null) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setVisualToast(null);
+        if (toastTimerRef.current !== null) {
+          window.clearTimeout(toastTimerRef.current);
+          toastTimerRef.current = null;
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [visualToast]);
+
+  const announce = (msg: string, chapter: number) => {
+    setLiveAnnouncement(msg);
+    setVisualToast({ chapter, message: msg });
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
     }
-    toastTimerRef.current = window.setTimeout(() => setLiveToast(null), 3600);
+    toastTimerRef.current = window.setTimeout(() => {
+      setVisualToast(null);
+      toastTimerRef.current = null;
+    }, 6000);
   };
 
   const highViolations = loom.violations.filter((v) => v.severity === "high");
@@ -772,8 +802,18 @@ export function JourneyTrack({
                       setRollerUserLocked(true);
                       setRollerProgress(next);
                     }}
-                    onAnnounce={announce}
+                    onAnnounce={(msg) => announce(msg, 1)}
                   />
+                  <div
+                    data-journey-toast-slot="1"
+                    className="mt-3 flex min-h-[42px] items-center justify-end"
+                  >
+                    <Toast
+                      live={false}
+                      tone="healed"
+                      message={visualToast?.chapter === 1 ? visualToast.message : null}
+                    />
+                  </div>
                 </div>
               </div>
             </ChapterShell>
@@ -823,8 +863,18 @@ export function JourneyTrack({
                     patch={primaryPatch}
                     attached={patchAttached}
                     onAttachChange={setPatchAttached}
-                    onAnnounce={announce}
+                    onAnnounce={(msg) => announce(msg, 3)}
                   />
+                  <div
+                    data-journey-toast-slot="3"
+                    className="mt-3 flex min-h-[42px] items-center justify-end"
+                  >
+                    <Toast
+                      live={false}
+                      tone="healed"
+                      message={visualToast?.chapter === 3 ? visualToast.message : null}
+                    />
+                  </div>
                 </div>
               </div>
             </ChapterShell>
@@ -854,8 +904,18 @@ export function JourneyTrack({
                       setSealUserLocked(true);
                       setSealStitched(next);
                     }}
-                    onAnnounce={announce}
+                    onAnnounce={(msg) => announce(msg, 4)}
                   />
+                  <div
+                    data-journey-toast-slot="4"
+                    className="mt-3 flex min-h-[42px] items-center justify-end"
+                  >
+                    <Toast
+                      live={false}
+                      tone="healed"
+                      message={visualToast?.chapter === 4 ? visualToast.message : null}
+                    />
+                  </div>
                 </div>
               </div>
             </ChapterShell>
@@ -935,9 +995,9 @@ export function JourneyTrack({
           </div>
         </ChapterShell>
 
-        {/* Polite aria-live toast for interactive workbench changes (inside main landmark) */}
-        <div className="pointer-events-none fixed bottom-4 right-4 z-40 max-w-[calc(100vw-2rem)]">
-          <Toast message={liveToast} tone="healed" />
+        {/* Single polite aria-live announcement path for interactive workbench changes (inside main) */}
+        <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+          {liveAnnouncement ?? ""}
         </div>
       </main>
 

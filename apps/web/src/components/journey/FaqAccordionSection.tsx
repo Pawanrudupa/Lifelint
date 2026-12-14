@@ -34,9 +34,9 @@ export function FaqAccordionSection() {
             const isOpen = Boolean(openIds[item.id]);
             const buttonId = `faq-trigger-${item.id}`;
             const panelId = `faq-panel-${item.id}`;
-            const hasPlanned = item.capabilityIds.some(
-              (capId) => LANDING_CAPABILITIES[capId].status === "planned"
-            );
+            const hasPlanned =
+              item.showQuestionTag !== false &&
+              item.capabilityIds.some((capId) => LANDING_CAPABILITIES[capId].status === "planned");
 
             return (
               <div key={item.id}>

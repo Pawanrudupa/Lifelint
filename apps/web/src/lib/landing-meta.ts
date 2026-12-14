@@ -120,6 +120,48 @@ export function capabilityStatusTag(status: CapabilityStatus): "Works today" | "
   return status === "works" ? "Works today" : "Planned";
 }
 
+export function deriveSectionCapabilityStatus(capabilityIds: readonly LandingCapabilityId[]): {
+  status: CapabilityStatus;
+  label: "Planned" | "Today: sample week" | "Works today";
+} {
+  if (capabilityIds.length === 0) {
+    return { status: "works", label: "Today: sample week" };
+  }
+  const hasWorks = capabilityIds.some((id) => LANDING_CAPABILITIES[id].status === "works");
+  const hasPlanned = capabilityIds.some((id) => LANDING_CAPABILITIES[id].status === "planned");
+  if (!hasWorks) {
+    return { status: "planned", label: "Planned" };
+  }
+  if (hasPlanned) {
+    return { status: "works", label: "Today: sample week" };
+  }
+  return { status: "works", label: "Works today" };
+}
+
+export interface StoredLocalItemSpec {
+  id: string;
+  capabilityId: LandingCapabilityId;
+  text: string;
+}
+
+export const PRIVACY_STORED_PLANNED_ITEMS: readonly StoredLocalItemSpec[] = [
+  {
+    id: "stored-facts",
+    capabilityId: "body_encryption_retention",
+    text: "Planned: extracted facts, short quotes (up to 160 characters), and message details stay local once live account sync arrives.",
+  },
+  {
+    id: "body-retention",
+    capabilityId: "body_encryption_retention",
+    text: "Planned: message bodies are encrypted at rest and deleted after a retention period you choose.",
+  },
+  {
+    id: "local-passcode",
+    capabilityId: "local_passcode_lock",
+    text: "Planned: an optional local passcode protects access when you share a computer.",
+  },
+] as const;
+
 export interface PrivacyModeSpec {
   id: "hosted" | "local" | "heuristics";
   capabilityId: LandingCapabilityId;
@@ -215,6 +257,7 @@ export interface FaqItem {
   id: string;
   question: string;
   capabilityIds: readonly LandingCapabilityId[];
+  showQuestionTag?: boolean;
   answer: string;
   includeRepoLinks?: boolean;
 }
@@ -222,17 +265,19 @@ export interface FaqItem {
 export const FAQ_ITEMS: readonly FaqItem[] = [
   {
     id: "data-safe-today",
-    question: "Is my data safe today?",
+    question: "Is my data safe?",
     capabilityIds: ["sandbox_sample_week", "body_encryption_retention", "local_passcode_lock"],
+    showQuestionTag: false,
     answer:
-      "Today Lifelint runs on a sample week, so none of your real emails or events are read yet. Once live accounts arrive, Lifelint keeps extracted facts, short quotes (up to 160 characters), and message details; message bodies encrypted at rest with a retention timer and an optional local passcode lock are Planned.",
+      "Today Lifelint only runs on a sample week; nothing from your real accounts is connected yet. Planned safeguards for when live accounts arrive: extracted facts, short quotes (up to 160 characters), and message details stay local (Planned), message bodies are encrypted at rest and deleted after a retention period you set (Planned), and an optional local passcode locks shared machines (Planned).",
   },
   {
     id: "send-by-itself",
     question: "Does it send email by itself?",
-    capabilityIds: ["sandbox_sample_week"],
+    capabilityIds: ["sandbox_sample_week", "live_google_sync"],
+    showQuestionTag: false,
     answer:
-      "No. Outgoing replies require your approval on the fix first, and then wait through a pause of 20 seconds by default so you can cancel with one click. After those 20 seconds finish, a sent reply cannot be recalled.",
+      "No. Today, sends are simulated in the sandbox and no real message is sent. With live mail (Planned), outgoing email requires your approval on the fix first and then waits 20 seconds by default so you can cancel before delivery. Once that pause ends, a sent message cannot be recalled.",
   },
   {
     id: "what-model-sees",

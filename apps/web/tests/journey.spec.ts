@@ -982,12 +982,85 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
       )
     ).toBeVisible();
 
+    // Privacy section header tag matches registry ("Planned"), never "WORKS TODAY", and uses zero crimson/green
+    await expect(privacy.locator(".care-label")).toHaveText("Planned");
+    await expect(privacy.getByText(/works today/i)).toHaveCount(0);
+
     // All three modes exist in the visual diagram AND carry visible "Planned" badges
     for (const mode of ["Hosted model", "Local model", "Heuristics only"]) {
       await expect(privacy.getByRole("heading", { name: mode })).toBeVisible();
     }
-    expect(await privacy.getByText("Planned", { exact: true }).count()).toBeGreaterThanOrEqual(4);
+    expect(await privacy.getByText("Planned", { exact: true }).count()).toBeGreaterThanOrEqual(6);
     await expect(privacy.locator("svg").first()).toBeVisible();
+
+    // Helper checking every rendered text node inside #privacy-flow has effective size >= 12px and no crimson/green
+    const assertPrivacyDiagramMetrics = async (label: string) => {
+      const result = await page.evaluate(() => {
+        const root = document.getElementById("privacy-flow");
+        if (!root)
+          return { minSize: 0, violations: ["missing #privacy-flow"], colors: [] as string[] };
+        const violations: string[] = [];
+        let minSize = Infinity;
+
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        let node = walker.nextNode();
+        while (node) {
+          if (node.nodeValue && node.nodeValue.trim().length > 0 && node.parentElement) {
+            const el = node.parentElement;
+            const style = getComputedStyle(el);
+            const rawFontSize = parseFloat(style.fontSize);
+            let svgScale = 1;
+            const svg = el.closest("svg");
+            if (svg) {
+              const vbWidth = svg.viewBox?.baseVal?.width;
+              const rectWidth = svg.getBoundingClientRect().width;
+              if (vbWidth && rectWidth) {
+                svgScale = rectWidth / vbWidth;
+              }
+            }
+            const effectiveSize = rawFontSize * svgScale;
+            if (effectiveSize < minSize) minSize = effectiveSize;
+            if (effectiveSize < 11.9) {
+              violations.push(`${node.nodeValue.trim()} (${effectiveSize.toFixed(1)}px)`);
+            }
+          }
+          node = walker.nextNode();
+        }
+
+        const forbiddenColors: string[] = [];
+        for (const el of root.querySelectorAll("*")) {
+          const s = getComputedStyle(el);
+          for (const prop of [s.color, s.backgroundColor, s.borderColor, s.stroke, s.fill]) {
+            if (
+              prop &&
+              (prop.includes("179, 18, 63") ||
+                prop.includes("35, 120, 87") ||
+                prop.includes("230, 244, 238"))
+            ) {
+              forbiddenColors.push(`${el.tagName}:${prop}`);
+            }
+          }
+        }
+
+        return {
+          minSize: minSize === Infinity ? 0 : Math.round(minSize * 10) / 10,
+          violations,
+          colors: forbiddenColors,
+        };
+      });
+      expect(result.violations, `Sub-12px text at ${label}`).toEqual([]);
+      expect(result.minSize, `Minimum font size at ${label}`).toBeGreaterThanOrEqual(11.9);
+      expect(result.colors, `Forbidden crimson/green palette in ${label}`).toEqual([]);
+    };
+
+    await assertPrivacyDiagramMetrics("1440px");
+
+    // Simplified stored-locally sentence + 3 tagged planned bullets
+    await expect(
+      privacy.getByText(
+        "Today, sample week data lives in your local store while live account storage is built."
+      )
+    ).toBeVisible();
 
     // Ordered text equivalent carries the same information in plain words
     const orderedList = privacy.getByRole("list", {
@@ -1000,9 +1073,24 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     await expect(orderedList).toContainText("stays on your machine");
     await expect(orderedList).toContainText("no language model at all");
 
-    // 390px layout check
+    // 390px layout check: three mode cards stack vertically, effective text >= 12px, zero horizontal overflow
     await page.setViewportSize({ width: 390, height: 844 });
     await privacy.scrollIntoViewIfNeeded();
+    await assertPrivacyDiagramMetrics("390px");
+
+    const modeBoxes = await Promise.all([
+      privacy.locator("[data-privacy-mode-card='hosted']").boundingBox(),
+      privacy.locator("[data-privacy-mode-card='local']").boundingBox(),
+      privacy.locator("[data-privacy-mode-card='heuristics']").boundingBox(),
+    ]);
+    expect(modeBoxes[0]).not.toBeNull();
+    expect(modeBoxes[1]).not.toBeNull();
+    expect(modeBoxes[2]).not.toBeNull();
+    if (modeBoxes[0] && modeBoxes[1] && modeBoxes[2]) {
+      expect(modeBoxes[1].y).toBeGreaterThanOrEqual(modeBoxes[0].y + modeBoxes[0].height - 1);
+      expect(modeBoxes[2].y).toBeGreaterThanOrEqual(modeBoxes[1].y + modeBoxes[1].height - 1);
+    }
+
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth
     );
@@ -1066,16 +1154,29 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     const buttons = faq.locator("button[aria-expanded]");
     await expect(buttons).toHaveCount(8);
 
+    // Question 1 is "Is my data safe?" without a Planned tag on the question itself,
+    // and its answer opens with today's sample-week fact + Planned tags on future safeguards
+    await expect(buttons.first()).toContainText("Is my data safe?");
+    await expect(buttons.first().getByText("Planned")).toHaveCount(0);
+
     // Content present in DOM even when collapsed
     const firstPanelId = await buttons.first().getAttribute("aria-controls");
     expect(firstPanelId).toBeTruthy();
     const firstPanel = page.locator(`#${firstPanelId}`);
     expect((await firstPanel.textContent())?.trim().length).toBeGreaterThan(20);
+    expect(await firstPanel.textContent()).toContain("only runs on a sample week");
 
-    // Mouse toggle
+    // Mouse toggle Q1 & Q2 ("Does it send email by itself?")
     await buttons.first().click();
     await expect(buttons.first()).toHaveAttribute("aria-expanded", "true");
     await expect(firstPanel).toBeVisible();
+
+    await buttons.nth(1).click();
+    const sendPanelId = await buttons.nth(1).getAttribute("aria-controls");
+    const sendPanel = page.locator(`#${sendPanelId}`);
+    await expect(sendPanel).toContainText("simulated in the sandbox and no real message is sent");
+    await expect(sendPanel).toContainText("With live mail (Planned)");
+    await expect(sendPanel).toContainText("20 seconds by default");
 
     // Keyboard toggle on question 5 (open source + GitHub/MIT links)
     const repoQuestionBtn = buttons.nth(4);
@@ -1125,6 +1226,92 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     await reducedBtn.click();
     await expect(reducedBtn).toHaveAttribute("aria-expanded", "true");
     await reducedContext.close();
+  });
+
+  test("Chapter 4 workbench toast stays visual-only, never intersects section text, and clears on leaving the chapter", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/", { waitUntil: "networkidle" });
+    await waitForHeroSettled(page);
+
+    // Jump to Chapter 4 and trigger Attach fix
+    await jumpAndWaitForChapter(page, "Jump to chapter 4: fix", /fix/i, "#chapter-patch");
+    await page.locator("#chapter-patch").getByRole("button", { name: "Attach fix" }).click();
+
+    // Only one live status region for workbenches exists and the visible toast is visual-only
+    await expect(page.locator('main > [role="status"][aria-live="polite"]')).toHaveCount(1);
+    const visualToastSlot = page.locator("[data-journey-toast-slot='3']");
+    await expect(visualToastSlot.locator('[role="status"], [aria-live]')).toHaveCount(0);
+    await expect(visualToastSlot).toContainText("Sample figures. Tested on a copy of your week");
+
+    // Check toast bounding box does not intersect any text element in #chapter-patch
+    const initialIntersections = await page.evaluate(() => {
+      const slot = document.querySelector("[data-journey-toast-slot='3'] > div");
+      if (!slot) return [] as string[];
+      const sr = slot.getBoundingClientRect();
+      if (sr.width === 0 || sr.height === 0) return [] as string[];
+      const hits: string[] = [];
+      for (const el of document.querySelectorAll(
+        "#chapter-patch p, #chapter-patch h2, #chapter-patch span, #chapter-patch a, #chapter-patch button"
+      )) {
+        if (slot.contains(el)) continue;
+        const r = el.getBoundingClientRect();
+        if (r.width === 0 || r.height === 0) continue;
+        const overlapX = r.left < sr.right - 1 && r.right > sr.left + 1;
+        const overlapY = r.top < sr.bottom - 1 && r.bottom > sr.top + 1;
+        if (overlapX && overlapY) {
+          hits.push(el.textContent?.trim().slice(0, 40) ?? el.tagName);
+        }
+      }
+      return hits;
+    });
+    expect(initialIntersections).toEqual([]);
+
+    // Scroll through every remaining landing section: leaving Chapter 4 clears the visual toast cleanly
+    for (const sel of [
+      "#chapter-proof",
+      "#chapter-safety",
+      "#privacy-flow",
+      "#compare-tools",
+      "#faq",
+      "#chapter-begin",
+    ]) {
+      await page.locator(sel).scrollIntoViewIfNeeded();
+      await expect
+        .poll(() =>
+          page.evaluate((sectionSelector) => {
+            const toasts = Array.from(document.querySelectorAll("[data-journey-toast-slot] > div"));
+            const sec = document.querySelector(sectionSelector);
+            if (!sec) return 0;
+            let collisions = 0;
+            const textNodes = sec.querySelectorAll(
+              "p, h1, h2, h3, h4, li, span, a, button, td, th, label, dt, dd"
+            );
+            for (const toast of toasts) {
+              const tr = toast.getBoundingClientRect();
+              if (tr.width <= 1 || tr.height <= 1) continue;
+              for (const node of textNodes) {
+                if (toast.contains(node)) continue;
+                const nr = node.getBoundingClientRect();
+                if (nr.width <= 1 || nr.height <= 1) continue;
+                if (
+                  nr.left < tr.right - 1 &&
+                  nr.right > tr.left + 1 &&
+                  nr.top < tr.bottom - 1 &&
+                  nr.bottom > tr.top + 1
+                ) {
+                  collisions += 1;
+                }
+              }
+            }
+            return collisions;
+          }, sel)
+        )
+        .toBe(0);
+    }
+
+    await expect(visualToastSlot).toBeEmpty();
   });
 
   test("4x CPU throttling keeps ThreadCanvas and scroll responsive", async ({ page, context }) => {

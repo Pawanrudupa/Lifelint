@@ -13,6 +13,7 @@ import {
   LANDING_STATUS_STRIP,
   PRIVACY_MODES,
   capabilityStatusTag,
+  deriveSectionCapabilityStatus,
 } from "@/lib/landing-meta";
 
 const BANNED_JARGON = /\b(demo|patch|patches|patched|patching|SagaExecutor|MCP|extractor|HTTP_)\b/i;
@@ -44,6 +45,19 @@ describe("landing metadata and footer", () => {
   it("requires every planned capability in registry, comparison table, privacy diagram, and FAQ to carry a visible Planned tag", () => {
     expect(capabilityStatusTag("works")).toBe("Works today");
     expect(capabilityStatusTag("planned")).toBe("Planned");
+
+    // A section whose items are all planned must never derive a "works" section tag
+    const allPlannedResult = deriveSectionCapabilityStatus([
+      "hosted_model_mode",
+      "local_model_mode",
+      "heuristics_only_mode",
+    ]);
+    expect(allPlannedResult.status).toBe("planned");
+    expect(allPlannedResult.label).toBe("Planned");
+
+    const mixedResult = deriveSectionCapabilityStatus(["sandbox_sample_week", "live_google_sync"]);
+    expect(mixedResult.status).toBe("works");
+    expect(mixedResult.label).toBe("Today: sample week");
 
     for (const cap of Object.values(LANDING_CAPABILITIES)) {
       if (cap.status === "planned") {
@@ -85,7 +99,7 @@ describe("landing metadata and footer", () => {
     }
   });
 
-  it("renders PrivacySection, ComparisonTableSection, and FaqAccordionSection without banned terms or absolutes", () => {
+  it("renders PrivacySection, ComparisonTableSection, and FaqAccordionSection accurately without banned terms, absolutes, crimson/green colors, or wrong header tags", () => {
     const privacyHtml = renderToStaticMarkup(React.createElement(PrivacySection));
     const tableHtml = renderToStaticMarkup(React.createElement(ComparisonTableSection));
     const faqHtml = renderToStaticMarkup(React.createElement(FaqAccordionSection));
@@ -99,11 +113,22 @@ describe("landing metadata and footer", () => {
       expect(html, `${label} contains banned absolute phrasing`).not.toMatch(BANNED_ABSOLUTES);
     }
 
+    // Privacy section header tag reflects Planned (never "Works today"), has no crimson/green, and avoids duplicate stored text
     expect(privacyHtml).toContain("Today Lifelint runs on a sample week.");
-    expect(privacyHtml.match(/Planned/g)?.length ?? 0).toBeGreaterThanOrEqual(4);
+    expect(privacyHtml).not.toContain("Works today");
+    expect(privacyHtml).not.toMatch(/snag|healed|#b3123f|#237857|#e6f4ee/i);
+    expect(privacyHtml).toContain("Today, sample week data lives in your local store");
+    expect(privacyHtml.match(/Planned/g)?.length ?? 0).toBeGreaterThanOrEqual(6);
+
     expect(tableHtml).toContain("20 seconds by default");
     expect(tableHtml).toContain("Not yet (Planned)");
-    expect(faqHtml).toContain("Frequently asked questions");
+
+    // FAQ question 1 & 2 rules
+    expect(faqHtml).toContain("Is my data safe?");
+    expect(faqHtml).not.toContain("Is my data safe today?");
+    expect(faqHtml).toContain("simulated in the sandbox and no real message is sent");
+    expect(faqHtml).toContain("With live mail (Planned)");
+    expect(faqHtml).toContain("20 seconds by default");
     expect(faqHtml.match(/aria-expanded=/g)?.length ?? 0).toBe(8);
   });
 });

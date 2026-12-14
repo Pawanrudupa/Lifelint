@@ -1,11 +1,12 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
 import type { ChangeSet, LoomResponse } from "@contracts/types";
-import type { SampledEvalSummary } from "@/lib/types";
+import type { SampledEvalSummary, SampledPatchPreviewResponse } from "@/lib/types";
 import { AtelierBackdrop } from "@/components/AtelierBackdrop";
 import { Marquee } from "@/components/Marquee";
 import { PinkingDivider } from "@/components/RisoIllustrations";
@@ -35,6 +36,13 @@ import {
 } from "./WorkbenchScenes";
 
 gsap.registerPlugin(ScrollTrigger);
+
+const SeeASnagSection = dynamic(() =>
+  import("./SeeASnagSection").then((mod) => mod.SeeASnagSection)
+);
+const WeekCompareSection = dynamic(() =>
+  import("./WeekCompareSection").then((mod) => mod.WeekCompareSection)
+);
 
 const NUMBER_WORDS: Record<number, string> = {
   0: "Zero",
@@ -70,10 +78,16 @@ function formatCanvasTime(iso: string | null): string {
 interface JourneyTrackProps {
   loom: LoomResponse;
   primaryPatch: ChangeSet;
+  primaryPreview: SampledPatchPreviewResponse;
   evalSummary: SampledEvalSummary;
 }
 
-export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackProps) {
+export function JourneyTrack({
+  loom,
+  primaryPatch,
+  primaryPreview,
+  evalSummary,
+}: JourneyTrackProps) {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const trackWrapperRef = useRef<HTMLDivElement | null>(null);
   const trackInnerRef = useRef<HTMLDivElement | null>(null);
@@ -689,6 +703,8 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
           </div>
         </ChapterShell>
 
+        <SeeASnagSection />
+
         <PinkingDivider seed={23} />
 
         {/* Chapters 2-5: Desktop pinned horizontal track; Mobile & reduced-motion vertical stack */}
@@ -853,6 +869,8 @@ export function JourneyTrack({ loom, primaryPatch, evalSummary }: JourneyTrackPr
 
         {/* Editorial studio flat-lay triptych with 9-piece shatter scroll & 3D flip */}
         <AtelierCraftStrip />
+
+        <WeekCompareSection preview={primaryPreview} />
 
         {/* Safety boundary comparison panel */}
         <SafetyBoundarySection />

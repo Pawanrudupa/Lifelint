@@ -2188,6 +2188,10 @@ export function getFixturePrimaryPatch(): ChangeSet {
   return clone(patchFixture as ChangeSet);
 }
 
+export async function getFixturePrimaryPatchPreview(): Promise<SampledPatchPreviewResponse> {
+  return new FixtureClient({ latencyMs: 0, initialScanned: true }).getPatchPreview("p_001");
+}
+
 export function getFixturePatches(): ChangeSet[] {
   return clone(patchesFixture as ChangeSet[]);
 }

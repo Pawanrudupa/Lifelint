@@ -24,35 +24,35 @@ test.describe("Lifelint visual regression snapshots", () => {
     await page.evaluate(() => document.fonts?.ready);
 
     if (compare) {
-      await expect(page).toHaveScreenshot("desktop-hero-1440.png", { maxDiffPixelRatio: 0.02 });
+      await expect(page).toHaveScreenshot("desktop-hero-1440.png", { maxDiffPixelRatio: 0.01 });
     }
 
     const ledger = page.locator('section[aria-label="Sample week ledger"]');
     await ledger.scrollIntoViewIfNeeded();
     if (compare) {
       await expect(ledger).toHaveScreenshot("desktop-ledger-1440.png", {
-        maxDiffPixelRatio: 0.02,
+        maxDiffPixelRatio: 0.01,
       });
     }
 
     await page.locator("#chapter-tangle").scrollIntoViewIfNeeded();
     if (compare) {
       await expect(page.locator("#chapter-tangle")).toHaveScreenshot("desktop-ch1-tangle.png", {
-        maxDiffPixelRatio: 0.02,
+        maxDiffPixelRatio: 0.01,
       });
     }
 
     await page.locator("#see-a-snag").scrollIntoViewIfNeeded();
     if (compare) {
       await expect(page.locator("#see-a-snag")).toHaveScreenshot("desktop-see-snag-1440.png", {
-        maxDiffPixelRatio: 0.02,
+        maxDiffPixelRatio: 0.01,
       });
     }
 
     await page.locator("#chapter-proof").scrollIntoViewIfNeeded();
     if (compare) {
       await expect(page.locator("#chapter-proof")).toHaveScreenshot("desktop-ch6-proof.png", {
-        maxDiffPixelRatio: 0.02,
+        maxDiffPixelRatio: 0.01,
       });
     }
 
@@ -72,7 +72,7 @@ test.describe("Lifelint visual regression snapshots", () => {
       .toBe(true);
     if (compare) {
       await expect(craftStrip).toHaveScreenshot("desktop-craft-strip.png", {
-        maxDiffPixelRatio: 0.02,
+        maxDiffPixelRatio: 0.01,
       });
     }
 
@@ -80,8 +80,24 @@ test.describe("Lifelint visual regression snapshots", () => {
     if (compare) {
       await expect(page.locator("#compare-week")).toHaveScreenshot(
         "desktop-week-compare-1440.png",
-        { maxDiffPixelRatio: 0.02 }
+        { maxDiffPixelRatio: 0.01 }
       );
+    }
+
+    const productPreview = page.locator("#product-preview");
+    await productPreview.scrollIntoViewIfNeeded();
+    await expect
+      .poll(() =>
+        productPreview
+          .locator("picture img")
+          .first()
+          .evaluate((el) => (el as HTMLImageElement).naturalWidth)
+      )
+      .toBeGreaterThan(0);
+    if (compare) {
+      await expect(productPreview).toHaveScreenshot("desktop-product-preview-1440.png", {
+        maxDiffPixelRatio: 0.01,
+      });
     }
 
     await page.locator("#chapter-patch").scrollIntoViewIfNeeded();
@@ -90,7 +106,7 @@ test.describe("Lifelint visual regression snapshots", () => {
     if (compare) {
       await expect(page.locator("#chapter-patch")).toHaveScreenshot(
         "desktop-ch4-patch-attached.png",
-        { maxDiffPixelRatio: 0.02 }
+        { maxDiffPixelRatio: 0.01 }
       );
     }
 
@@ -108,7 +124,7 @@ test.describe("Lifelint visual regression snapshots", () => {
       .not.toBe("none");
     if (compare) {
       await expect(craftStrip).toHaveScreenshot("desktop-craft-flipped.png", {
-        maxDiffPixelRatio: 0.02,
+        maxDiffPixelRatio: 0.01,
       });
     }
 
@@ -116,7 +132,7 @@ test.describe("Lifelint visual regression snapshots", () => {
     await safety.scrollIntoViewIfNeeded();
     if (compare) {
       await expect(safety).toHaveScreenshot("desktop-safety-1440.png", {
-        maxDiffPixelRatio: 0.02,
+        maxDiffPixelRatio: 0.01,
       });
     }
 
@@ -124,7 +140,7 @@ test.describe("Lifelint visual regression snapshots", () => {
     await privacy.scrollIntoViewIfNeeded();
     if (compare) {
       await expect(privacy).toHaveScreenshot("desktop-privacy-1440.png", {
-        maxDiffPixelRatio: 0.02,
+        maxDiffPixelRatio: 0.01,
       });
     }
 
@@ -132,7 +148,7 @@ test.describe("Lifelint visual regression snapshots", () => {
     await compareTools.scrollIntoViewIfNeeded();
     if (compare) {
       await expect(compareTools).toHaveScreenshot("desktop-comparison-1440.png", {
-        maxDiffPixelRatio: 0.02,
+        maxDiffPixelRatio: 0.01,
       });
     }
 
@@ -140,7 +156,7 @@ test.describe("Lifelint visual regression snapshots", () => {
     await faq.scrollIntoViewIfNeeded();
     if (compare) {
       await expect(faq).toHaveScreenshot("desktop-faq-1440.png", {
-        maxDiffPixelRatio: 0.02,
+        maxDiffPixelRatio: 0.01,
       });
     }
 
@@ -148,13 +164,13 @@ test.describe("Lifelint visual regression snapshots", () => {
     await footer.scrollIntoViewIfNeeded();
     if (compare) {
       await expect(footer).toHaveScreenshot("desktop-footer-1440.png", {
-        maxDiffPixelRatio: 0.02,
+        maxDiffPixelRatio: 0.01,
       });
     }
 
     await page.goto("/missing-thread-404", { waitUntil: "networkidle" });
     if (compare) {
-      await expect(page).toHaveScreenshot("desktop-404.png", { maxDiffPixelRatio: 0.02 });
+      await expect(page).toHaveScreenshot("desktop-404.png", { maxDiffPixelRatio: 0.01 });
     }
 
     await context.close();
@@ -175,7 +191,7 @@ test.describe("Lifelint visual regression snapshots", () => {
     await page.evaluate(() => document.fonts?.ready);
 
     if (compare) {
-      await expect(page).toHaveScreenshot("mobile-hero-390.png", { maxDiffPixelRatio: 0.02 });
+      await expect(page).toHaveScreenshot("mobile-hero-390.png", { maxDiffPixelRatio: 0.01 });
     }
     await context.close();
   });
@@ -196,7 +212,7 @@ test.describe("Lifelint visual regression snapshots", () => {
     await page.evaluate(() => document.fonts?.ready);
 
     if (compare) {
-      await expect(page).toHaveScreenshot("desktop-app-loom-1440.png", { maxDiffPixelRatio: 0.02 });
+      await expect(page).toHaveScreenshot("desktop-app-loom-1440.png", { maxDiffPixelRatio: 0.01 });
     }
     await context.close();
   });
@@ -226,7 +242,7 @@ test.describe("Lifelint visual regression snapshots", () => {
 
     if (compare) {
       await expect(page).toHaveScreenshot("desktop-app-loom-scanned-1440.png", {
-        maxDiffPixelRatio: 0.02,
+        maxDiffPixelRatio: 0.01,
       });
     }
     await context.close();
@@ -258,7 +274,7 @@ test.describe("Lifelint visual regression snapshots", () => {
 
     if (compare) {
       await expect(page).toHaveScreenshot("desktop-app-patch-p001-1440.png", {
-        maxDiffPixelRatio: 0.02,
+        maxDiffPixelRatio: 0.01,
       });
     }
 
@@ -268,7 +284,7 @@ test.describe("Lifelint visual regression snapshots", () => {
 
     if (compare) {
       await expect(page).toHaveScreenshot("desktop-app-patch-edit-dialog-1440.png", {
-        maxDiffPixelRatio: 0.02,
+        maxDiffPixelRatio: 0.01,
       });
     }
 
@@ -288,7 +304,7 @@ test.describe("Lifelint visual regression snapshots", () => {
 
     if (compare) {
       await expect(page).toHaveScreenshot("desktop-app-patch-merged-1440.png", {
-        maxDiffPixelRatio: 0.02,
+        maxDiffPixelRatio: 0.01,
       });
     }
     await context.close();
@@ -333,7 +349,7 @@ test.describe("Lifelint visual regression snapshots", () => {
 
     if (compare) {
       await expect(page).toHaveScreenshot("desktop-app-patch-rejected-1440.png", {
-        maxDiffPixelRatio: 0.02,
+        maxDiffPixelRatio: 0.01,
       });
     }
     await context.close();
@@ -362,7 +378,7 @@ test.describe("Lifelint visual regression snapshots", () => {
 
     if (compare) {
       await expect(page).toHaveScreenshot("desktop-app-audit-1440.png", {
-        maxDiffPixelRatio: 0.02,
+        maxDiffPixelRatio: 0.01,
       });
     }
     await context.close();
@@ -390,7 +406,7 @@ test.describe("Lifelint visual regression snapshots", () => {
 
     if (compare) {
       await expect(page).toHaveScreenshot("desktop-app-empty-state-1440.png", {
-        maxDiffPixelRatio: 0.02,
+        maxDiffPixelRatio: 0.01,
       });
     }
     await context.close();
@@ -420,7 +436,7 @@ test.describe("Lifelint visual regression snapshots", () => {
 
     if (compare) {
       await expect(page).toHaveScreenshot("desktop-app-error-state-1440.png", {
-        maxDiffPixelRatio: 0.02,
+        maxDiffPixelRatio: 0.01,
       });
     }
     await context.setOffline(false);

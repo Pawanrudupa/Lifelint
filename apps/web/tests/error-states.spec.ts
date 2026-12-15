@@ -147,6 +147,47 @@ async function installFixtureApiRoutes(page: Page, state: MockApiState): Promise
       return json(settingsFixture);
     }
 
+    if (method === "PUT" && pathname === "/api/settings") {
+      const body = (req.postDataJSON() ?? {}) as {
+        timezone?: string;
+        horizonDays?: number;
+        mailLookbackDays?: number;
+        workingHours?: Record<string, unknown>;
+        rules?: Record<string, boolean>;
+        thresholds?: Record<string, number>;
+      };
+      return json({
+        ...settingsFixture,
+        timezone: body.timezone ?? settingsFixture.timezone,
+        horizonDays: body.horizonDays ?? settingsFixture.horizonDays,
+        mailLookbackDays: body.mailLookbackDays ?? settingsFixture.mailLookbackDays,
+        workingHours: {
+          ...settingsFixture.workingHours,
+          ...(body.workingHours ?? {}),
+        },
+        rules: {
+          ...settingsFixture.rules,
+          ...(body.rules ?? {}),
+        },
+        thresholds: {
+          ...settingsFixture.thresholds,
+          ...(body.thresholds ?? {}),
+        },
+        settingsVersion: 2,
+        rulesChanged: true,
+        supersededPatchIds: [],
+      });
+    }
+
+    if (method === "POST" && pathname === "/api/settings/reset") {
+      return json({
+        ...settingsFixture,
+        settingsVersion: 3,
+        rulesChanged: false,
+        supersededPatchIds: [],
+      });
+    }
+
     if (method === "GET" && pathname === "/api/violations") {
       return json(state.scanned ? violationsFixture : []);
     }
@@ -662,5 +703,48 @@ test.describe("Plain-language empty, loading, stale, and error states (route-moc
     await page.setViewportSize({ width: 390, height: 844 });
     await expectNoSeriousAxeViolations(page, "app-error-boundary @390");
     await assertLegibleAndNoOverflow(page);
+  });
+
+  test("Settings failed save (500) preserves form values, shows plain ErrorState, and retries cleanly", async ({
+    page,
+  }) => {
+    expectErrors(["500 (Internal Server Error)"]);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${webBaseUrl}/app/settings`, { waitUntil: "networkidle" });
+    await expect(page.getByTestId("settings-form")).toBeVisible({ timeout: 10_000 });
+
+    await page.getByTestId("settings-horizon-input").fill("21");
+    await page.getByTestId("rule-toggle-NO_OVERLAP").uncheck();
+
+    await page.route(`${MOCK_API_BASE}/api/settings`, async (route) => {
+      if (route.request().method() === "PUT") {
+        await route.fulfill({
+          status: 500,
+          headers: CORS_HEADERS,
+          contentType: "application/json",
+          body: JSON.stringify({ error: { code: "HTTP_500", message: "db error" } }),
+        });
+        return;
+      }
+      await route.fallback();
+    });
+
+    await page.getByTestId("settings-save-button").click();
+    const saveErr = page.getByTestId("settings-save-error");
+    await expect(saveErr).toBeVisible({ timeout: 10_000 });
+    await expect(saveErr).toContainText(
+      "Something went wrong on our side. Nothing was changed. Try again."
+    );
+    await assertNoLeakyPageText(page);
+    // Entered values remain intact after failed save
+    await expect(page.getByTestId("settings-horizon-input")).toHaveValue("21");
+    await expect(page.getByTestId("rule-toggle-NO_OVERLAP")).not.toBeChecked();
+
+    await page.unroute(`${MOCK_API_BASE}/api/settings`);
+    await page.getByTestId("settings-save-retry-button").click();
+    await expect(saveErr).toHaveCount(0, { timeout: 8000 });
+    await expect(page.getByTestId("settings-live-status")).toHaveText(
+      "Saved. Scan again to apply your new rules."
+    );
   });
 });

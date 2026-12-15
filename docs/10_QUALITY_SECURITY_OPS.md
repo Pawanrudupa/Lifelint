@@ -36,6 +36,7 @@ Every browser test uses the shared `apps/web/tests/fixtures.ts` guard (failing o
 | Seam-ripper undo, sent-mail lock, 409/recovery | `patch-undo.spec.ts` | `patch-merge-live.spec.ts` |
 | Trusted people display map (no leaked IDs or emails) | `people-names.spec.ts` | `patch-merge-live.spec.ts` |
 | Audit trail (sample vs `Chain verified.` vs SQLite tamper `Chain broken at entry N.`) | `audit-trail.spec.ts` (`sample`) | `patch-merge-live.spec.ts` (`verified` + `broken`) |
+| Settings (timezone, working hours, look-ahead, rule toggles, validation, reset, keyboard, `390`, axe) | `settings.spec.ts`, `error-states.spec.ts` (failed save) | `patch-merge-live.spec.ts` (live invariants + OR-Tools working hours) |
 | Offline banner, 404/409/500/slow states, partial loads, `/app/error.tsx` | `error-states.spec.ts` | Partial (409/error recovery) |
 | Golden path (`1440`, keyboard-only, reduced-motion, `390`) | `golden-path.spec.ts` | `patch-merge-live.spec.ts` (`1440` + `390` + tamper last) |
 | Axe WCAG A/AA sweep across all routes/states (`1440` & `390`) | `axe-sweep.spec.ts`, `error-states.spec.ts` | `patch-merge-live.spec.ts` (`audit` verified & broken) |

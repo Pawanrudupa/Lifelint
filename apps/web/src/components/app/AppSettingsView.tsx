@@ -622,7 +622,7 @@ export function AppSettingsView() {
                             tone="paper"
                             size="sm"
                             data-testid={`hours-${wd}-copy-weekdays`}
-                            aria-label={`Copy ${label} hours to all weekdays`}
+                            aria-label={`Copy to weekdays from ${label}`}
                             onClick={() => handleCopyToWeekdays(wd)}
                           >
                             Copy to weekdays

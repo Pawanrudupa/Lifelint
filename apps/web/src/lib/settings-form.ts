@@ -192,18 +192,19 @@ export function createDefaultSettings(): UserSettings {
 }
 
 export function cloneUserSettings(src: UserSettings): UserSettings {
+  const defaults = createDefaultSettings();
   const workingHours = {} as WorkingHoursMap;
   for (const wd of WEEKDAY_ORDER) {
-    workingHours[wd] = { ...src.workingHours[wd] };
+    workingHours[wd] = { ...defaults.workingHours[wd], ...(src.workingHours?.[wd] ?? {}) };
   }
-  const rules = { ...src.rules } as RuleEnabledMap;
+  const rules = { ...defaults.rules, ...(src.rules ?? {}) } as RuleEnabledMap;
   return {
-    timezone: src.timezone,
+    timezone: src.timezone ?? defaults.timezone,
     workingHours,
-    horizonDays: src.horizonDays,
-    mailLookbackDays: src.mailLookbackDays,
+    horizonDays: src.horizonDays ?? defaults.horizonDays,
+    mailLookbackDays: src.mailLookbackDays ?? defaults.mailLookbackDays,
     rules,
-    thresholds: { ...src.thresholds },
+    thresholds: { ...defaults.thresholds, ...(src.thresholds ?? {}) },
   };
 }
 

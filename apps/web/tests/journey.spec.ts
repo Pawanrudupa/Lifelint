@@ -761,6 +761,7 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
         () => document.documentElement.scrollWidth - window.innerWidth
       );
       expect(overflow, `Footer overflow at ${vp.width}px`).toBeLessThanOrEqual(0);
+      await page.waitForLoadState("networkidle");
     }
 
     // Keyboard Tab order reaches footer links after #chapter-begin
@@ -796,6 +797,7 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
         expect.stringMatching(/Photo credits/i),
       ])
     );
+    await page.waitForLoadState("networkidle");
   });
 
   test("See a snag interactive illustration runs client-side with zero network requests, resolves snags, and safely handles invalid/hostile input", async ({

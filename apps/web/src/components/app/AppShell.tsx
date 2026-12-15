@@ -58,7 +58,7 @@ function StepStateIcon({ state }: { state: "waiting" | "running" | "done" }) {
   );
 }
 
-export type AppNavTab = "loom" | "audit";
+export type AppNavTab = "loom" | "audit" | "settings";
 export type AppHeaderVariant = "full" | "compact";
 
 interface AppShellProps {
@@ -203,6 +203,18 @@ export function AppShell({
                 )}
               >
                 Audit
+              </Link>
+              <Link
+                href="/app/settings"
+                aria-current={activeTab === "settings" ? "page" : undefined}
+                className={clsx(
+                  "rounded-full border px-3 py-1.5 text-[15px] transition-colors",
+                  activeTab === "settings"
+                    ? "border-ink bg-apricot-wash font-semibold text-ink shadow-[2px_2px_0_rgb(var(--ink-rgb)/0.18)]"
+                    : "border-transparent font-medium text-ink/80 hover:border-ink/35 hover:bg-apricot-wash/60 hover:text-ink"
+                )}
+              >
+                Settings
               </Link>
               <Link href="/" className="stitched-link px-1.5 py-1 text-[15px]">
                 Story

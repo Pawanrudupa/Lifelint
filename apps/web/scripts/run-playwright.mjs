@@ -200,6 +200,7 @@ async function waitForServerReady(baseUrl, proc, getTail, timeoutMs, warmPaths =
       }
       try {
         const res = await fetch(targetUrl);
+        await res.text().catch(() => "");
         if (res.ok || res.status < 500) {
           ready = true;
           break;

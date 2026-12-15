@@ -16,7 +16,8 @@
     "test:e2e:live": "playwright test --config=playwright.live.config.ts",
     "test:visual": "node scripts/run-playwright.mjs tests/visual.spec.ts",
     "lhci": "lhci autorun",
-    "photos": "node scripts/optimise-photos.mjs"
+    "photos": "node scripts/optimise-photos.mjs",
+    "screenshots:landing": "node scripts/generate-preview-screenshots.mjs"
   },
   "dependencies": {
     "clsx": "^2.1.1",

@@ -185,7 +185,7 @@ test.describe("Lifelint app shell (/app and /app/audit)", () => {
     await expect(page.getByTestId("loom-workspace")).toBeVisible({ timeout: 15_000 });
     await waitForIdleNetwork(page);
     const focusedLabels: string[] = [];
-    for (let i = 0; i < 8; i += 1) {
+    for (let i = 0; i < 9; i += 1) {
       await page.keyboard.press("Tab");
       const text = await page.evaluate(() => document.activeElement?.textContent?.trim() ?? "");
       if (text) focusedLabels.push(text);
@@ -194,6 +194,7 @@ test.describe("Lifelint app shell (/app and /app/audit)", () => {
       "Skip to content",
       "Week Loom",
       "Audit",
+      "Settings",
       "Story",
       "Scan my week",
       "Reset sandbox week",

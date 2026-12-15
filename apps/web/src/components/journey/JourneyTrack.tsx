@@ -44,6 +44,9 @@ const SeeASnagSection = dynamic(() =>
 const WeekCompareSection = dynamic(() =>
   import("./WeekCompareSection").then((mod) => mod.WeekCompareSection)
 );
+const ProductPreviewSection = dynamic(() =>
+  import("./ProductPreviewSection").then((mod) => mod.ProductPreviewSection)
+);
 const PrivacySection = dynamic(() => import("./PrivacySection").then((mod) => mod.PrivacySection));
 const ComparisonTableSection = dynamic(() =>
   import("./ComparisonTableSection").then((mod) => mod.ComparisonTableSection)
@@ -1080,6 +1083,9 @@ export function JourneyTrack({
         <AtelierCraftStrip />
 
         <WeekCompareSection preview={primaryPreview} />
+
+        {/* Product preview screenshots in a browser frame with scroll-linked zoom */}
+        <ProductPreviewSection />
 
         {/* Safety boundary comparison panel */}
         <SafetyBoundarySection />

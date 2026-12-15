@@ -181,7 +181,7 @@ export function ProductPreviewSection() {
         aria-labelledby={activeTabId}
         className="overflow-hidden rounded-[22px] border border-ink/25 bg-paper shadow-print"
       >
-        <div className="flex items-center justify-between gap-4 border-b border-ink/15 bg-cotton px-4 py-2.5">
+        <div className="flex items-center justify-between gap-4 border-b border-ink/15 bg-apricot px-4 py-2.5">
           <div className="flex items-center gap-1.5" aria-hidden="true">
             <span className="h-2.5 w-2.5 rounded-full border border-ink/35 bg-paper" />
             <span className="h-2.5 w-2.5 rounded-full border border-ink/35 bg-apricot/60" />
@@ -217,7 +217,7 @@ export function ProductPreviewSection() {
             </div>
           </div>
 
-          <figcaption className="flex flex-wrap items-center justify-between gap-2 border-t border-ink/15 bg-paper px-5 py-3 text-[15px] text-ink/85">
+          <figcaption className="flex flex-wrap items-center justify-between gap-2 border-t border-ink/15 bg-apricot px-5 py-3 text-[15px] text-ink">
             <span>The app running on the sample week.</span>
             <span className="text-ink/75">{activeTab.note}</span>
           </figcaption>

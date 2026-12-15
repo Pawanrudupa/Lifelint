@@ -33,6 +33,7 @@ from app.models import (
 )
 from app.safety import audit
 from app.safety.policy import count_writes_today, evaluate_action, redact_emails
+from app.settings_store import get_user_settings
 
 
 class PatchNotFoundError(LookupError):
@@ -348,10 +349,14 @@ class SagaExecutor:
         # Step 3: re-verify on a fresh shadow world (Safety Rule 6).
         persisted_violations = list_persisted_violations(self._lifelint_db, scan_id=world.scan_id)
         _, id_by_sig = map_violations_to_persisted_ids([], persisted_violations)
+        user_settings = get_user_settings(
+            self._lifelint_db,
+            fallback_focus_floor=self._include_focus_floor,
+        )
         verification, _, before_violations, after_violations = verify_actions_detailed(
             world,
             prepared_actions,
-            include_focus_floor=self._include_focus_floor,
+            user_settings=user_settings,
             patch_prefix=f"merge_{patch_id}",
             id_by_signature=id_by_sig,
         )

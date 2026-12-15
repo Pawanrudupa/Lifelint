@@ -156,6 +156,13 @@ CREATE TABLE IF NOT EXISTS graph_state (
     id INTEGER PRIMARY KEY CHECK(id = 1),
     graph_version INTEGER NOT NULL DEFAULT 0
 );
+
+CREATE TABLE IF NOT EXISTS settings (
+    id INTEGER PRIMARY KEY CHECK(id = 1),
+    settings_version INTEGER NOT NULL DEFAULT 1,
+    payload TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
 """
 
 

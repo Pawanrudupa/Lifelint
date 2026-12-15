@@ -18,6 +18,7 @@ from app.llm.provider import LLMProvider
 from app.models import ChangeSet, CompensationRef, PatchAction, PolicyResult, Violation
 from app.safety import audit
 from app.safety.policy import evaluate_action
+from app.settings_store import UserSettings, get_user_settings, parse_hhmm_to_minutes
 
 MAX_ACTIONS_PER_PATCH = 5
 
@@ -70,16 +71,19 @@ def _plan_commitments_group(
     world: WorldSnapshot,
     llm: LLMProvider,
     reserved: list[ReservedInterval],
+    user_settings: UserSettings,
 ) -> list[PatchAction]:
     fact_map = _fact_by_id(world)
     requests: list[NewBlockRequest] = []
     req_facts: list[FactRecord] = []
+    runway_min = user_settings.thresholds.deadline_runway_hours * 60
+    promise_buf_min = user_settings.thresholds.promise_buffer_minutes
 
     for v in violations:
         for fid in v.entity_ids:
             fact = fact_map.get(fid)
             if fact and fact.due_at:
-                runway = 180 if v.invariant == "DEADLINE_RUNWAY" else 60
+                runway = runway_min if v.invariant == "DEADLINE_RUNWAY" else promise_buf_min
                 dur = fact.effort_min if fact.effort_min is not None else 60
                 requests.append(
                     NewBlockRequest(
@@ -100,6 +104,7 @@ def _plan_commitments_group(
         events=world.events,
         new_blocks=requests,
         reserved=reserved,
+        user_settings=user_settings,
     )
 
     actions: list[PatchAction] = []
@@ -174,6 +179,7 @@ def _plan_calendar_collisions_group(
     world: WorldSnapshot,
     llm: LLMProvider,
     reserved: list[ReservedInterval],
+    user_settings: UserSettings,
 ) -> list[PatchAction]:
     ev_map = _event_by_id(world)
     movable_ids: set[str] = set()
@@ -199,6 +205,7 @@ def _plan_calendar_collisions_group(
             events=world.events,
             movable_ids=movable_ids,
             reserved=reserved,
+            user_settings=user_settings,
         )
         if solved.feasible:
             for mv in solved.moved_events:
@@ -328,11 +335,15 @@ def _plan_renewal_and_deadline_group(
     world: WorldSnapshot,
     llm: LLMProvider,
     reserved: list[ReservedInterval],
+    user_settings: UserSettings,
 ) -> list[PatchAction]:
     fact_map = _fact_by_id(world)
     actions: list[PatchAction] = []
     seq = 1
-    now_dt = datetime.fromisoformat(world.now)
+    tz = user_settings.zone_info()
+    now_dt = datetime.fromisoformat(world.now).astimezone(tz)
+    lead_days = user_settings.thresholds.renewal_reminder_lead_days
+    short_lead = min(2, lead_days)
 
     deadline_violations = [v for v in violations if v.invariant == "DEADLINE_RUNWAY"]
     renewal_violations = [v for v in violations if v.invariant == "RENEWAL_REMINDER"]
@@ -341,12 +352,20 @@ def _plan_renewal_and_deadline_group(
         fact = next((fact_map[fid] for fid in v.entity_ids if fid in fact_map), None)
         if fact is None or not fact.due_at:
             continue
-        due_dt = datetime.fromisoformat(fact.due_at)
-        lead = timedelta(days=7) if (due_dt - now_dt) >= timedelta(days=7) else timedelta(days=2)
+        due_dt = datetime.fromisoformat(fact.due_at).astimezone(tz)
+        lead = (
+            timedelta(days=lead_days)
+            if (due_dt - now_dt) >= timedelta(days=lead_days)
+            else timedelta(days=short_lead)
+        )
         target_dt = max(now_dt + timedelta(minutes=15), due_dt - lead)
-        # Keep reminder at 09:00 IST if on a future day for clean display.
+        # Place reminder at the configured weekday start time if on a future day.
         if target_dt.date() > now_dt.date():
-            target_dt = target_dt.replace(hour=9, minute=0, second=0)
+            wh = user_settings.working_hours_for_weekday(target_dt.weekday())
+            start_min = parse_hhmm_to_minutes(wh.start) or (9 * 60)
+            target_dt = target_dt.replace(
+                hour=start_min // 60, minute=start_min % 60, second=0, microsecond=0
+            )
         actions.append(
             _build_policy_action(
                 action_id=f"a_{seq}",
@@ -374,6 +393,7 @@ def _plan_renewal_and_deadline_group(
             world=world,
             llm=llm,
             reserved=reserved,
+            user_settings=user_settings,
         )
         for act in dl_actions:
             actions.append(act.model_copy(update={"id": f"a_{seq}", "seq": seq}))
@@ -541,6 +561,7 @@ def _plan_group(
     world: WorldSnapshot,
     llm: LLMProvider,
     reserved: list[ReservedInterval],
+    user_settings: UserSettings,
 ) -> list[PatchAction]:
     if kind == "promises":
         return _plan_commitments_group(
@@ -548,6 +569,7 @@ def _plan_group(
             world=world,
             llm=llm,
             reserved=reserved,
+            user_settings=user_settings,
         )
     if kind == "collisions":
         return _plan_calendar_collisions_group(
@@ -555,6 +577,7 @@ def _plan_group(
             world=world,
             llm=llm,
             reserved=reserved,
+            user_settings=user_settings,
         )
     if kind == "date_changes":
         return _plan_date_disagreement_group(
@@ -567,6 +590,7 @@ def _plan_group(
             world=world,
             llm=llm,
             reserved=reserved,
+            user_settings=user_settings,
         )
     return _plan_unanswered_group(
         violations=group_violations,
@@ -582,12 +606,18 @@ def plan_patches(
     lifelint_db: Path,
     target_violation_ids: list[str] | None = None,
     include_focus_floor: bool = False,
+    user_settings: UserSettings | None = None,
     replace_proposed: bool = True,
     supersede_proposed: bool = False,
 ) -> list[ChangeSet]:
     """Plan, cumulatively shadow-verify, and persist ChangeSets for open violations."""
     init_lifelint_db(lifelint_db)
-    raw_open, _ = run_invariants(world, include_focus_floor=include_focus_floor)
+    active_settings = (
+        user_settings
+        if user_settings is not None
+        else get_user_settings(lifelint_db, fallback_focus_floor=include_focus_floor)
+    )
+    raw_open, _ = run_invariants(world, user_settings=active_settings)
     persisted_violations = list_persisted_violations(lifelint_db, scan_id=world.scan_id)
     all_open, id_by_sig = map_violations_to_persisted_ids(raw_open, persisted_violations)
     if target_violation_ids:
@@ -613,6 +643,7 @@ def plan_patches(
             world=cumulative_world,
             llm=llm,
             reserved=active_reserved,
+            user_settings=active_settings,
         )
 
         for chunk in _chunk_actions(actions, MAX_ACTIONS_PER_PATCH):
@@ -624,7 +655,7 @@ def plan_patches(
             verification, next_world = verify_actions(
                 cumulative_world,
                 normalized_chunk,
-                include_focus_floor=include_focus_floor,
+                user_settings=active_settings,
                 patch_prefix=patch_id,
                 id_by_signature=id_by_sig,
             )
@@ -650,6 +681,7 @@ def plan_patches(
                     world=cumulative_world,
                     llm=llm,
                     reserved=[*active_reserved, *blocked],
+                    user_settings=active_settings,
                 )
                 rechunk = replanned[:MAX_ACTIONS_PER_PATCH]
                 normalized_chunk = [
@@ -659,7 +691,7 @@ def plan_patches(
                 verification, next_world = verify_actions(
                     cumulative_world,
                     normalized_chunk,
-                    include_focus_floor=include_focus_floor,
+                    user_settings=active_settings,
                     patch_prefix=patch_id,
                     id_by_signature=id_by_sig,
                 )

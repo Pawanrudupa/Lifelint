@@ -1,0 +1,61 @@
+{
+  "timezone": "Asia/Kolkata",
+  "workingHours": {
+    "mon": {
+      "dayOff": false,
+      "start": "09:00",
+      "end": "20:00"
+    },
+    "tue": {
+      "dayOff": false,
+      "start": "09:00",
+      "end": "20:00"
+    },
+    "wed": {
+      "dayOff": false,
+      "start": "09:00",
+      "end": "20:00"
+    },
+    "thu": {
+      "dayOff": false,
+      "start": "09:00",
+      "end": "20:00"
+    },
+    "fri": {
+      "dayOff": false,
+      "start": "09:00",
+      "end": "20:00"
+    },
+    "sat": {
+      "dayOff": true,
+      "start": "09:00",
+      "end": "20:00"
+    },
+    "sun": {
+      "dayOff": true,
+      "start": "09:00",
+      "end": "20:00"
+    }
+  },
+  "horizonDays": 14,
+  "mailLookbackDays": 30,
+  "rules": {
+    "PROMISE_HAS_SLOT": true,
+    "DEADLINE_RUNWAY": true,
+    "NO_OVERLAP": true,
+    "TRAVEL_BUFFER": true,
+    "DATE_DISAGREEMENT": true,
+    "RENEWAL_REMINDER": true,
+    "UNANSWERED_REQUEST": true,
+    "FOCUS_FLOOR": false
+  },
+  "thresholds": {
+    "unansweredRequestDays": 3,
+    "renewalReminderLeadDays": 7,
+    "deadlineRunwayHours": 3,
+    "promiseBufferMinutes": 60,
+    "focusFloorMeetingHours": 4
+  },
+  "settingsVersion": 1,
+  "sandboxTimezone": "Asia/Kolkata"
+}

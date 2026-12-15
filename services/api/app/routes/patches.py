@@ -49,6 +49,7 @@ from app.models import (
     Violation,
 )
 from app.safety.policy import count_writes_today
+from app.settings_store import get_user_settings
 
 router = APIRouter(prefix="/api", tags=["patches"])
 SettingsDep = Annotated[Settings, Depends(get_settings)]
@@ -72,13 +73,17 @@ async def plan_all_patches(
         raise HTTPException(status_code=400, detail="Run POST /api/scan before planning patches.")
 
     llm = get_llm_provider(settings)
+    user_settings = get_user_settings(
+        settings.lifelint_db,
+        fallback_focus_floor=settings.focus_floor_enabled,
+    )
     target_ids = req.violation_ids if req and req.violation_ids else None
     return plan_patches(
         world=world,
         llm=llm,
         lifelint_db=settings.lifelint_db,
         target_violation_ids=target_ids,
-        include_focus_floor=settings.focus_floor_enabled,
+        user_settings=user_settings,
         replace_proposed=True,
     )
 
@@ -102,13 +107,17 @@ async def replan_patches(
         )
 
     llm = get_llm_provider(settings)
+    user_settings = get_user_settings(
+        settings.lifelint_db,
+        fallback_focus_floor=settings.focus_floor_enabled,
+    )
     target_ids = req.violation_ids if req and req.violation_ids else None
     return plan_patches(
         world=world,
         llm=llm,
         lifelint_db=settings.lifelint_db,
         target_violation_ids=target_ids,
-        include_focus_floor=settings.focus_floor_enabled,
+        user_settings=user_settings,
         replace_proposed=False,
         supersede_proposed=True,
     )
@@ -134,12 +143,16 @@ async def create_patch(
         raise HTTPException(status_code=400, detail="Run POST /api/scan before creating a patch.")
 
     llm = get_llm_provider(settings)
+    user_settings = get_user_settings(
+        settings.lifelint_db,
+        fallback_focus_floor=settings.focus_floor_enabled,
+    )
     created = plan_patches(
         world=world,
         llm=llm,
         lifelint_db=settings.lifelint_db,
         target_violation_ids=req.violation_ids,
-        include_focus_floor=settings.focus_floor_enabled,
+        user_settings=user_settings,
         replace_proposed=False,
     )
     if not created:
@@ -228,12 +241,16 @@ async def preview_patch(patch_id: str, settings: SettingsDep) -> PatchPreviewRes
         persisted_violations,
         used_today,
     ) = await _load_proposed_preview_context(patch_id, settings)
+    user_settings = get_user_settings(
+        settings.lifelint_db,
+        fallback_focus_floor=settings.focus_floor_enabled,
+    )
     return build_patch_preview(
         world=world,
         patch=patch,
         all_patches=all_patches,
         persisted_violations=persisted_violations,
-        include_focus_floor=settings.focus_floor_enabled,
+        user_settings=user_settings,
         daily_write_budget=settings.daily_write_budget,
         writes_used_today=used_today,
     )
@@ -258,12 +275,16 @@ async def preview_patch_with_edits(
     except EditValidationError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
+    user_settings = get_user_settings(
+        settings.lifelint_db,
+        fallback_focus_floor=settings.focus_floor_enabled,
+    )
     return build_patch_preview(
         world=world,
         patch=patch,
         all_patches=all_patches,
         persisted_violations=persisted_violations,
-        include_focus_floor=settings.focus_floor_enabled,
+        user_settings=user_settings,
         edited_actions=edited_actions,
         provenance_by_action=provenance_by_action,
         daily_write_budget=settings.daily_write_budget,

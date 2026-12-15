@@ -17,6 +17,8 @@ from app.routes.loom import router as loom_router
 from app.routes.patches import router as patches_router
 from app.routes.people import router as people_router
 from app.routes.scan import router as scan_router
+from app.routes.settings import router as settings_router
+from app.settings_store import SettingsValidationError
 
 logging.basicConfig(
     level=logging.INFO,
@@ -58,6 +60,19 @@ def create_app() -> FastAPI:
         )
         return JSONResponse(status_code=exc.status_code, content=body.model_dump(by_alias=True))
 
+    @application.exception_handler(SettingsValidationError)
+    async def settings_validation_error_handler(
+        _: Request, exc: SettingsValidationError
+    ) -> JSONResponse:
+        body = ErrorResponse(
+            error=ErrorDetail(
+                code="HTTP_422",
+                message=exc.message,
+                field_errors=exc.field_errors,
+            )
+        )
+        return JSONResponse(status_code=422, content=body.model_dump(by_alias=True))
+
     @application.exception_handler(RequestValidationError)
     async def validation_exception_handler(_: Request, exc: RequestValidationError) -> JSONResponse:
         errors = exc.errors()
@@ -95,6 +110,7 @@ def create_app() -> FastAPI:
     application.include_router(patches_router)
     application.include_router(audit_router)
     application.include_router(events_router)
+    application.include_router(settings_router)
     return application
 
 

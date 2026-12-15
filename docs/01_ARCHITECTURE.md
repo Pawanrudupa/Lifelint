@@ -101,8 +101,11 @@ Roles: **extractor** (model `LLM_MODEL_EXTRACTOR`, no tools, JSON-schema output)
 - `GET /api/audit?actor=` -> `{entries: AuditEntry[], chainValid: boolean, firstBrokenSeq: number | null}` (`AuditListResponse`, reverse-chronological; optional `actor` filter, whole-chain validity)
 - `POST /api/dev/attack` -> `{decision, reason, audit}` (`DevAttackResponse`; prepared exfiltration probe evaluated through PolicyGate, denied and audited)
 - `GET /api/score` -> `{score, open: {high, medium, low}}`
+- `GET /api/settings` -> `UserSettingsResponse` (read-only typed settings: `timezone`, `workingHours` per weekday, `horizonDays`, `mailLookbackDays`, `rules` toggles, `thresholds`, `settingsVersion`, `sandboxTimezone`)
+- `PUT /api/settings` body `UserSettingsPatch` -> `UserSettingsUpdateResponse` (partial update; rejects unknown keys or invalid bounds with `422` and per-field `fieldErrors`; records `settings.changed` audit entry; bumps `graphVersion` and marks proposed patches `superseded` whenever rules or planning settings change, while timezone-only changes bump nothing)
+- `POST /api/settings/reset` -> `UserSettingsUpdateResponse` (restores defaults, audits `settings.changed`, and supersedes proposed patches if rules/planning values changed)
 - `GET /api/evals/latest` -> eval summary for the proof section (`EvalSummary`; planned in Phase J, currently returns 404)
-- Errors: `{error: {code, message}}`, human-readable, never stack traces. FastAPI `HTTPException` responses emit `code: "HTTP_<status>"` (such as `HTTP_400`, `HTTP_403`, `HTTP_404`, `HTTP_409`, `HTTP_422`), domain codes like `SETTLE_ALREADY_SENT` (`409`) are emitted where documented, and unhandled exceptions emit `INTERNAL_ERROR`.
+- Errors: `{error: {code, message, fieldErrors?}}`, human-readable, never stack traces. FastAPI `HTTPException` responses emit `code: "HTTP_<status>"` (such as `HTTP_400`, `HTTP_403`, `HTTP_404`, `HTTP_409`, `HTTP_422`), domain codes like `SETTLE_ALREADY_SENT` (`409`) are emitted where documented, and unhandled exceptions emit `INTERNAL_ERROR`.
 
 ## Key sequences
 **Scan:** reset-safe read via gateway -> extractor (per message, parallel, schema validated) -> upsert people/facts -> build graph (increment `graph_version`) -> run invariants -> persist violations -> emit SSE events.

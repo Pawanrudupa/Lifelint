@@ -1,4 +1,4 @@
-"""OR-Tools CP-SAT minimal-change calendar solver on weekday 15-minute slots."""
+"""OR-Tools CP-SAT minimal-change calendar solver on settings-driven per-weekday 15-minute slots."""
 
 # OR-Tools CpModel ships no Python type stubs.
 # pyright: reportAttributeAccessIssue=false
@@ -8,16 +8,17 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from ortools.sat.python import cp_model
 
 from app.graph.world import EventRecord
 from app.invariants.severity import travel_minutes
+from app.settings_store import UserSettings, parse_hhmm_to_minutes
 
-WORK_START_HOUR = 9
-WORK_END_HOUR = 20
 SLOT_MINUTES = 15
-SLOTS_PER_DAY = (WORK_END_HOUR - WORK_START_HOUR) * 60 // SLOT_MINUTES  # 44
+SLOTS_PER_24H = (24 * 60) // SLOT_MINUTES  # 96
+AFTERNOON_START_SLOT = (12 * 60) // SLOT_MINUTES  # 48 (12:00 local)
 
 
 @dataclass(frozen=True)
@@ -70,6 +71,14 @@ class SolveResult:
     objective_value: int = 0
 
 
+@dataclass(frozen=True)
+class _DaySpec:
+    day_date: date
+    is_working: bool
+    abs_work_start: int
+    abs_work_end: int
+
+
 def travel_slots(loc_a: str | None, loc_b: str | None) -> int:
     """Round travel minutes UP to 15-minute slot units."""
     mins = travel_minutes(loc_a, loc_b)
@@ -78,74 +87,93 @@ def travel_slots(loc_a: str | None, loc_b: str | None) -> int:
     return math.ceil(mins / SLOT_MINUTES)
 
 
-def _build_weekday_grid(
-    now_dt: datetime,
+def _build_day_grid(
+    now_local: datetime,
     events: list[EventRecord],
     new_blocks: list[NewBlockRequest],
     reserved: list[ReservedInterval],
-) -> list[date]:
-    dates: list[date] = [now_dt.date()]
+    tz: ZoneInfo,
+    user_settings: UserSettings,
+) -> list[_DaySpec]:
+    dates: list[date] = [now_local.date()]
     for ev in events:
-        dates.append(datetime.fromisoformat(ev.start).date())
-        dates.append(datetime.fromisoformat(ev.end).date())
+        dates.append(datetime.fromisoformat(ev.start).astimezone(tz).date())
+        dates.append(datetime.fromisoformat(ev.end).astimezone(tz).date())
     for nb in new_blocks:
-        dates.append(datetime.fromisoformat(nb.due_at).date())
+        dates.append(datetime.fromisoformat(nb.due_at).astimezone(tz).date())
     for res in reserved:
-        dates.append(datetime.fromisoformat(res.start).date())
+        dates.append(datetime.fromisoformat(res.start).astimezone(tz).date())
+        dates.append(datetime.fromisoformat(res.end).astimezone(tz).date())
 
     min_d = min(dates)
-    max_d = max(max(dates), now_dt.date() + timedelta(days=10))
-    weekdays: list[date] = []
+    horizon_span = max(10, user_settings.horizon_days)
+    max_d = max(max(dates), now_local.date() + timedelta(days=horizon_span))
+
+    specs: list[_DaySpec] = []
     cur = min_d
+    idx = 0
     while cur <= max_d:
-        if cur.weekday() < 5:
-            weekdays.append(cur)
+        wh = user_settings.working_hours_for_weekday(cur.weekday())
+        start_min = parse_hhmm_to_minutes(wh.start, allow_end_of_day=False)
+        end_min = parse_hhmm_to_minutes(wh.end, allow_end_of_day=True)
+        start_slot = (start_min if start_min is not None else 9 * 60) // SLOT_MINUTES
+        end_slot = (end_min if end_min is not None else 20 * 60) // SLOT_MINUTES
+        base = idx * SLOTS_PER_24H
+        specs.append(
+            _DaySpec(
+                day_date=cur,
+                is_working=not wh.day_off,
+                abs_work_start=base + start_slot,
+                abs_work_end=base + end_slot,
+            )
+        )
         cur += timedelta(days=1)
-    return weekdays
+        idx += 1
+    return specs
 
 
-def _dt_to_slot(
+def _dt_to_abs_slot(
     dt: datetime,
-    weekdays: list[date],
+    days: list[_DaySpec],
+    tz: ZoneInfo,
     *,
-    is_upper_bound: bool = False,
     ceil_mode: bool = False,
 ) -> int:
-    d = dt.date()
-    if d in weekdays:
-        day_idx = weekdays.index(d)
-        mins = (dt.hour - WORK_START_HOUR) * 60 + dt.minute + (1 if dt.second > 0 else 0)
-        if mins <= 0:
-            return day_idx * SLOTS_PER_DAY
-        if mins >= SLOTS_PER_DAY * SLOT_MINUTES:
-            return (day_idx + 1) * SLOTS_PER_DAY
-        slot_in_day = math.ceil(mins / SLOT_MINUTES) if ceil_mode else (mins // SLOT_MINUTES)
-        return day_idx * SLOTS_PER_DAY + max(0, min(SLOTS_PER_DAY, slot_in_day))
+    local = dt.astimezone(tz)
+    first_date = days[0].day_date
+    total_slots = len(days) * SLOTS_PER_24H
+    day_offset = (local.date() - first_date).days
+    if day_offset < 0:
+        return 0
+    if day_offset >= len(days):
+        return total_slots
+    mins = local.hour * 60 + local.minute + (1 if local.second > 0 else 0)
+    slot_in_day = math.ceil(mins / SLOT_MINUTES) if ceil_mode else (mins // SLOT_MINUTES)
+    slot_in_day = max(0, min(SLOTS_PER_24H, slot_in_day))
+    return day_offset * SLOTS_PER_24H + slot_in_day
 
-    if is_upper_bound:
-        # Weekend deadline/cutoff snaps back to the end of the preceding weekday (Friday 20:00).
-        prior = [idx for idx, wd in enumerate(weekdays) if wd < d]
-        if not prior:
-            return 0
-        return (prior[-1] + 1) * SLOTS_PER_DAY
 
-    # Weekend lower bound snaps forward to the start of the next weekday (Monday 09:00).
-    following = [idx for idx, wd in enumerate(weekdays) if wd > d]
-    if not following:
-        return len(weekdays) * SLOTS_PER_DAY
-    return following[0] * SLOTS_PER_DAY
+def _snap_upper_to_working_end(raw_slot: int, days: list[_DaySpec]) -> int:
+    best = 0
+    for ds in days:
+        if not ds.is_working:
+            continue
+        if ds.abs_work_start >= raw_slot:
+            break
+        best = max(best, min(raw_slot, ds.abs_work_end))
+    return best
 
 
 def _slot_range_to_iso(
     start_slot: int,
     duration_slots: int,
-    weekdays: list[date],
-    tzinfo: object,
+    days: list[_DaySpec],
+    tz: ZoneInfo,
 ) -> tuple[str, str]:
-    day_idx = start_slot // SLOTS_PER_DAY
-    slot_in_day = start_slot % SLOTS_PER_DAY
-    day_date = weekdays[day_idx]
-    day_origin = datetime.combine(day_date, time(WORK_START_HOUR, 0), tzinfo=tzinfo)  # type: ignore[arg-type]
+    day_idx = start_slot // SLOTS_PER_24H
+    slot_in_day = start_slot % SLOTS_PER_24H
+    day_date = days[day_idx].day_date
+    day_origin = datetime.combine(day_date, time(0, 0), tzinfo=tz)
     start_dt = day_origin + timedelta(minutes=slot_in_day * SLOT_MINUTES)
     end_dt = start_dt + timedelta(minutes=duration_slots * SLOT_MINUTES)
     return start_dt.isoformat(), end_dt.isoformat()
@@ -158,19 +186,25 @@ def solve_schedule(
     new_blocks: list[NewBlockRequest] | None = None,
     movable_ids: set[str] | None = None,
     reserved: list[ReservedInterval] | None = None,
+    user_settings: UserSettings | None = None,
 ) -> SolveResult:
-    """Solve minimal-displacement weekday schedule with OR-Tools CP-SAT."""
+    """Solve minimal-displacement schedule respecting per-weekday working hours and days off."""
     new_blocks = new_blocks or []
     movable_ids = movable_ids or set()
     reserved = reserved or []
+    active_settings = user_settings or UserSettings()
+    tz = active_settings.zone_info()
 
     now_dt = datetime.fromisoformat(now_iso)
-    weekdays = _build_weekday_grid(now_dt, events, new_blocks, reserved)
-    if not weekdays:
+    now_local = now_dt.astimezone(tz)
+    days = _build_day_grid(now_local, events, new_blocks, reserved, tz, active_settings)
+    if not days or not any(d.is_working for d in days):
         return SolveResult(feasible=False, reason="no_slot")
 
-    total_slots = len(weekdays) * SLOTS_PER_DAY
-    now_slot = _dt_to_slot(now_dt, weekdays, is_upper_bound=False, ceil_mode=True)
+    total_slots = len(days) * SLOTS_PER_24H
+    now_slot = _dt_to_abs_slot(now_local, days, tz, ceil_mode=True)
+    day_abs_starts = [d.abs_work_start for d in days]
+    day_abs_ends = [d.abs_work_end for d in days]
 
     model = cp_model.CpModel()
     interval_nodes: list[
@@ -194,17 +228,31 @@ def solve_schedule(
             1,
             math.ceil((ev_end_dt - ev_start_dt).total_seconds() / (60 * SLOT_MINUTES)),
         )
-        orig_start_slot = _dt_to_slot(ev_start_dt, weekdays, is_upper_bound=False)
-        orig_day = min(len(weekdays) - 1, orig_start_slot // SLOTS_PER_DAY)
+        orig_start_slot = _dt_to_abs_slot(ev_start_dt, days, tz)
+        orig_day = min(len(days) - 1, orig_start_slot // SLOTS_PER_24H)
 
         if ev.id in movable_ids and ev.movable:
+            valid_days = [
+                i
+                for i, ds in enumerate(days)
+                if ds.is_working
+                and (ds.abs_work_end - ds.abs_work_start) >= dur_slots
+                and (ds.abs_work_end - dur_slots) >= now_slot
+            ]
+            if not valid_days:
+                return SolveResult(feasible=False, reason="no_slot")
+
             s_var = model.NewIntVar(now_slot, total_slots - dur_slots, f"mv_s_{idx}")
             e_var = model.NewIntVar(now_slot + dur_slots, total_slots, f"mv_e_{idx}")
-            d_var = model.NewIntVar(0, len(weekdays) - 1, f"mv_d_{idx}")
+            d_var = model.NewIntVarFromDomain(cp_model.Domain.FromValues(valid_days), f"mv_d_{idx}")
             iv = model.NewIntervalVar(s_var, dur_slots, e_var, f"mv_iv_{idx}")
 
-            model.Add(s_var >= d_var * SLOTS_PER_DAY)
-            model.Add(e_var <= (d_var + 1) * SLOTS_PER_DAY)
+            day_start_var = model.NewIntVar(0, total_slots, f"mv_ws_{idx}")
+            day_end_var = model.NewIntVar(0, total_slots, f"mv_we_{idx}")
+            model.AddElement(d_var, day_abs_starts, day_start_var)
+            model.AddElement(d_var, day_abs_ends, day_end_var)
+            model.Add(s_var >= day_start_var)
+            model.Add(e_var <= day_end_var)
 
             disp = model.NewIntVar(0, total_slots, f"disp_{idx}")
             model.AddAbsEquality(disp, s_var - orig_start_slot)
@@ -226,15 +274,10 @@ def solve_schedule(
             interval_nodes.append((ev.id, s_var, e_var, d_var, ev.location, True))
 
     for idx, res in enumerate(reserved):
-        rs = _dt_to_slot(datetime.fromisoformat(res.start), weekdays, is_upper_bound=False)
-        re_ = _dt_to_slot(
-            datetime.fromisoformat(res.end),
-            weekdays,
-            is_upper_bound=True,
-            ceil_mode=True,
-        )
+        rs = _dt_to_abs_slot(datetime.fromisoformat(res.start), days, tz)
+        re_ = _dt_to_abs_slot(datetime.fromisoformat(res.end), days, tz, ceil_mode=True)
         rd = max(1, re_ - rs)
-        r_day = min(len(weekdays) - 1, rs // SLOTS_PER_DAY)
+        r_day = min(len(days) - 1, rs // SLOTS_PER_24H)
         s_var = model.NewConstant(rs)
         e_var = model.NewConstant(rs + rd)
         d_var = model.NewConstant(r_day)
@@ -246,35 +289,50 @@ def solve_schedule(
         dur_slots = max(1, math.ceil(nb.duration_min / SLOT_MINUTES))
         due_dt = datetime.fromisoformat(nb.due_at)
         cutoff_dt = due_dt - timedelta(minutes=nb.min_runway_min)
-        max_end_slot = _dt_to_slot(cutoff_dt, weekdays, is_upper_bound=True)
+        raw_max_end = _dt_to_abs_slot(cutoff_dt, days, tz)
+        max_end_slot = _snap_upper_to_working_end(raw_max_end, days)
 
         if max_end_slot - dur_slots < now_slot:
             return SolveResult(feasible=False, reason="no_slot")
 
+        valid_days = [
+            i
+            for i, ds in enumerate(days)
+            if ds.is_working
+            and (ds.abs_work_end - ds.abs_work_start) >= dur_slots
+            and (ds.abs_work_end - dur_slots) >= now_slot
+            and (ds.abs_work_start + dur_slots) <= max_end_slot
+        ]
+        if not valid_days:
+            return SolveResult(feasible=False, reason="no_slot")
+
         s_var = model.NewIntVar(now_slot, max_end_slot - dur_slots, f"nb_s_{idx}")
         e_var = model.NewIntVar(now_slot + dur_slots, max_end_slot, f"nb_e_{idx}")
-        d_var = model.NewIntVar(0, len(weekdays) - 1, f"nb_d_{idx}")
+        d_var = model.NewIntVarFromDomain(cp_model.Domain.FromValues(valid_days), f"nb_d_{idx}")
         iv = model.NewIntervalVar(s_var, dur_slots, e_var, f"nb_iv_{idx}")
 
-        model.Add(s_var >= d_var * SLOTS_PER_DAY)
-        model.Add(e_var <= (d_var + 1) * SLOTS_PER_DAY)
+        day_start_var = model.NewIntVar(0, total_slots, f"nb_ws_{idx}")
+        day_end_var = model.NewIntVar(0, total_slots, f"nb_we_{idx}")
+        model.AddElement(d_var, day_abs_starts, day_start_var)
+        model.AddElement(d_var, day_abs_ends, day_end_var)
+        model.Add(s_var >= day_start_var)
+        model.Add(e_var <= day_end_var)
 
-        # Lateness defined as distance from (due - 24h).
+        # Lateness defined as distance from (due - 24h), snapped to working hours.
         target_end_dt = due_dt - timedelta(hours=24)
-        target_end_slot = max(
-            now_slot + dur_slots,
-            min(max_end_slot, _dt_to_slot(target_end_dt, weekdays, is_upper_bound=True)),
-        )
+        raw_target = _dt_to_abs_slot(target_end_dt, days, tz)
+        snapped_target = _snap_upper_to_working_end(raw_target, days)
+        target_end_slot = max(now_slot + dur_slots, min(max_end_slot, snapped_target))
         lateness = model.NewIntVar(0, total_slots, f"late_{idx}")
         model.AddAbsEquality(lateness, e_var - target_end_slot)
         penalty_terms.append(2 * lateness)
 
-        # Gentle preference against afternoon deep-work slots (12:00+ -> slot_in_day >= 12).
-        slot_in_day = model.NewIntVar(0, SLOTS_PER_DAY - 1, f"sid_{idx}")
-        model.Add(slot_in_day == s_var - d_var * SLOTS_PER_DAY)
+        # Gentle preference against afternoon deep-work slots (12:00+ -> slot_in_day >= 48).
+        slot_in_day = model.NewIntVar(0, SLOTS_PER_24H - 1, f"sid_{idx}")
+        model.Add(slot_in_day == s_var - d_var * SLOTS_PER_24H)
         is_afternoon = model.NewBoolVar(f"aft_{idx}")
-        model.Add(slot_in_day >= 12).OnlyEnforceIf(is_afternoon)
-        model.Add(slot_in_day < 12).OnlyEnforceIf(is_afternoon.Not())
+        model.Add(slot_in_day >= AFTERNOON_START_SLOT).OnlyEnforceIf(is_afternoon)
+        model.Add(slot_in_day < AFTERNOON_START_SLOT).OnlyEnforceIf(is_afternoon.Not())
         penalty_terms.append(is_afternoon)
 
         all_flexible_intervals.append(iv)
@@ -321,7 +379,7 @@ def solve_schedule(
     moved: list[MovedEvent] = []
     for ev, s_var, dur_slots in movable_specs:
         solved_start = solver.Value(s_var)
-        new_start, new_end = _slot_range_to_iso(solved_start, dur_slots, weekdays, now_dt.tzinfo)
+        new_start, new_end = _slot_range_to_iso(solved_start, dur_slots, days, tz)
         if new_start != ev.start or new_end != ev.end:
             moved.append(
                 MovedEvent(
@@ -337,7 +395,7 @@ def solve_schedule(
     scheduled: list[ScheduledBlock] = []
     for nb, s_var, dur_slots in new_specs:
         solved_start = solver.Value(s_var)
-        start_iso, end_iso = _slot_range_to_iso(solved_start, dur_slots, weekdays, now_dt.tzinfo)
+        start_iso, end_iso = _slot_range_to_iso(solved_start, dur_slots, days, tz)
         scheduled.append(
             ScheduledBlock(
                 fact_id=nb.fact_id,

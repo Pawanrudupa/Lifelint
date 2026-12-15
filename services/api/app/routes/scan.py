@@ -16,6 +16,7 @@ from app.invariants.registry import run_invariants
 from app.models import ScanResponse, SeedResetResponse
 from app.safety import audit
 from app.seed.seed import reset_seed
+from app.settings_store import get_user_settings
 
 router = APIRouter(prefix="/api", tags=["scan"])
 SettingsDep = Annotated[Settings, Depends(get_settings)]
@@ -76,13 +77,17 @@ async def run_scan(settings: SettingsDep) -> ScanResponse:
         raw_messages=messages,
     )
 
+    user_settings = get_user_settings(
+        settings.lifelint_db,
+        fallback_focus_floor=settings.focus_floor_enabled,
+    )
     violations, score = run_invariants(
         world,
-        include_focus_floor=settings.focus_floor_enabled,
+        user_settings=user_settings,
     )
 
     with connect(settings.lifelint_db) as conn:
-        conn.execute("DELETE FROM violations WHERE scan_id = ?", (scan_id,))
+        conn.execute("DELETE FROM violations")
         for v in violations:
             conn.execute(
                 "INSERT INTO violations (id, invariant, severity, title, explanation, "

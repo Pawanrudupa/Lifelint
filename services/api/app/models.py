@@ -312,6 +312,7 @@ class DevAttackResponse(CamelModel):
 class ErrorDetail(CamelModel):
     code: str
     message: str
+    field_errors: dict[str, str] | None = None
 
 
 class ErrorResponse(CamelModel):

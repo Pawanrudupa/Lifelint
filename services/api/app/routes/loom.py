@@ -25,6 +25,7 @@ from app.models import (
     ScoreResponse,
     Violation,
 )
+from app.settings_store import get_user_settings
 
 router = APIRouter(prefix="/api", tags=["loom"])
 SettingsDep = Annotated[Settings, Depends(get_settings)]
@@ -37,6 +38,10 @@ async def get_loom(
     to_iso: str | None = Query(default=None, alias="to"),
 ) -> LoomResponse:
     """Return events, commitments, open/resolved violations, and live score."""
+    user_settings = get_user_settings(
+        settings.lifelint_db,
+        fallback_focus_floor=settings.focus_floor_enabled,
+    )
     gateway = get_mcp_gateway(settings)
     world = await load_world_snapshot(
         workspace_db=settings.workspace_db,
@@ -65,7 +70,7 @@ async def get_loom(
         ]
         return LoomResponse(
             now=settings.demo_now,
-            days=week_days_for(settings.demo_now),
+            days=week_days_for(settings.demo_now, tz_name=user_settings.timezone),
             events=cal_events,
             commitments=[],
             violations=[],
@@ -85,7 +90,7 @@ async def get_loom(
 
     return LoomResponse(
         now=settings.demo_now,
-        days=week_days_for(settings.demo_now),
+        days=week_days_for(settings.demo_now, tz_name=user_settings.timezone),
         events=to_cal_events(events),
         commitments=to_commitments(world.facts),
         violations=violations,

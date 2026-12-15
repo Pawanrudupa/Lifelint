@@ -17,6 +17,7 @@ from app.mcp_gateway import McpGateway
 from app.models import ChangeSet, CompensationRef, PatchAction, PolicyResult
 from app.safety import audit
 from app.safety.policy import count_writes_today, evaluate_action
+from app.settings_store import get_user_settings
 
 
 class PreScanRequiredError(RuntimeError):
@@ -139,10 +140,14 @@ async def create_send_patch(
     with connect(settings.lifelint_db) as lconn:
         patch_id = f"p_{_next_patch_counter_conn(lconn):03d}"
         action = candidate_action.model_copy(update={"id": f"{patch_id}_a_1", "policy": policy_res})
+        user_settings = get_user_settings(
+            settings.lifelint_db,
+            fallback_focus_floor=settings.focus_floor_enabled,
+        )
         verification, _, _, _ = verify_actions_detailed(
             world,
             [action],
-            include_focus_floor=settings.focus_floor_enabled,
+            user_settings=user_settings,
             patch_prefix=patch_id,
             id_by_signature=id_by_sig,
         )

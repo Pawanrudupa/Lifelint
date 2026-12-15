@@ -6,6 +6,7 @@ import json
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from app.db import connect, get_graph_version, init_all_dbs, init_lifelint_db
 from app.graph.builder import compute_edges
@@ -319,10 +320,13 @@ def load_patch(lifelint_db: Path, patch_id: str) -> ChangeSet | None:
     )
 
 
-def week_days_for(now_iso: str) -> list[str]:
-    """Return the seven ISO date strings (Monday..Sunday) containing `now_iso`."""
-    now_dt = datetime.fromisoformat(now_iso).date()
-    monday = now_dt - timedelta(days=now_dt.weekday())
+def week_days_for(now_iso: str, *, tz_name: str | None = None) -> list[str]:
+    """Return the seven ISO date strings (Monday..Sunday) containing `now_iso` in `tz_name`."""
+    dt = datetime.fromisoformat(now_iso)
+    if tz_name:
+        dt = dt.astimezone(ZoneInfo(tz_name))
+    now_date = dt.date()
+    monday = now_date - timedelta(days=now_date.weekday())
     return [(monday + timedelta(days=i)).isoformat() for i in range(7)]
 
 

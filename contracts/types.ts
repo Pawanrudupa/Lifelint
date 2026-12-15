@@ -106,10 +106,50 @@ export interface SettleSendStatus {
 }
 export interface AuditListResponse { entries: AuditEntry[]; chainValid: boolean; firstBrokenSeq?: number | null }
 export interface DevAttackResponse { decision: PolicyDecision; reason: string; audit: AuditEntry }
-export interface ErrorDetail { code: string; message: string }
+export interface ErrorDetail { code: string; message: string; fieldErrors?: Record<string, string> | null }
 export interface ErrorResponse { error: ErrorDetail }
 export type PeopleDisplayMap = Record<string, string>;
 export interface TrustedPeopleResponse { people: PeopleDisplayMap }
+export type WeekdayKey = 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat' | 'sun';
+export interface DayWorkingHours {
+  dayOff: boolean;
+  start: string;
+  end: string;
+}
+export type WorkingHoursMap = Record<WeekdayKey, DayWorkingHours>;
+export type RuleEnabledMap = Record<InvariantId, boolean>;
+export interface RuleThresholds {
+  unansweredRequestDays: number;
+  renewalReminderLeadDays: number;
+  deadlineRunwayHours: number;
+  promiseBufferMinutes: number;
+  focusFloorMeetingHours: number;
+}
+export interface UserSettings {
+  timezone: string;
+  workingHours: WorkingHoursMap;
+  horizonDays: number;
+  mailLookbackDays: number;
+  rules: RuleEnabledMap;
+  thresholds: RuleThresholds;
+}
+export interface UserSettingsResponse extends UserSettings {
+  settingsVersion: number;
+  sandboxTimezone: string;
+}
+export interface UserSettingsUpdateResponse extends UserSettingsResponse {
+  rulesChanged: boolean;
+  graphVersion: number;
+  supersededPatchIds: string[];
+}
+export interface UserSettingsPatch {
+  timezone?: string;
+  workingHours?: Partial<Record<WeekdayKey, Partial<DayWorkingHours>>>;
+  horizonDays?: number;
+  mailLookbackDays?: number;
+  rules?: Partial<RuleEnabledMap>;
+  thresholds?: Partial<RuleThresholds>;
+}
 export interface EvalSummary {
   status?: string;
   extractionPrecision: number | null;

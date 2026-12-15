@@ -22,6 +22,7 @@ from app.models import (
 )
 from app.safety.policy import evaluate_action
 from app.safety.trust import Tagged
+from app.settings_store import UserSettings
 
 
 def apply_actions_to_shadow(
@@ -158,13 +159,18 @@ def verify_actions_detailed(
     actions: list[PatchAction],
     *,
     include_focus_floor: bool = False,
+    user_settings: UserSettings | None = None,
     patch_prefix: str = "shadow",
     id_by_signature: dict[tuple[str, tuple[str, ...]], str] | None = None,
 ) -> tuple[VerificationResult, WorldSnapshot, list[Violation], list[Violation]]:
     """Verify candidate actions on a shadow copy and also return before/after violations."""
-    before_violations, score_before = run_invariants(world, include_focus_floor=include_focus_floor)
+    before_violations, score_before = run_invariants(
+        world, include_focus_floor=include_focus_floor, user_settings=user_settings
+    )
     shadow = apply_actions_to_shadow(world, actions, patch_prefix=patch_prefix)
-    after_violations, score_after = run_invariants(shadow, include_focus_floor=include_focus_floor)
+    after_violations, score_after = run_invariants(
+        shadow, include_focus_floor=include_focus_floor, user_settings=user_settings
+    )
 
     return (
         _compare_violations(
@@ -185,6 +191,7 @@ def verify_actions(
     actions: list[PatchAction],
     *,
     include_focus_floor: bool = False,
+    user_settings: UserSettings | None = None,
     patch_prefix: str = "shadow",
     id_by_signature: dict[tuple[str, tuple[str, ...]], str] | None = None,
 ) -> tuple[VerificationResult, WorldSnapshot]:
@@ -193,6 +200,7 @@ def verify_actions(
         world,
         actions,
         include_focus_floor=include_focus_floor,
+        user_settings=user_settings,
         patch_prefix=patch_prefix,
         id_by_signature=id_by_signature,
     )
@@ -225,6 +233,7 @@ def build_patch_preview(
     all_patches: list[ChangeSet],
     persisted_violations: list[Violation],
     include_focus_floor: bool = False,
+    user_settings: UserSettings | None = None,
     edited_actions: list[PatchAction] | None = None,
     provenance_by_action: dict[str, dict[str, Tagged[Any]]] | None = None,
     daily_write_budget: int = 12,
@@ -253,11 +262,11 @@ def build_patch_preview(
         action_policies[checked.id] = policy_res
 
     raw_before_violations, score_before = run_invariants(
-        world, include_focus_floor=include_focus_floor
+        world, include_focus_floor=include_focus_floor, user_settings=user_settings
     )
     shadow = apply_actions_to_shadow(world, evaluated_actions, patch_prefix=f"preview_{patch.id}")
     raw_after_violations, score_after = run_invariants(
-        shadow, include_focus_floor=include_focus_floor
+        shadow, include_focus_floor=include_focus_floor, user_settings=user_settings
     )
 
     verification = _compare_violations(
@@ -302,7 +311,8 @@ def build_patch_preview(
         and candidate.graph_version == world.graph_version
         and candidate.id < patch.id
     ]
-    days = week_days_for(world.now)
+    active_tz = user_settings.timezone if user_settings is not None else None
+    days = week_days_for(world.now, tz_name=active_tz)
 
     return PatchPreviewResponse(
         patch_id=patch.id,

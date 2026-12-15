@@ -6,6 +6,7 @@ from abc import ABC, abstractmethod
 
 from app.graph.world import WorldSnapshot
 from app.models import InvariantId, Violation
+from app.settings_store import UserSettings
 
 
 class Invariant(ABC):
@@ -14,5 +15,10 @@ class Invariant(ABC):
     id: InvariantId
 
     @abstractmethod
-    def check(self, world: WorldSnapshot) -> list[Violation]:
+    def check(
+        self,
+        world: WorldSnapshot,
+        *,
+        user_settings: UserSettings | None = None,
+    ) -> list[Violation]:
         """Return all open violations of this invariant in world."""

@@ -40,6 +40,7 @@ Contracts shared by frontend and backend live in `contracts/` (types.ts and fixt
 - Web setup and dev: `cd apps/web && npm ci && npm run dev` (port 3000)
 - Web checks: `cd apps/web && npm run typecheck && npm run build`
 - Web E2E & visual: `cd apps/web && npm run test:e2e`, `npm run test:visual`, `npm run test:e2e:live` (`test:e2e` and `test:visual` use `scripts/run-playwright.mjs` against the built fixture app on port 3000; pass `-- --build` to build first)
+- Landing preview captures: `cd apps/web && npm run screenshots:landing` (captures deterministic `1440x900` AVIF/WebP/PNG assets in `public/preview/` from the built fixture app)
 - Evals (planned, Phase J): `services/api\.venv\Scripts\python evals\run_evals.py`
 
 ## Working agreement

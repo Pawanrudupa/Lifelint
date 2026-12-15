@@ -28,7 +28,7 @@ Every browser test uses the shared `apps/web/tests/fixtures.ts` guard (failing o
 
 | Journey / state | Fixture suite (`test:e2e`) | Live suite (`test:e2e:live`) |
 | --- | --- | --- |
-| Landing journey, 404 boundaries, typography | `journey.spec.ts`, `axe-sweep.spec.ts` | — |
+| Landing journey, product preview, motion pack, 404 boundaries, typography | `journey.spec.ts`, `motion-pack.spec.ts`, `landing-gate.spec.ts`, `axe-sweep.spec.ts` | — |
 | App shell, navigation, Week Loom, snags, scan SSE | `app-shell.spec.ts`, `devtools-app-shell.spec.ts`, `week-loom.spec.ts`, `snags.spec.ts`, `scan-flow.spec.ts`, `week-navigation.spec.ts` | Covered in `patch-merge-live.spec.ts` |
 | Fix review, inline edits, shadow test, policy denial | `patch-review.spec.ts` | Covered in `patch-merge-live.spec.ts` |
 | Merge, auto-replan (`p_006..p_009`), 409 stale, double-click guard | `patch-merge.spec.ts` | `patch-merge-live.spec.ts` |
@@ -40,6 +40,16 @@ Every browser test uses the shared `apps/web/tests/fixtures.ts` guard (failing o
 | Golden path (`1440`, keyboard-only, reduced-motion, `390`) | `golden-path.spec.ts` | `patch-merge-live.spec.ts` (`1440` + `390` + tamper last) |
 | Axe WCAG A/AA sweep across all routes/states (`1440` & `390`) | `axe-sweep.spec.ts`, `error-states.spec.ts` | `patch-merge-live.spec.ts` (`audit` verified & broken) |
 | Visual screenshot baselines (`1440` & `390`) | `visual.spec.ts` (`test:visual`) | — |
+
+### Updating Linux visual baselines
+`playwright.config.ts` enforces `maxDiffPixelRatio: 0.01`. Linux baselines live under `apps/web/tests/__snapshots__/linux/` separately from `win32/` so host font differences never invalidate CI.
+
+1. Run `.github/workflows/update-visual-baselines.yml` (`workflow_dispatch` on `ubuntu-latest`) or download `linux-visual-snapshots` from a PR run.
+2. Pull the artifact locally without touching `win32/`:
+   ```bash
+   gh run download <run-id> -n linux-visual-snapshots -D apps/web/tests/__snapshots__/linux
+   ```
+3. Inspect any updated PNG diffs, commit the `linux/` snapshots, and run `web-ci.yml` without `--update-snapshots` once every visual test has a committed Linux baseline.
 
 ## Performance budgets (measure, then adjust)
 - Scan of 500 messages and 6 months of events in replay mode: under 30 seconds on a laptop.

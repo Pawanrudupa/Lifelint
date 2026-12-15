@@ -53,19 +53,22 @@ async function waitForServer(url, outputTail) {
 
 function killServerTree(child) {
   if (!child || child.exitCode !== null || !child.pid) return;
+  try {
+    child.kill("SIGKILL");
+  } catch {
+    // Already exited.
+  }
   if (process.platform === "win32") {
     spawnSync("taskkill", ["/pid", String(child.pid), "/T", "/F"], { stdio: "ignore" });
   } else {
     try {
       process.kill(-child.pid, "SIGKILL");
     } catch {
-      try {
-        child.kill("SIGKILL");
-      } catch {
-        // Already exited.
-      }
+      // Already exited.
     }
   }
+  child.stdout?.destroy();
+  child.stderr?.destroy();
 }
 
 async function waitForNoToasts(page) {
@@ -255,7 +258,11 @@ async function run() {
   }
 }
 
-run().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+run()
+  .then(() => {
+    process.exit(0);
+  })
+  .catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });

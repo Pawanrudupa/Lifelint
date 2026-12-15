@@ -442,4 +442,30 @@ test.describe("Lifelint visual regression snapshots", () => {
     await context.setOffline(false);
     await context.close();
   });
+
+  test("desktop 1440x900 /app/settings matches snapshot", async ({ browser }, testInfo) => {
+    const compare =
+      testInfo.config.updateSnapshots === "all" ||
+      testInfo.config.updateSnapshots === "changed" ||
+      hasPlatformSnapshots();
+
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      reducedMotion: "reduce",
+    });
+    const page = await context.newPage();
+    await page.goto("/app/settings", { waitUntil: "networkidle" });
+    await expect(page.getByTestId("settings-form")).toBeVisible();
+    await page.evaluate(() => {
+      window.scrollTo(0, 0);
+      return document.fonts?.ready;
+    });
+
+    if (compare) {
+      await expect(page).toHaveScreenshot("desktop-app-settings-1440.png", {
+        maxDiffPixelRatio: 0.01,
+      });
+    }
+    await context.close();
+  });
 });

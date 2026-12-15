@@ -970,4 +970,76 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
       await fetch(`${apiBaseUrl}/api/seed/reset`, { method: "POST" });
     }
   });
+
+  test("live settings drive invariants and solver working hours (end to end)", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      reducedMotion: "reduce",
+    });
+    const page = await context.newPage();
+
+    try {
+      const resetSeed = await fetch(`${apiBaseUrl}/api/seed/reset`, { method: "POST" });
+      expect(resetSeed.ok).toBe(true);
+      const resetSettings = await fetch(`${apiBaseUrl}/api/settings/reset`, { method: "POST" });
+      expect(resetSettings.ok).toBe(true);
+
+      await page.goto(`${webBaseUrl}/app/settings`, { waitUntil: "networkidle" });
+      await expect(page.getByTestId("settings-form")).toBeVisible({ timeout: 10_000 });
+
+      // Narrow Wednesday working hours to 10:00-16:00 and turn off NO_OVERLAP
+      await page.getByTestId("hours-wed-start").selectOption("10:00");
+      await page.getByTestId("hours-wed-end").selectOption("16:00");
+      await page.getByTestId("rule-toggle-NO_OVERLAP").uncheck();
+      await page.getByTestId("settings-save-button").click();
+      await expect(page.getByTestId("settings-live-status")).toHaveText(
+        "Saved. Scan again to apply your new rules.",
+        { timeout: 10_000 }
+      );
+
+      // Scan again -> 7 snags (overlap suppressed)
+      await page.getByTestId("settings-scan-again-button").click();
+      await expect(page).toHaveURL(/\/app$/, { timeout: 15_000 });
+      await expect(page.getByTestId("loom-rail")).toContainText("Snags (7)", { timeout: 15_000 });
+      await expect(page.getByTestId("loom-rail")).not.toContainText("Double-booked:");
+
+      // Plan fixes -> verify Fix 1 schedules its Wednesday work block strictly within 10:00-16:00
+      await page.getByRole("button", { name: "Plan fixes" }).click();
+      await expect(page.getByTestId("fixes-ready-section")).toBeVisible({ timeout: 15_000 });
+      const patchesRes = await fetch(`${apiBaseUrl}/api/patches`);
+      expect(patchesRes.ok).toBe(true);
+      const patches = (await patchesRes.json()) as Array<{
+        id: string;
+        actions: Array<{ tool: string; args: Record<string, unknown> }>;
+      }>;
+      const wedBlocks = patches
+        .flatMap((p) => p.actions)
+        .filter(
+          (a) =>
+            a.tool === "calendar_create_event" &&
+            typeof a.args.start === "string" &&
+            a.args.start.startsWith("2026-12-02T")
+        );
+      expect(wedBlocks.length).toBeGreaterThan(0);
+      for (const action of wedBlocks) {
+        const startHour = Number(String(action.args.start).slice(11, 13));
+        const endHour = Number(String(action.args.end).slice(11, 13));
+        const endMin = Number(String(action.args.end).slice(14, 16));
+        expect(startHour).toBeGreaterThanOrEqual(10);
+        expect(endHour * 60 + endMin).toBeLessThanOrEqual(16 * 60);
+      }
+
+      // Reload /app/settings -> confirms SQLite persistence
+      await page.goto(`${webBaseUrl}/app/settings`, { waitUntil: "networkidle" });
+      await expect(page.getByTestId("hours-wed-start")).toHaveValue("10:00");
+      await expect(page.getByTestId("hours-wed-end")).toHaveValue("16:00");
+      await expect(page.getByTestId("rule-toggle-NO_OVERLAP")).not.toBeChecked();
+    } finally {
+      await fetch(`${apiBaseUrl}/api/settings/reset`, { method: "POST" });
+      await fetch(`${apiBaseUrl}/api/seed/reset`, { method: "POST" });
+      await context.close();
+    }
+  });
 });

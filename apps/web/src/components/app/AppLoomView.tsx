@@ -84,6 +84,10 @@ export function AppLoomView() {
   const revertFailedPatchId = useLoomStore((s) => s.revertFailedPatchId);
   const settleErrorByPatchId = useLoomStore((s) => s.settleErrorByPatchId);
   const retryPeople = useLoomStore((s) => s.retryPeople);
+  const displayTimeZone = useLoomStore((s) => s.displayTimeZone);
+  const settingsStale = useLoomStore((s) => s.settingsStale);
+  const settingsErrorObj = useLoomStore((s) => s.settingsErrorObj);
+  const loadSettings = useLoomStore((s) => s.loadSettings);
 
   const isOnline = useOnlineStatus();
   const headingRef = useRef<HTMLHeadingElement | null>(null);
@@ -130,7 +134,10 @@ export function AppLoomView() {
     }
   }, [hasScanned, homeWeek, loadingWeek, loadingWorkspace, selectedWeek]);
 
-  const weekLayout = useMemo(() => (loom ? buildWeekLayout(loom) : null), [loom]);
+  const weekLayout = useMemo(
+    () => (loom ? buildWeekLayout(loom, displayTimeZone) : null),
+    [loom, displayTimeZone]
+  );
 
   const snagPlacement = useMemo(() => {
     if (!weekLayout || !hasScanned) return null;
@@ -402,6 +409,29 @@ export function AppLoomView() {
             developerDetail={describePlainError(peopleError).developerDetail}
             className="mt-4"
           />
+        ) : null}
+
+        {loom && settingsStale ? (
+          <StaleBanner
+            compact
+            testId="settings-stale-banner"
+            retryTestId="settings-stale-retry-button"
+            label="Settings"
+            message="Showing default timezone and settings. Couldn't load your saved settings. Try again."
+            onRetry={() => void loadSettings({ force: true })}
+            developerDetail={describePlainError(settingsErrorObj).developerDetail}
+            className="mt-4"
+          />
+        ) : null}
+
+        {loom && displayTimeZone !== "Asia/Kolkata" ? (
+          <p
+            data-testid="sandbox-timezone-note"
+            className="mt-4 rounded-lg border border-ink/25 bg-cotton px-3.5 py-2.5 text-[15px] text-ink"
+          >
+            The sample week is set in Asia/Kolkata time. Events keep their real times and are shown
+            here in {displayTimeZone}.
+          </p>
         ) : null}
 
         {loom && weekLayout ? (

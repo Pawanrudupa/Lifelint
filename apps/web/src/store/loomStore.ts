@@ -12,6 +12,7 @@ import type {
   ScanEvent,
   ScoreResponse,
   SettleSendStatus,
+  UserSettingsPatch,
   Violation,
 } from "@contracts/types";
 import {
@@ -27,7 +28,10 @@ import {
   type SampledDevAttackResponse,
   type SampledLoomResponse,
   type SampledPatchPreviewResponse,
+  type SampledUserSettingsResponse,
+  type SampledUserSettingsUpdateResponse,
 } from "@/lib/api";
+import { DISPLAY_TZ } from "@/lib/loom-layout";
 import { orderPatches, orderPatchesInPlanOrder } from "@/lib/patch-text";
 import { SETTLE_ALREADY_SENT_MESSAGE, isSendPatch, isSettleAlreadySentError } from "@/lib/settle";
 import { addWeeks, parseWeekKey, weekContaining, weekRange, type WeekKey } from "@/lib/weeks";
@@ -157,6 +161,13 @@ export interface LoomStoreState {
   previewStaleByPatchId: Record<string, boolean>;
   revertFailedPatchId: string | null;
   safetyCheckResult: SampledDevAttackResponse | null;
+  settings: SampledUserSettingsResponse | null;
+  displayTimeZone: string;
+  loadingSettings: boolean;
+  savingSettings: boolean;
+  settingsStale: boolean;
+  settingsErrorObj: unknown | null;
+  settingsNeedsRescan: boolean;
   toast: ToastMessage | null;
   activeRoute: string | null;
   toastRoute: string | null;
@@ -221,6 +232,10 @@ export interface LoomStoreState {
   clearScanError: () => void;
   clearPlanError: () => void;
   clearPrepareSendError: () => void;
+  loadSettings: (options?: { force?: boolean }) => Promise<SampledUserSettingsResponse | null>;
+  saveSettings: (patch: UserSettingsPatch) => Promise<SampledUserSettingsUpdateResponse>;
+  resetSettingsToDefaults: () => Promise<SampledUserSettingsUpdateResponse>;
+  clearSettingsNeedsRescan: () => void;
   runSafetyCheck: () => Promise<boolean>;
 }
 
@@ -520,6 +535,13 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
       previewStaleByPatchId: {},
       revertFailedPatchId: null,
       safetyCheckResult: null,
+      settings: null,
+      displayTimeZone: DISPLAY_TZ,
+      loadingSettings: false,
+      savingSettings: false,
+      settingsStale: false,
+      settingsErrorObj: null,
+      settingsNeedsRescan: false,
       toast: null,
       activeRoute: null,
       toastRoute: null,
@@ -591,7 +613,8 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
         const api = getClient();
         const targetWeek = (weekKey ? parseWeekKey(weekKey) : null) ?? get().selectedWeek;
         const prevWeek = lastCommittedWeek;
-        const range = weekRange(targetWeek);
+        const activeTz = get().displayTimeZone;
+        const range = weekRange(targetWeek, activeTz);
         const filter = get().auditActorFilter ?? undefined;
         weekRequestSeq += 1;
         const reqId = weekRequestSeq;
@@ -604,7 +627,8 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
         });
         try {
           let peopleFetchError: unknown | null = null;
-          const [loom, score, patches, rawAudit, peopleRes] = await Promise.all([
+          let settingsFetchError: unknown | null = null;
+          const [loom, score, patches, rawAudit, peopleRes, settingsRes] = await Promise.all([
             api.getLoom({ from: range.from, to: range.to }),
             api.getScore(),
             api.getPatches(),
@@ -615,12 +639,20 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
                   return null;
                 })
               : Promise.resolve(null),
+            get().settings === null && typeof api.getSettings === "function"
+              ? api.getSettings().catch((err) => {
+                  settingsFetchError = err;
+                  return null;
+                })
+              : Promise.resolve(null),
           ]);
           if (reqId !== weekRequestSeq || get().selectedWeek !== targetWeek) {
             return;
           }
           lastCommittedWeek = targetWeek;
-          const nextHomeWeek = weekContaining(loom.now) ?? get().homeWeek;
+          const resolvedTz = settingsRes?.timezone ?? get().displayTimeZone;
+          const resolvedRange = resolvedTz === activeTz ? range : weekRange(targetWeek, resolvedTz);
+          const nextHomeWeek = weekContaining(loom.now, resolvedTz) ?? get().homeWeek;
           const scanned =
             scanDoneObserved ||
             rawAudit.entries.some((entry) => entry.event === "scan.finished") ||
@@ -651,8 +683,18 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
               hasScanned: scanned,
               homeWeek: nextHomeWeek,
               selectedWeek: targetWeek,
-              loom: { ...loom, days: range.days },
+              loom: { ...loom, days: resolvedRange.days },
               peopleById: peopleRes?.people ?? state.peopleById,
+              settings: settingsRes ?? state.settings,
+              displayTimeZone: resolvedTz,
+              settingsStale:
+                settingsFetchError !== null ? true : settingsRes ? false : state.settingsStale,
+              settingsErrorObj:
+                settingsFetchError !== null
+                  ? settingsFetchError
+                  : settingsRes
+                    ? null
+                    : state.settingsErrorObj,
               violations: scanned ? loom.violations : [],
               score: scanned ? score : null,
               patches: orderedPatches,
@@ -695,13 +737,14 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
       },
 
       selectWeek: async (rawWeekKey, weekOpts) => {
-        const targetWeek = parseWeekKey(rawWeekKey) ?? weekContaining(rawWeekKey);
+        const activeTz = get().displayTimeZone;
+        const targetWeek = parseWeekKey(rawWeekKey) ?? weekContaining(rawWeekKey, activeTz);
         if (!targetWeek) {
           return false;
         }
         const api = getClient();
         const prevWeek = lastCommittedWeek;
-        const range = weekRange(targetWeek);
+        const range = weekRange(targetWeek, activeTz);
         weekRequestSeq += 1;
         const reqId = weekRequestSeq;
         set({
@@ -716,7 +759,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             return false;
           }
           lastCommittedWeek = targetWeek;
-          const nextHomeWeek = weekContaining(loom.now) ?? get().homeWeek;
+          const nextHomeWeek = weekContaining(loom.now, activeTz) ?? get().homeWeek;
           const scanned =
             get().hasScanned ||
             scanDoneObserved ||
@@ -763,12 +806,12 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
       },
 
       goToThisWeek: async () => {
-        const target = weekContaining(get().loom?.now) ?? get().homeWeek;
+        const target = weekContaining(get().loom?.now, get().displayTimeZone) ?? get().homeWeek;
         return get().selectWeek(target);
       },
 
       goToWeekContaining: async (dueAt, weekOpts) => {
-        const target = weekContaining(dueAt);
+        const target = weekContaining(dueAt, get().displayTimeZone);
         if (!target) return false;
         return get().selectWeek(target, weekOpts);
       },
@@ -985,7 +1028,8 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           scanDoneObserved = true;
 
           const activeWeek = get().selectedWeek;
-          const activeRange = weekRange(activeWeek);
+          const activeTz = get().displayTimeZone;
+          const activeRange = weekRange(activeWeek, activeTz);
           const counts = buildScanCounts(scanResult, collectedEvents);
           const doneMachine = completeScanMachine(counts);
           const syncedLoom: SampledLoomResponse = {
@@ -1000,7 +1044,8 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           set({
             isSampleMode: api.isSampleMode || loom.isSample,
             hasScanned: true,
-            homeWeek: weekContaining(loom.now) ?? get().homeWeek,
+            settingsNeedsRescan: false,
+            homeWeek: weekContaining(loom.now, activeTz) ?? get().homeWeek,
             loom: syncedLoom,
             peopleById: peopleRes?.people ?? get().peopleById,
             violations: scanResult.violations,
@@ -2122,6 +2167,104 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           return false;
         }
       },
+
+      loadSettings: async (options) => {
+        const api = getClient();
+        if (!options?.force && get().settings !== null && !get().settingsStale) {
+          return get().settings;
+        }
+        set({ loadingSettings: true, settingsErrorObj: null });
+        try {
+          const loaded = await api.getSettings();
+          set({
+            settings: loaded,
+            displayTimeZone: loaded.timezone || DISPLAY_TZ,
+            isSampleMode: api.isSampleMode || loaded.isSample,
+            loadingSettings: false,
+            settingsStale: false,
+            settingsErrorObj: null,
+          });
+          return loaded;
+        } catch (error) {
+          set((state) => ({
+            loadingSettings: false,
+            displayTimeZone: state.settings?.timezone ?? DISPLAY_TZ,
+            settingsStale: true,
+            settingsErrorObj: error,
+          }));
+          return null;
+        }
+      },
+
+      saveSettings: async (patch) => {
+        const api = getClient();
+        set({ savingSettings: true, settingsErrorObj: null });
+        try {
+          const updated = await api.updateSettings(patch);
+          set((state) => {
+            const supersededSet = new Set(updated.supersededPatchIds);
+            const nextPatches =
+              supersededSet.size > 0
+                ? state.patches.map((p) =>
+                    supersededSet.has(p.id) ? { ...p, status: "superseded" as const } : p
+                  )
+                : state.patches;
+            const nextHomeWeek = state.loom?.now
+              ? (weekContaining(state.loom.now, updated.timezone) ?? state.homeWeek)
+              : state.homeWeek;
+            return {
+              settings: updated,
+              displayTimeZone: updated.timezone || DISPLAY_TZ,
+              homeWeek: nextHomeWeek,
+              patches: nextPatches,
+              savingSettings: false,
+              settingsStale: false,
+              settingsErrorObj: null,
+              settingsNeedsRescan: updated.rulesChanged ? true : state.settingsNeedsRescan,
+            };
+          });
+          return updated;
+        } catch (error) {
+          set({ savingSettings: false, settingsErrorObj: error });
+          throw error;
+        }
+      },
+
+      resetSettingsToDefaults: async () => {
+        const api = getClient();
+        set({ savingSettings: true, settingsErrorObj: null });
+        try {
+          const reset = await api.resetSettings();
+          set((state) => {
+            const supersededSet = new Set(reset.supersededPatchIds);
+            const nextPatches =
+              supersededSet.size > 0
+                ? state.patches.map((p) =>
+                    supersededSet.has(p.id) ? { ...p, status: "superseded" as const } : p
+                  )
+                : state.patches;
+            const nextHomeWeek = state.loom?.now
+              ? (weekContaining(state.loom.now, reset.timezone) ?? state.homeWeek)
+              : state.homeWeek;
+            return {
+              settings: reset,
+              displayTimeZone: reset.timezone || DISPLAY_TZ,
+              homeWeek: nextHomeWeek,
+              patches: nextPatches,
+              savingSettings: false,
+              settingsStale: false,
+              settingsErrorObj: null,
+              settingsNeedsRescan: reset.rulesChanged ? true : state.settingsNeedsRescan,
+            };
+          });
+          return reset;
+        } catch (error) {
+          set({ savingSettings: false, settingsErrorObj: error });
+          throw error;
+        }
+      },
+
+      clearSettingsNeedsRescan: () => set({ settingsNeedsRescan: false }),
 
       runSafetyCheck: async () => {
         const api = getClient();

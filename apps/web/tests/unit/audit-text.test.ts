@@ -28,7 +28,7 @@ import {
 
 const EMAIL_RE = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/;
 const DOT_EVENT_RE =
-  /\b(?:seed|scan|extractor|violation|patch|patches|user|policy|merge|executor|settle)\.[a-z]+\b/i;
+  /\b(?:seed|scan|extractor|violation|patch|patches|user|policy|merge|executor|settle|settings)\.[a-z]+\b/i;
 const INTERNAL_TERM_RE =
   /\b(?:ChangeSet|PolicyGate|SagaExecutor|AuditEntry|PatchAction|WorldSnapshot|mail_create_draft|mail_schedule_send|mail_delete_draft|mail_cancel_send|calendar_create_event|calendar_move_event|calendar_create_reminder|calendar_delete_event|graphVersion)\b/;
 
@@ -108,6 +108,7 @@ function makeSyntheticEntryForEvent(
     "settle.scheduled": "system",
     "settle.cancelled": "system",
     "settle.sent": "system",
+    "settings.changed": "user",
   };
 
   const payloads: Record<(typeof AUDIT_KNOWN_EVENTS)[number], Record<string, unknown>> = {
@@ -209,6 +210,13 @@ function makeSyntheticEntryForEvent(
     },
     "settle.cancelled": { patch_id: "p_010", send_id: "send_010" },
     "settle.sent": { send_id: "send_010" },
+    "settings.changed": {
+      settings_version: 2,
+      changes: { horizonDays: { old: 14, new: 21 } },
+      rules_changed: true,
+      graph_version: 2,
+      superseded_patch_ids: ["p_001"],
+    },
   };
 
   return {
@@ -225,8 +233,8 @@ function makeSyntheticEntryForEvent(
 }
 
 describe("audit-text: descriptions, safety rules, and clock labels", () => {
-  it("maps every single one of the 26 backend events without unmapped gaps or leaks", () => {
-    expect(AUDIT_KNOWN_EVENTS).toHaveLength(26);
+  it("maps every single one of the 27 backend events without unmapped gaps or leaks", () => {
+    expect(AUDIT_KNOWN_EVENTS).toHaveLength(27);
 
     for (const [idx, eventName] of AUDIT_KNOWN_EVENTS.entries()) {
       const entry = makeSyntheticEntryForEvent(eventName, idx + 1);

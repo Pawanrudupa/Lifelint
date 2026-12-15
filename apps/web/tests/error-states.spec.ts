@@ -11,6 +11,7 @@ import patchesFixture from "@contracts/fixtures/patches.json";
 import peopleFixture from "@contracts/fixtures/people.json";
 import scanFixture from "@contracts/fixtures/scan.json";
 import seedResetFixture from "@contracts/fixtures/seed-reset.json";
+import settingsFixture from "@contracts/fixtures/settings.json";
 import settleScheduledFixture from "@contracts/fixtures/settle-scheduled.json";
 import violationsFixture from "@contracts/fixtures/violations.json";
 import { expect, expectErrors, test, type Page } from "./fixtures";
@@ -140,6 +141,10 @@ async function installFixtureApiRoutes(page: Page, state: MockApiState): Promise
 
     if (method === "GET" && pathname === "/api/people") {
       return json(peopleFixture);
+    }
+
+    if (method === "GET" && pathname === "/api/settings") {
+      return json(settingsFixture);
     }
 
     if (method === "GET" && pathname === "/api/violations") {

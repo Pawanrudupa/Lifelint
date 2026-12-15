@@ -19,6 +19,7 @@ export type ApiEndpointKind =
   | "revert"
   | "audit"
   | "safety-check"
+  | "settings"
   | "evals";
 
 export type MergeRecoveryAction = "test-again" | "plan-again" | "approve";
@@ -26,12 +27,16 @@ export type MergeRecoveryAction = "test-again" | "plan-again" | "approve";
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
+  readonly fieldErrors?: Record<string, string>;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, fieldErrors?: Record<string, string>) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
+    if (fieldErrors && Object.keys(fieldErrors).length > 0) {
+      this.fieldErrors = fieldErrors;
+    }
   }
 }
 
@@ -62,6 +67,7 @@ export function sanitizeServerMessage(raw: string | null | undefined): string | 
 export function parseServerErrorBody(rawBody: string | null): {
   code: string | null;
   message: string | null;
+  fieldErrors?: Record<string, string>;
 } {
   if (!rawBody) return { code: null, message: null };
   try {
@@ -69,7 +75,18 @@ export function parseServerErrorBody(rawBody: string | null): {
     if (parsed && typeof parsed === "object" && parsed.error && typeof parsed.error === "object") {
       const code = typeof parsed.error.code === "string" ? parsed.error.code : null;
       const msg = typeof parsed.error.message === "string" ? parsed.error.message : null;
-      return { code, message: sanitizeServerMessage(msg) };
+      let fieldErrors: Record<string, string> | undefined;
+      if (parsed.error.fieldErrors && typeof parsed.error.fieldErrors === "object") {
+        const clean: Record<string, string> = {};
+        for (const [k, v] of Object.entries(parsed.error.fieldErrors)) {
+          if (typeof v === "string") {
+            const safe = sanitizeServerMessage(v);
+            if (safe) clean[k] = safe;
+          }
+        }
+        if (Object.keys(clean).length > 0) fieldErrors = clean;
+      }
+      return { code, message: sanitizeServerMessage(msg), fieldErrors };
     }
     if (parsed && typeof parsed === "object" && typeof parsed.detail === "string") {
       return { code: null, message: sanitizeServerMessage(parsed.detail) };
@@ -93,7 +110,7 @@ export function mapHttpError(
     );
   }
 
-  const { code: serverCode, message: serverMessage } = parseServerErrorBody(rawBody);
+  const { code: serverCode, message: serverMessage, fieldErrors } = parseServerErrorBody(rawBody);
 
   if (status === 409) {
     if (serverCode === "SETTLE_ALREADY_SENT") {
@@ -204,7 +221,7 @@ export function mapHttpError(
       endpoint === "merge" || endpoint === "patch-preview"
         ? "That edit isn't valid for this step. Check the fields and try again."
         : "Please check the fields you entered and try again.";
-    return new ApiError(422, "VALIDATION_ERROR", serverMessage ?? fallback422);
+    return new ApiError(422, "VALIDATION_ERROR", serverMessage ?? fallback422, fieldErrors);
   }
 
   if (status >= 500) {

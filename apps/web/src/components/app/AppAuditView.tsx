@@ -294,6 +294,8 @@ export function AppAuditView({ isSandbox = true }: { isSandbox?: boolean } = {})
   const loadAudit = useLoomStore((s) => s.loadAudit);
   const retryPeople = useLoomStore((s) => s.retryPeople);
   const peopleById = useLoomStore((s) => s.peopleById);
+  const displayTimeZone = useLoomStore((s) => s.displayTimeZone);
+  const loadSettings = useLoomStore((s) => s.loadSettings);
   const patches = useLoomStore((s) => s.patches);
   const violations = useLoomStore((s) => s.violations);
   const settleByPatchId = useLoomStore((s) => s.settleByPatchId);
@@ -327,6 +329,10 @@ export function AppAuditView({ isSandbox = true }: { isSandbox?: boolean } = {})
   }, [loadAudit]);
 
   useEffect(() => {
+    void loadSettings();
+  }, [loadSettings]);
+
+  useEffect(() => {
     if (searchInput === "") {
       setDebouncedSearch("");
       setPage(1);
@@ -347,8 +353,9 @@ export function AppAuditView({ isSandbox = true }: { isSandbox?: boolean } = {})
       patches,
       violations,
       settleByPatchId,
+      timeZone: displayTimeZone,
     }),
-    [peopleById, patches, violations, settleByPatchId]
+    [peopleById, patches, violations, settleByPatchId, displayTimeZone]
   );
 
   const patchScopedEntries = useMemo(

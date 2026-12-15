@@ -1,6 +1,6 @@
 import type { CalEvent, CalEventKind, LoomResponse } from "@contracts/types";
 
-// Single display timezone constant; replaced by user settings in task D2.
+// Default fallback display timezone; active timezone comes from user settings in loomStore.
 export const DISPLAY_TZ = "Asia/Kolkata";
 
 export const VISIBLE_START_MIN = 8 * 60;
@@ -240,6 +240,35 @@ export function normalizeDayKey(rawDay: string, timeZone = DISPLAY_TZ): string {
 export function formatTimeHHMM(ms: number, timeZone = DISPLAY_TZ): string {
   const parts = getZonedParts(ms, timeZone);
   return `${String(parts.hour).padStart(2, "0")}:${String(parts.minute).padStart(2, "0")}`;
+}
+
+export function getShortTimeZoneLabel(
+  timeZone = DISPLAY_TZ,
+  refMs = Date.UTC(2026, 11, 1, 9, 0)
+): string {
+  if (timeZone === "Asia/Kolkata") return "IST";
+  if (timeZone === "UTC") return "UTC";
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      timeZoneName: "short",
+    }).formatToParts(new Date(refMs));
+    const found = parts.find((p) => p.type === "timeZoneName")?.value?.trim();
+    return found || timeZone;
+  } catch {
+    return timeZone;
+  }
+}
+
+export function getTimeZoneOffsetString(ms: number, timeZone = DISPLAY_TZ): string {
+  const p = getZonedParts(ms, timeZone);
+  const asUtc = Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second);
+  const offsetMin = Math.round((asUtc - ms) / 60_000);
+  const sign = offsetMin >= 0 ? "+" : "-";
+  const abs = Math.abs(offsetMin);
+  const hh = String(Math.floor(abs / 60)).padStart(2, "0");
+  const mm = String(abs % 60).padStart(2, "0");
+  return `${sign}${hh}:${mm}`;
 }
 
 export function formatMinutesAsHHMM(totalMinutes: number): string {

@@ -294,6 +294,8 @@ test.describe("C4 Motion pack with guardrails", () => {
     expect(heroWordOpacities.every((o) => o === 1)).toBe(true);
 
     // Inspect both extremes and three intermediate scroll stops (0%, 25%, 50%, 75%, 100%)
+    let peakHeavy = 0;
+    let peakKeyframes = 0;
     for (const stop of [0, 0.25, 0.5, 0.75, 1]) {
       await page.evaluate((s) => {
         const maxY = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
@@ -331,6 +333,8 @@ test.describe("C4 Motion pack with guardrails", () => {
         heavyStats.continuousKeyframes,
         `Continuous CSS keyframes exceeded 1 at scroll stop ${stop}`
       ).toBeLessThanOrEqual(1);
+      peakHeavy = Math.max(peakHeavy, heavyStats.markedHeavy);
+      peakKeyframes = Math.max(peakKeyframes, heavyStats.continuousKeyframes);
 
       // Axe color-contrast & WCAG AA verification at every wash blend stop
       const axeViolations = await page.evaluate(async () => {
@@ -360,6 +364,9 @@ test.describe("C4 Motion pack with guardrails", () => {
     // Long task budget <= 200ms during scripted scroll
     const maxLongTask = await page.evaluate(
       () => (window as unknown as { __maxLongTask?: number }).__maxLongTask ?? 0
+    );
+    console.log(
+      `[c4-metrics] maxLongTask=${Math.round(maxLongTask)}ms peakHeavy=${peakHeavy} peakKeyframes=${peakKeyframes}`
     );
     expect(maxLongTask).toBeLessThanOrEqual(200);
 

@@ -38,7 +38,7 @@ export function NeedlePreloader() {
               strokeLinecap="round"
             />
           </svg>
-          <NeedleSvg className="h-10 w-10 animate-pulse" />
+          <NeedleSvg className="h-10 w-10" />
         </div>
         <span className="font-mono text-xs text-ink">Threading your week</span>
       </div>

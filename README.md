@@ -133,6 +133,9 @@ Run all local checks (ruff, pyright, pytest, web typecheck, web build):
 
 # macOS / Linux
 ./scripts/check.sh              # pass --quick to skip pytest and build; pass --lighthouse to also run npx lhci autorun
+
+# Regenerate deterministic 1440x900 landing preview assets (AVIF/WebP/PNG <= 120 KB)
+cd apps/web && NEXT_PUBLIC_USE_FIXTURES=1 npm run build && npm run screenshots:landing
 ```
 
 Useful settings (see [`.env.example`](.env.example)):

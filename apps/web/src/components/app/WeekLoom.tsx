@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/Button";
 import {
   buildWeekLayout,
   formatEventDetails,
+  getShortTimeZoneLabel,
   type DayColumnLayout,
   type DayEventSlice,
   type PositionedDayEvent,
@@ -18,6 +19,7 @@ import {
 export interface WeekLoomProps {
   loom: Pick<LoomResponse, "now" | "days" | "events">;
   layout?: WeekLayout;
+  timeZone?: string;
   selectedEventId?: string | null;
   highlightedEventIds?: ReadonlySet<string>;
   onSelectEvent?: (eventId: string | null) => void;
@@ -106,6 +108,7 @@ function findClosestByStartMin(
 export function WeekLoom({
   loom,
   layout: providedLayout,
+  timeZone,
   selectedEventId = null,
   highlightedEventIds,
   onSelectEvent,
@@ -122,7 +125,7 @@ export function WeekLoom({
   renderMobileDayFooter,
 }: WeekLoomProps) {
   const headingBaseId = useId();
-  const computedLayout = useMemo(() => buildWeekLayout(loom), [loom]);
+  const computedLayout = useMemo(() => buildWeekLayout(loom, timeZone), [loom, timeZone]);
   const layout = providedLayout ?? computedLayout;
 
   const orderedByDay = useMemo(
@@ -434,7 +437,7 @@ export function WeekLoom({
             aria-hidden="true"
             className="flex w-[52px] shrink-0 items-center justify-center border-r border-ink/15 px-1 py-2 font-mono text-xs text-ink/75"
           >
-            IST
+            {getShortTimeZoneLabel(layout.timeZone)}
           </div>
           <div className="grid min-w-0 flex-1 grid-cols-[repeat(7,minmax(120px,1fr))] divide-x divide-ink/15">
             {layout.days.map((day) => {

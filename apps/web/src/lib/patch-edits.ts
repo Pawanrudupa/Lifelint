@@ -4,7 +4,13 @@ import type {
   PatchAction,
   PatchPreviewResponse,
 } from "@contracts/types";
-import { DISPLAY_TZ, formatTimeHHMM, getZonedParts } from "./loom-layout";
+import {
+  DISPLAY_TZ,
+  formatTimeHHMM,
+  getTimeZoneOffsetString,
+  getZonedDayBounds,
+  getZonedParts,
+} from "./loom-layout";
 import { describeAction, type ActionDescribeContext } from "./patch-text";
 
 export const ALLOWED_EDIT_FIELDS_BY_TOOL: Readonly<Record<string, readonly string[]>> = {
@@ -101,21 +107,28 @@ function readStringArg(args: Record<string, unknown>, key: string): string {
   return typeof val === "string" ? val : "";
 }
 
-/** Format an instant in `DISPLAY_TZ` as `{ date: YYYY-MM-DD, time: HH:MM }`. */
-export function splitIsoInDisplayTz(iso: string): { date: string; time: string } {
+/** Format an instant in `timeZone` (`DISPLAY_TZ` fallback) as `{ date: YYYY-MM-DD, time: HH:MM }`. */
+export function splitIsoInDisplayTz(
+  iso: string,
+  timeZone = DISPLAY_TZ
+): { date: string; time: string } {
   const ms = Date.parse(iso);
   if (Number.isNaN(ms)) {
     return { date: "", time: "09:00" };
   }
-  const parts = getZonedParts(ms, DISPLAY_TZ);
+  const parts = getZonedParts(ms, timeZone);
   return {
     date: parts.dayKey,
-    time: formatTimeHHMM(ms, DISPLAY_TZ),
+    time: formatTimeHHMM(ms, timeZone),
   };
 }
 
-/** Build a `+05:30` ISO timestamp in `DISPLAY_TZ` if valid YYYY-MM-DD & HH:MM. */
-export function combineDateTimeInDisplayTz(dateYmd: string, timeHhMm: string): string | null {
+/** Build an ISO timestamp with the offset of `timeZone` (`DISPLAY_TZ` fallback) if valid YYYY-MM-DD & HH:MM. */
+export function combineDateTimeInDisplayTz(
+  dateYmd: string,
+  timeHhMm: string,
+  timeZone = DISPLAY_TZ
+): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateYmd)) return null;
   if (!/^\d{2}:\d{2}$/.test(timeHhMm)) return null;
   const [yStr, mStr, dStr] = dateYmd.split("-");
@@ -134,7 +147,12 @@ export function combineDateTimeInDisplayTz(dateYmd: string, timeHhMm: string): s
   ) {
     return null;
   }
-  return `${dateYmd}T${timeHhMm}:00${DISPLAY_OFFSET}`;
+  if (timeZone === DISPLAY_TZ) {
+    return `${dateYmd}T${timeHhMm}:00${DISPLAY_OFFSET}`;
+  }
+  const { startMs } = getZonedDayBounds(dateYmd, timeZone);
+  const offset = getTimeZoneOffsetString(startMs + (hour * 60 + minute) * 60_000, timeZone);
+  return `${dateYmd}T${timeHhMm}:00${offset}`;
 }
 
 function isStepAligned(timeHhMm: string): boolean {
@@ -160,16 +178,18 @@ function hasControlChars(text: string, allowMultiline: boolean): boolean {
 /** Build initial dialog form values from `action.args` plus any stored edits. */
 export function extractActionFormState(
   action: PatchAction,
-  appliedEdits?: EditableFields
+  appliedEdits?: EditableFields,
+  timeZone = DISPLAY_TZ
 ): ActionEditFormState {
   const startIso = appliedEdits?.start ?? readStringArg(action.args, "start");
   const endIso = appliedEdits?.end ?? readStringArg(action.args, "end");
   const atIso = appliedEdits?.at ?? readStringArg(action.args, "at");
 
   const startSplit = splitIsoInDisplayTz(
-    action.tool === "calendar_create_reminder" ? atIso : startIso
+    action.tool === "calendar_create_reminder" ? atIso : startIso,
+    timeZone
   );
-  const endSplit = splitIsoInDisplayTz(endIso);
+  const endSplit = splitIsoInDisplayTz(endIso, timeZone);
 
   const rawBody = appliedEdits?.body ?? readStringArg(action.args, "body");
   return {
@@ -221,7 +241,8 @@ function addDurationInDisplayTz(startIso: string, durationMs: number): string | 
  */
 export function validateActionEditForm(
   action: PatchAction,
-  form: ActionEditFormState
+  form: ActionEditFormState,
+  timeZone = DISPLAY_TZ
 ): ActionEditValidationResult {
   const errors: Partial<Record<ActionEditFieldKey, string>> = {};
   const edits: EditableFields = {};
@@ -237,8 +258,8 @@ export function validateActionEditForm(
       errors.title = `Shorten the title to ${TITLE_MAX_LENGTH} characters or fewer.`;
     }
 
-    const startIso = combineDateTimeInDisplayTz(form.date, form.startTime);
-    const endIso = combineDateTimeInDisplayTz(form.date, form.endTime);
+    const startIso = combineDateTimeInDisplayTz(form.date, form.startTime, timeZone);
+    const endIso = combineDateTimeInDisplayTz(form.date, form.endTime, timeZone);
 
     if (!startIso) {
       errors.date = "Choose a valid date.";
@@ -275,7 +296,7 @@ export function validateActionEditForm(
       if (Date.parse(endIso) !== Date.parse(origEnd)) edits.end = endIso;
     }
   } else if (action.tool === "calendar_move_event") {
-    const startIso = combineDateTimeInDisplayTz(form.date, form.startTime);
+    const startIso = combineDateTimeInDisplayTz(form.date, form.startTime, timeZone);
     if (!startIso) {
       errors.date = "Choose a valid date.";
     } else if (!isStepAligned(form.startTime)) {
@@ -288,18 +309,21 @@ export function validateActionEditForm(
           ? origEndMs - origStartMs
           : 60 * 60_000;
       const newStartMs = Date.parse(startIso);
-      const endSplit = splitIsoInDisplayTz(new Date(newStartMs + durationMs).toISOString());
+      const endSplit = splitIsoInDisplayTz(
+        new Date(newStartMs + durationMs).toISOString(),
+        timeZone
+      );
       if (endSplit.date !== form.date) {
         errors.startTime = "Choose an earlier time so the event finishes on the same day.";
       } else {
-        computedMoveEndIso = combineDateTimeInDisplayTz(endSplit.date, endSplit.time);
+        computedMoveEndIso = combineDateTimeInDisplayTz(endSplit.date, endSplit.time, timeZone);
         if (newStartMs !== origStartMs) {
           edits.start = startIso;
         }
       }
     }
   } else if (action.tool === "calendar_create_reminder") {
-    const atIso = combineDateTimeInDisplayTz(form.date, form.startTime);
+    const atIso = combineDateTimeInDisplayTz(form.date, form.startTime, timeZone);
     if (!atIso) {
       errors.date = "Choose a valid date.";
     } else if (!isStepAligned(form.startTime)) {

@@ -145,6 +145,8 @@ export function AppPatchView({ patchId }: { patchId: string }) {
   const previewStaleByPatchId = useLoomStore((s) => s.previewStaleByPatchId);
   const settleErrorByPatchId = useLoomStore((s) => s.settleErrorByPatchId);
   const retryPeople = useLoomStore((s) => s.retryPeople);
+  const displayTimeZone = useLoomStore((s) => s.displayTimeZone);
+  const loadSettings = useLoomStore((s) => s.loadSettings);
   const isSampleMode = useLoomStore((s) => s.isSampleMode);
   const approvedActionIds = useLoomStore(
     (s) => s.approvedActionIdsByPatchId[patchId] ?? EMPTY_APPROVALS
@@ -281,6 +283,10 @@ export function AppPatchView({ patchId }: { patchId: string }) {
     void fetchPatch(patchId);
   }, [fetchPatch, patchId]);
 
+  useEffect(() => {
+    void loadSettings();
+  }, [loadSettings]);
+
   const patchIdToPreview = patch?.id ?? null;
   const patchStatusToPreview = patch?.status ?? null;
   useEffect(() => {
@@ -323,7 +329,9 @@ export function AppPatchView({ patchId }: { patchId: string }) {
     if (!patch || !effectiveVerification) return [];
     return effectiveVerification.resolves.map((violationId) => {
       const matched = orderedSnags.find((s) => s.violation.id === violationId) ?? null;
-      const snagWeek = matched?.violation.dueAt ? weekContaining(matched.violation.dueAt) : null;
+      const snagWeek = matched?.violation.dueAt
+        ? weekContaining(matched.violation.dueAt, displayTimeZone)
+        : null;
       const params = new URLSearchParams();
       if (snagWeek) params.set("week", snagWeek);
       params.set("violation", violationId);
@@ -338,7 +346,7 @@ export function AppPatchView({ patchId }: { patchId: string }) {
         href: `/app?${params.toString()}`,
       };
     });
-  }, [effectiveVerification, loom?.commitments, orderedSnags, patch, peopleById]);
+  }, [displayTimeZone, effectiveVerification, loom?.commitments, orderedSnags, patch, peopleById]);
 
   const rationales = useMemo(() => {
     if (!patch) return [];
@@ -1005,6 +1013,7 @@ export function AppPatchView({ patchId }: { patchId: string }) {
                 allPatches={patches}
                 events={loom?.events}
                 peopleById={peopleById}
+                timeZone={displayTimeZone}
                 actionEdits={patchEdits}
                 editedActions={hasEdits ? editedPreview?.actions : undefined}
                 actionPolicies={hasEdits ? editedPreview?.actionPolicies : undefined}
@@ -1029,6 +1038,7 @@ export function AppPatchView({ patchId }: { patchId: string }) {
                     patch={patch}
                     patches={patches}
                     preview={activePreview}
+                    timeZone={displayTimeZone}
                     isEdited={hasEdits}
                     loading={loadingPreview}
                     error={previewError}
@@ -1154,6 +1164,7 @@ export function AppPatchView({ patchId }: { patchId: string }) {
           patchId={patch.id}
           action={editingTarget.action}
           peopleById={peopleById}
+          timeZone={displayTimeZone}
           existingPatchEdits={patchEdits}
           returnFocusEl={editingTarget.triggerEl}
           onTestEdits={previewPatchEdits}

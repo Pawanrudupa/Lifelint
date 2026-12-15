@@ -24,6 +24,7 @@ interface ActionEditDialogProps {
   action: PatchAction;
   existingPatchEdits: Readonly<Record<string, EditableFields>>;
   peopleById?: Readonly<Record<string, string>>;
+  timeZone?: string;
   returnFocusEl: HTMLElement | null;
   onTestEdits: (
     patchId: string,
@@ -40,11 +41,11 @@ const TOOL_HEADING: Record<string, string> = {
   mail_create_draft: "Reply draft",
 };
 
-function formatDisplaySlot(iso: string): string {
+function formatDisplaySlot(iso: string, timeZone: string): string {
   const ms = Date.parse(iso);
   if (Number.isNaN(ms)) return iso;
-  const parts = getZonedParts(ms, DISPLAY_TZ);
-  return `${parts.weekdayShort} ${parts.day} ${parts.monthShort}, ${formatTimeHHMM(ms, DISPLAY_TZ)}`;
+  const parts = getZonedParts(ms, timeZone);
+  return `${parts.weekdayShort} ${parts.day} ${parts.monthShort}, ${formatTimeHHMM(ms, timeZone)}`;
 }
 
 function getFocusableElements(root: HTMLElement): HTMLElement[] {
@@ -62,6 +63,7 @@ export function ActionEditDialog({
   action,
   existingPatchEdits,
   peopleById,
+  timeZone = DISPLAY_TZ,
   returnFocusEl,
   onTestEdits,
   onApply,
@@ -74,7 +76,7 @@ export function ActionEditDialog({
 
   const appliedForAction = existingPatchEdits[action.id];
   const [form, setForm] = useState<ActionEditFormState>(() =>
-    extractActionFormState(action, appliedForAction)
+    extractActionFormState(action, appliedForAction, timeZone)
   );
   const [showValidation, setShowValidation] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -83,7 +85,10 @@ export function ActionEditDialog({
   const [testedPreview, setTestedPreview] = useState<SampledPatchPreviewResponse | null>(null);
   const [testOutcome, setTestOutcome] = useState<EditTestOutcome | null>(null);
 
-  const validation = useMemo(() => validateActionEditForm(action, form), [action, form]);
+  const validation = useMemo(
+    () => validateActionEditForm(action, form, timeZone),
+    [action, form, timeZone]
+  );
 
   const combinedPatchEdits = useMemo(() => {
     const next: Record<string, EditableFields> = { ...existingPatchEdits };
@@ -345,7 +350,7 @@ export function ActionEditDialog({
                     className="mt-1.5 w-full rounded-lg border-2 border-ink bg-paper px-3 py-2 text-[15px] text-ink"
                   />
                   <p id="edit-event-date-hint" className="mt-1 font-mono text-xs text-ink/75">
-                    Asia/Kolkata
+                    {timeZone}
                   </p>
                   {showValidation && validation.errors.date ? (
                     <p
@@ -467,7 +472,7 @@ export function ActionEditDialog({
                     className="mt-1.5 w-full rounded-lg border-2 border-ink bg-paper px-3 py-2 text-[15px] text-ink"
                   />
                   <p id="edit-move-date-hint" className="mt-1 font-mono text-xs text-ink/75">
-                    Asia/Kolkata
+                    {timeZone}
                   </p>
                   {showValidation && validation.errors.date ? (
                     <p
@@ -521,7 +526,7 @@ export function ActionEditDialog({
 
               {validation.computedMoveEndIso ? (
                 <p className="font-mono text-xs text-ink/80">
-                  Updated end time: {formatDisplaySlot(validation.computedMoveEndIso)}
+                  Updated end time: {formatDisplaySlot(validation.computedMoveEndIso, timeZone)}
                 </p>
               ) : null}
             </>
@@ -565,7 +570,7 @@ export function ActionEditDialog({
                     className="mt-1.5 w-full rounded-lg border-2 border-ink bg-paper px-3 py-2 text-[15px] text-ink"
                   />
                   <p id="edit-reminder-date-hint" className="mt-1 font-mono text-xs text-ink/75">
-                    Asia/Kolkata
+                    {timeZone}
                   </p>
                   {showValidation && validation.errors.date ? (
                     <p

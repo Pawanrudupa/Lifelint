@@ -10,22 +10,23 @@ import { buildWeekLayout, DISPLAY_TZ, formatTimeHHMM, getZonedParts } from "@/li
 import { formatFixNumberList, formatZonedWindow, orderPatchesInPlanOrder } from "@/lib/patch-text";
 import { PLAIN_STALE_DATA_MESSAGE, describePlainError, plainMessage } from "@/lib/view-state";
 
-function formatEventWindow(startIso: string, endIso: string): string {
+function formatEventWindow(startIso: string, endIso: string, timeZone: string): string {
   const startMs = Date.parse(startIso);
   const endMs = Date.parse(endIso);
   if (Number.isNaN(startMs)) return startIso;
-  const startParts = getZonedParts(startMs, DISPLAY_TZ);
-  const startTime = formatTimeHHMM(startMs, DISPLAY_TZ);
+  const startParts = getZonedParts(startMs, timeZone);
+  const startTime = formatTimeHHMM(startMs, timeZone);
   if (Number.isNaN(endMs) || endMs === startMs) {
     return `${startParts.weekdayShort} ${startParts.day} ${startParts.monthShort}, ${startTime}`;
   }
-  return formatZonedWindow(startMs, endMs, DISPLAY_TZ);
+  return formatZonedWindow(startMs, endMs, timeZone);
 }
 
 interface PatchWeekPreviewProps {
   patch: ChangeSet;
   patches: readonly ChangeSet[];
   preview: SampledPatchPreviewResponse | null;
+  timeZone?: string;
   isEdited?: boolean;
   loading: boolean;
   error: string | null;
@@ -37,6 +38,7 @@ export function PatchWeekPreview({
   patch,
   patches,
   preview,
+  timeZone = DISPLAY_TZ,
   isEdited = false,
   loading,
   error,
@@ -92,7 +94,7 @@ export function PatchWeekPreview({
           key: `add-${id}`,
           badge: "Added",
           title: ev.title,
-          detail: formatEventWindow(ev.start, ev.end),
+          detail: formatEventWindow(ev.start, ev.end, timeZone),
         });
       }
     }
@@ -105,14 +107,14 @@ export function PatchWeekPreview({
           key: `move-${id}`,
           badge: "Moved",
           title: newEv.title,
-          detail: `From ${formatEventWindow(oldEv.start, oldEv.end)} to ${formatEventWindow(newEv.start, newEv.end)}`,
+          detail: `From ${formatEventWindow(oldEv.start, oldEv.end, timeZone)} to ${formatEventWindow(newEv.start, newEv.end, timeZone)}`,
         });
       } else if (newEv) {
         items.push({
           key: `move-${id}`,
           badge: "Moved",
           title: newEv.title,
-          detail: formatEventWindow(newEv.start, newEv.end),
+          detail: formatEventWindow(newEv.start, newEv.end, timeZone),
         });
       }
     }
@@ -124,7 +126,7 @@ export function PatchWeekPreview({
           key: `remove-${id}`,
           badge: "Removed",
           title: oldEv.title,
-          detail: formatEventWindow(oldEv.start, oldEv.end),
+          detail: formatEventWindow(oldEv.start, oldEv.end, timeZone),
         });
       }
     }
@@ -140,7 +142,7 @@ export function PatchWeekPreview({
     }
 
     return items;
-  }, [preview]);
+  }, [preview, timeZone]);
 
   const isMerged = patch.status === "merged";
   const effectiveViewMode = isMerged ? "after" : viewMode;
@@ -152,12 +154,15 @@ export function PatchWeekPreview({
 
   const miniWeekLayout = useMemo(() => {
     if (!preview || !activeState) return null;
-    return buildWeekLayout({
-      now: preview.now,
-      days: activeState.days,
-      events: activeState.events,
-    });
-  }, [activeState, preview]);
+    return buildWeekLayout(
+      {
+        now: preview.now,
+        days: activeState.days,
+        events: activeState.events,
+      },
+      timeZone
+    );
+  }, [activeState, preview, timeZone]);
 
   if (patch.status !== "proposed" && !isMerged) {
     const statusMessage =

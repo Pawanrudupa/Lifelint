@@ -27,6 +27,7 @@ interface StitchPlanProps {
   allPatches?: readonly ChangeSet[];
   events?: readonly Pick<CalEvent, "id" | "title" | "start" | "end">[];
   peopleById?: Readonly<Record<string, string>>;
+  timeZone?: string;
   actionEdits?: Readonly<Record<string, EditableFields>>;
   editedActions?: readonly PatchAction[];
   actionPolicies?: Readonly<Record<string, PolicyResult>>;
@@ -53,6 +54,7 @@ export function StitchPlan({
   allPatches,
   events,
   peopleById,
+  timeZone,
   actionEdits,
   editedActions,
   actionPolicies,
@@ -258,6 +260,7 @@ export function StitchPlan({
                 events,
                 peopleById,
                 draftRecipientByDraftId,
+                timeZone,
               });
               const policyInfo = describePolicy(effectivePolicy);
               const isDenied = policyInfo.decision === "deny";
@@ -293,6 +296,7 @@ export function StitchPlan({
                     events,
                     peopleById,
                     draftRecipientByDraftId,
+                    timeZone,
                   })
                 : null;
 

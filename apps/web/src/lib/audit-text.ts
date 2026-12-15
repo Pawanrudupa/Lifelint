@@ -99,6 +99,7 @@ export const AUDIT_KNOWN_EVENTS = [
   "settle.scheduled",
   "settle.cancelled",
   "settle.sent",
+  "settings.changed",
 ] as const;
 
 export const AUDIT_ACTOR_FILTERS: readonly { id: AuditFilterActor; label: string }[] = [
@@ -599,6 +600,29 @@ export function describeAuditEntry(
         ? `You edited ${fields} in ${patchLabel} for ${recipient.text}`
         : `You edited ${fields} in ${patchLabel}`;
       detailBody = "Updated values will be checked before stitching";
+      category = "change";
+      break;
+    }
+    case "settings.changed": {
+      const rawChanges = payload.changes;
+      const changedAreas = new Set<string>();
+      if (rawChanges && typeof rawChanges === "object") {
+        for (const key of Object.keys(rawChanges as Record<string, unknown>)) {
+          if (key === "timezone") changedAreas.add("timezone");
+          else if (key.startsWith("workingHours")) changedAreas.add("working hours");
+          else if (key === "horizonDays") changedAreas.add("look-ahead horizon");
+          else if (key === "mailLookbackDays") changedAreas.add("mail lookback");
+          else if (key.startsWith("rules")) changedAreas.add("rule toggles");
+          else if (key.startsWith("thresholds")) changedAreas.add("rule thresholds");
+        }
+      }
+      const rulesChanged = payload.rules_changed === true;
+      const areaList = Array.from(changedAreas);
+      title =
+        areaList.length > 0 ? `Updated settings (${areaList.join(", ")})` : "Updated your settings";
+      detailBody = rulesChanged
+        ? "Open fixes were marked out of date until the next scan"
+        : "Display settings updated without changing open fixes";
       category = "change";
       break;
     }

@@ -23,6 +23,9 @@ import type {
   SettleSendState,
   SettleSendStatus,
   TrustedPeopleResponse,
+  UserSettingsPatch,
+  UserSettingsResponse,
+  UserSettingsUpdateResponse,
   Violation,
 } from "@contracts/types";
 import auditFixture from "@contracts/fixtures/audit.json";
@@ -45,6 +48,7 @@ import peopleFixture from "@contracts/fixtures/people.json";
 import safetyCheckFixture from "@contracts/fixtures/safety-check.json";
 import scanFixture from "@contracts/fixtures/scan.json";
 import seedResetFixture from "@contracts/fixtures/seed-reset.json";
+import settingsFixture from "@contracts/fixtures/settings.json";
 import settleCancelConflictFixture from "@contracts/fixtures/settle-cancel-conflict.json";
 import settleCancelledFixture from "@contracts/fixtures/settle-cancelled.json";
 import settleFixture from "@contracts/fixtures/settle.json";
@@ -54,6 +58,14 @@ import violationsFixture from "@contracts/fixtures/violations.json";
 import { ApiError, type ApiEndpointKind, mapHttpError } from "@/lib/errors";
 import { applyEditsToAction, validatePatchEditsPayload } from "@/lib/patch-edits";
 import { orderPatchesInPlanOrder } from "@/lib/patch-text";
+import {
+  buildSettingsPatchFromDraft,
+  cloneUserSettings,
+  isRuleOrPlanningPatch,
+  parseHhMmMinutes,
+  validateSettingsDraft,
+  WEEKDAY_ORDER,
+} from "@/lib/settings-form";
 import { getWeekDays, weekContaining } from "@/lib/weeks";
 import {
   markSample,
@@ -67,6 +79,8 @@ import {
   type SampledPatchPreviewResponse,
   type SampledScanResponse,
   type SampledTrustedPeopleResponse,
+  type SampledUserSettingsResponse,
+  type SampledUserSettingsUpdateResponse,
 } from "@/lib/types";
 
 export { ApiError, classifyMergeError, mapHttpError, toUserErrorMessage } from "@/lib/errors";
@@ -81,6 +95,8 @@ export type {
   SampledPatchPreviewResponse,
   SampledScanResponse,
   SampledTrustedPeopleResponse,
+  SampledUserSettingsResponse,
+  SampledUserSettingsUpdateResponse,
 } from "@/lib/types";
 
 export interface ApiClient {
@@ -104,6 +120,9 @@ export interface ApiClient {
   revertPatch(patchId: string): Promise<Sampled<RevertPatchResponse>>;
   getAudit(actor?: AuditActor): Promise<SampledAuditListResponse>;
   runSafetyCheck(): Promise<SampledDevAttackResponse>;
+  getSettings(): Promise<SampledUserSettingsResponse>;
+  updateSettings(patch: UserSettingsPatch): Promise<SampledUserSettingsUpdateResponse>;
+  resetSettings(): Promise<SampledUserSettingsUpdateResponse>;
   getEvalSummary(): Promise<SampledEvalSummary>;
 }
 
@@ -527,6 +546,28 @@ export class HttpClient implements ApiClient {
     };
   }
 
+  async getSettings(): Promise<SampledUserSettingsResponse> {
+    const data = await this.requestJson<UserSettingsResponse>("settings", "/api/settings");
+    return markSample(data, false);
+  }
+
+  async updateSettings(patch: UserSettingsPatch): Promise<SampledUserSettingsUpdateResponse> {
+    const data = await this.requestJson<UserSettingsUpdateResponse>("settings", "/api/settings", {
+      method: "PUT",
+      body: JSON.stringify(patch),
+    });
+    return markSample(data, false);
+  }
+
+  async resetSettings(): Promise<SampledUserSettingsUpdateResponse> {
+    const data = await this.requestJson<UserSettingsUpdateResponse>(
+      "settings",
+      "/api/settings/reset",
+      { method: "POST" }
+    );
+    return markSample(data, false);
+  }
+
   async getEvalSummary(): Promise<SampledEvalSummary> {
     let response: Response;
     try {
@@ -586,13 +627,107 @@ interface FixtureState {
   reverts: Map<string, RevertSnapshot>;
   drafts: Map<string, FixtureDraftRecord>;
   sends: Map<string, FixtureSendRecord>;
+  settings: UserSettingsResponse;
 }
 
-function createInitialFixtureState(initialScanned = false): FixtureState {
+function defaultFixtureSettings(): UserSettingsResponse {
+  return clone(settingsFixture as UserSettingsResponse);
+}
+
+function applyFixtureSettingsToViolations(
+  baseViolations: Violation[],
+  settings: UserSettingsResponse
+): Violation[] {
+  const filtered = baseViolations.filter((v) => {
+    if (settings.rules[v.invariant] === false) return false;
+    if (v.invariant === "RENEWAL_REMINDER" && settings.horizonDays < 8) return false;
+    return true;
+  });
+
+  if (settings.rules.FOCUS_FLOOR && settings.thresholds.focusFloorMeetingHours <= 2) {
+    filtered.push({
+      id: "v_focus_001",
+      invariant: "FOCUS_FLOOR",
+      severity: "medium",
+      title: `Over ${settings.thresholds.focusFloorMeetingHours} hours of meetings on 2026-12-02`,
+      explanation: `225 minutes of meetings scheduled on 2026-12-02 (limit is ${settings.thresholds.focusFloorMeetingHours * 60} minutes).`,
+      evidence: [{ sourceType: "event", sourceId: "e02", trust: "untrusted" }],
+      entityIds: ["e02", "e03", "e04", "e05"],
+      dueAt: "2026-12-02T10:00:00+05:30",
+      status: "open",
+    });
+  }
+
+  return filtered;
+}
+
+function formatMinutesAsHhMm(totalMinutes: number): string {
+  const hh = String(Math.floor(totalMinutes / 60)).padStart(2, "0");
+  const mm = String(totalMinutes % 60).padStart(2, "0");
+  return `${hh}:${mm}`;
+}
+
+function applyFixtureWorkingHoursToPatches(
+  patches: ChangeSet[],
+  settings: UserSettingsResponse,
+  openViolations: Violation[]
+): ChangeSet[] {
+  const openIds = new Set(openViolations.map((v) => v.id));
+  const wed = settings.workingHours.wed;
+  const wedStart = parseHhMmMinutes(wed.start, false) ?? 9 * 60;
+  const wedEnd = parseHhMmMinutes(wed.end, true) ?? 20 * 60;
+  const defaultWed = !wed.dayOff && wedStart === 9 * 60 && wedEnd === 20 * 60;
+
+  return patches
+    .filter(
+      (patch) => patch.violationIds.length === 0 || patch.violationIds.some((id) => openIds.has(id))
+    )
+    .map((patch) => {
+      if (defaultWed || patch.id !== "p_001") return patch;
+      const nextActions = patch.actions.map((act) => {
+        if (act.id !== "p_001_a_1" || act.tool !== "calendar_create_event") return act;
+        let nextStartIso = "2026-12-02T17:00:00+05:30";
+        let nextEndIso = "2026-12-02T18:00:00+05:30";
+        let rationale = act.rationale;
+
+        if (wed.dayOff) {
+          nextStartIso = "2026-12-03T10:00:00+05:30";
+          nextEndIso = "2026-12-03T11:00:00+05:30";
+          rationale = "Schedules 1.0h free working block on Thu 03 Dec 10:00-11:00.";
+        } else if (17 * 60 < wedStart || 18 * 60 > wedEnd) {
+          const preferredStart = 12 * 60;
+          const chosenStart =
+            preferredStart >= wedStart && preferredStart + 60 <= wedEnd ? preferredStart : wedStart;
+          const chosenEnd = chosenStart + 60;
+          const sHhMm = formatMinutesAsHhMm(chosenStart);
+          const eHhMm = formatMinutesAsHhMm(chosenEnd);
+          nextStartIso = `2026-12-02T${sHhMm}:00+05:30`;
+          nextEndIso = `2026-12-02T${eHhMm}:00+05:30`;
+          rationale = `Schedules 1.0h free working block on Wed 02 Dec ${sHhMm}-${eHhMm}.`;
+        }
+
+        return {
+          ...act,
+          args: { ...act.args, start: nextStartIso, end: nextEndIso },
+          rationale,
+        };
+      });
+      return { ...patch, actions: nextActions };
+    });
+}
+
+function createInitialFixtureState(
+  initialScanned = false,
+  existingSettings?: UserSettingsResponse
+): FixtureState {
   const fullLoom = clone(loomFixture as LoomResponse);
   const fullAudit = clone((auditFixture as AuditListResponse).entries);
+  const settings = existingSettings ? clone(existingSettings) : defaultFixtureSettings();
   if (initialScanned) {
-    fullLoom.violations = clone(violationsFixture as Violation[]);
+    fullLoom.violations = applyFixtureSettingsToViolations(
+      clone(violationsFixture as Violation[]),
+      settings
+    );
     fullLoom.score = computeHealthScore(fullLoom.violations);
     return {
       loom: fullLoom,
@@ -603,6 +738,7 @@ function createInitialFixtureState(initialScanned = false): FixtureState {
       reverts: new Map<string, RevertSnapshot>(),
       drafts: new Map<string, FixtureDraftRecord>(),
       sends: new Map<string, FixtureSendRecord>(),
+      settings,
     };
   }
   fullLoom.commitments = [];
@@ -617,6 +753,7 @@ function createInitialFixtureState(initialScanned = false): FixtureState {
     reverts: new Map<string, RevertSnapshot>(),
     drafts: new Map<string, FixtureDraftRecord>(),
     sends: new Map<string, FixtureSendRecord>(),
+    settings,
   };
 }
 
@@ -671,16 +808,22 @@ export class FixtureClient implements ApiClient {
 
   async resetSeed(): Promise<Sampled<SeedResetResponse>> {
     await sleep(this.latencyMs);
-    this.state = createInitialFixtureState(false);
+    this.state = createInitialFixtureState(false, this.state.settings);
     return markSample(clone(seedResetFixture as SeedResetResponse), true);
   }
 
   async runScan(): Promise<SampledScanResponse> {
     await sleep(this.latencyMs);
     const fullLoom = clone(loomFixture as LoomResponse);
-    const violations = clone(violationsFixture as Violation[]);
+    const violations = applyFixtureSettingsToViolations(
+      clone(violationsFixture as Violation[]),
+      this.state.settings
+    );
     const scanEntries = clone((auditFixture as AuditListResponse).entries).filter(
       (entry) => entry.seq <= 12
+    );
+    const preservedSettingsEntries = this.state.auditEntries.filter(
+      (entry) => entry.event === "settings.changed"
     );
     this.state.hasScanned = true;
     this.state.loom.commitments = fullLoom.commitments;
@@ -690,7 +833,7 @@ export class FixtureClient implements ApiClient {
     this.state.reverts.clear();
     this.state.drafts.clear();
     this.state.sends.clear();
-    this.state.auditEntries = scanEntries;
+    this.state.auditEntries = [...preservedSettingsEntries, ...scanEntries];
 
     const base = clone(scanFixture as ScanResponse);
     return {
@@ -724,8 +867,14 @@ export class FixtureClient implements ApiClient {
         events = events.filter((ev) => Date.parse(ev.start) <= toMs);
       }
     }
-    const requestedWeek = weekContaining(range?.from) ?? weekContaining(range?.to);
-    const days = requestedWeek ? getWeekDays(requestedWeek) : [...this.state.loom.days];
+    const tz = this.state.settings.timezone;
+    const requestedWeek = weekContaining(range?.from, tz) ?? weekContaining(range?.to, tz);
+    const defaultWeek = weekContaining(this.state.loom.now, tz);
+    const days = requestedWeek
+      ? getWeekDays(requestedWeek, tz)
+      : defaultWeek
+        ? getWeekDays(defaultWeek, tz)
+        : [...this.state.loom.days];
     const violations = clone(this.state.loom.violations);
     return {
       now: this.state.loom.now,
@@ -872,17 +1021,23 @@ export class FixtureClient implements ApiClient {
     }
     const targetIds = req?.violationIds?.length ? new Set(req.violationIds) : null;
     if (this.state.patches.length === 0) {
-      this.state.patches = orderPatchesInPlanOrder(
+      const configuredPatches = applyFixtureWorkingHoursToPatches(
         clone(patchesFixture as ChangeSet[]).map((patch) => ({
           ...patch,
           graphVersion: this.state.graphVersion,
-        }))
+        })),
+        this.state.settings,
+        this.state.loom.violations
       );
+      this.state.patches = orderPatchesInPlanOrder(configuredPatches);
       const planEntries = clone((auditFixture as AuditListResponse).entries).filter(
         (entry) => entry.seq <= 22
       );
+      const preservedSettingsEntries = this.state.auditEntries.filter(
+        (entry) => entry.event === "settings.changed"
+      );
       if (this.state.auditEntries.length < planEntries.length) {
-        this.state.auditEntries = planEntries;
+        this.state.auditEntries = [...preservedSettingsEntries, ...planEntries];
       }
       const selected = targetIds
         ? this.state.patches.filter((patch) => patch.violationIds.some((id) => targetIds.has(id)))
@@ -2154,6 +2309,107 @@ export class FixtureClient implements ApiClient {
       audit: markSample(payload.audit, true),
       isSample: true,
     };
+  }
+
+  async getSettings(): Promise<SampledUserSettingsResponse> {
+    await sleep(this.latencyMs);
+    return markSample(clone(this.state.settings), true);
+  }
+
+  async updateSettings(patch: UserSettingsPatch): Promise<SampledUserSettingsUpdateResponse> {
+    await sleep(this.latencyMs);
+    const current = this.state.settings;
+    const merged = cloneUserSettings(current);
+
+    if (patch.timezone !== undefined) merged.timezone = patch.timezone.trim();
+    if (patch.horizonDays !== undefined) merged.horizonDays = patch.horizonDays;
+    if (patch.mailLookbackDays !== undefined) merged.mailLookbackDays = patch.mailLookbackDays;
+    if (patch.workingHours) {
+      for (const wd of WEEKDAY_ORDER) {
+        const dayPatch = patch.workingHours[wd];
+        if (dayPatch) {
+          merged.workingHours[wd] = {
+            dayOff: dayPatch.dayOff ?? merged.workingHours[wd].dayOff,
+            start: dayPatch.start ?? merged.workingHours[wd].start,
+            end: dayPatch.end ?? merged.workingHours[wd].end,
+          };
+        }
+      }
+    }
+    if (patch.rules) {
+      for (const [k, v] of Object.entries(patch.rules)) {
+        if (typeof v === "boolean") {
+          merged.rules[k as keyof typeof merged.rules] = v;
+        }
+      }
+    }
+    if (patch.thresholds) {
+      merged.thresholds = {
+        ...merged.thresholds,
+        ...patch.thresholds,
+      };
+    }
+
+    const errors = validateSettingsDraft(merged);
+    if (Object.keys(errors).length > 0) {
+      const firstMsg =
+        Object.keys(errors).length === 1
+          ? Object.values(errors)[0]!
+          : "Some settings are invalid. Check the highlighted fields and try again.";
+      throw new ApiError(422, "VALIDATION_ERROR", firstMsg, errors);
+    }
+
+    const diffPatch = buildSettingsPatchFromDraft(current, merged);
+    const changed = Object.keys(diffPatch).length > 0;
+    const rulesChanged = changed && isRuleOrPlanningPatch(diffPatch);
+    const supersededPatchIds: string[] = [];
+
+    if (changed) {
+      this.state.settings = {
+        ...merged,
+        settingsVersion: current.settingsVersion + 1,
+        sandboxTimezone: current.sandboxTimezone,
+      };
+      if (rulesChanged) {
+        this.state.graphVersion += 1;
+        this.state.patches = this.state.patches.map((item) => {
+          if (item.status === "proposed") {
+            supersededPatchIds.push(item.id);
+            return { ...item, status: "superseded" };
+          }
+          return item;
+        });
+      }
+      this.appendSampleAudit("user", "settings.changed", {
+        settings_version: this.state.settings.settingsVersion,
+        changes: diffPatch as Record<string, unknown>,
+        rules_changed: rulesChanged,
+        graph_version: this.state.graphVersion,
+        superseded_patch_ids: supersededPatchIds,
+      });
+    }
+
+    return markSample(
+      {
+        ...clone(this.state.settings),
+        rulesChanged,
+        graphVersion: this.state.graphVersion,
+        supersededPatchIds,
+      },
+      true
+    );
+  }
+
+  async resetSettings(): Promise<SampledUserSettingsUpdateResponse> {
+    const defaults = defaultFixtureSettings();
+    return this.updateSettings({
+      timezone: defaults.timezone,
+      workingHours: defaults.workingHours,
+      horizonDays: defaults.horizonDays,
+      mailLookbackDays: defaults.mailLookbackDays,
+      rules: defaults.rules,
+      thresholds: defaults.thresholds,
+    });
   }
 
   async getEvalSummary(): Promise<SampledEvalSummary> {

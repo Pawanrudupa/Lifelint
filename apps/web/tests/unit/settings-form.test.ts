@@ -204,7 +204,7 @@ describe("FixtureClient stateful settings & loomStore integration", () => {
         },
       }
     );
-    const store = createLoomStore(failingClient);
+    const store = createLoomStore({ client: failingClient });
     await store.getState().loadSettings();
     expect(store.getState().displayTimeZone).toBe("Asia/Kolkata");
     expect(store.getState().settingsStale).toBe(true);

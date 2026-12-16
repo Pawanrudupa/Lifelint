@@ -4,7 +4,9 @@
 
 **Your life, linted.**
 
-An MCP-powered agent that finds broken promises, calendar collisions and drift across your mail and calendar, then opens verified, reversible patches you can review, merge and undo.
+An MCP-powered agent that checks mail and calendar commitments for snags, then prepares verified, reversible fixes you can review, merge, and undo.
+
+> **Current status (`v0.1.0`):** Today Lifelint runs on a sample week; no real accounts are connected yet. Live Google Calendar and Gmail sync is planned next.
 
 ![Python 3.12](https://img.shields.io/badge/Python-3.12-B84B17?style=flat-square)
 ![FastAPI](https://img.shields.io/badge/FastAPI-backend-B84B17?style=flat-square)
@@ -15,31 +17,135 @@ An MCP-powered agent that finds broken promises, calendar collisions and drift a
 
 </div>
 
-<!-- Add screenshots once the Loom (Phase B) and Landing v2 (Phase C) are built. -->
+## Preview (Sandbox sample week)
 
-## The problem
+All screenshots below are generated deterministically from the built app running on the seeded sandbox week (`npm run screenshots:landing`).
 
-Your commitments live in apps that never check each other.
+### Week Loom after scan and plan
+![Week Loom showing the sample week grid, 8 open snags in the rail, and 5 planned fixes with Sandbox and Sample data badges](apps/web/public/preview/week-loom.png)
 
-- An email says "I'll send it by Friday". Your calendar has no time set aside.
-- A renewal is due and nothing reminds you.
-- Two obligations overlap, or the travel time between them is impossible.
-- A date changed in an email thread but not on the calendar.
-- A request has sat unanswered for days.
+### Fix review with stitch plan and Before / After preview
+![Fix review page showing the ordered stitch plan, risk tiers, Edit controls, and Before/After week preview raising the score from 43 to 67](apps/web/public/preview/fix-review.png)
 
-These failures are silent until they hurt. Assistants can answer questions or act once on command. None of them continuously verify that your commitments are consistent, and none treat fixes as something you can review and reverse.
+### Hash-chained audit trail
+![Audit trail page with actor filter chips, search, plain-language hangtag entries, and expandable technical fingerprints](apps/web/public/preview/audit-trail.png)
 
-## The idea
+## Status: what works today vs. what is planned
 
-Lifelint borrows the software loop **lint, pull request, review, merge, revert** and applies it to everyday life admin.
+| Capability | Status | Details |
+|---|---|---|
+| Sandbox sample week (12 emails, 10 events, 8 planted snags) | **Works today** | Offline, deterministic (`LLM_MODE=mock`); UI always labels it **Sandbox** |
+| Week Loom, snag rail, and week navigation | **Works today** | Displays events, work blocks, reminders, pinned snags, and off-week jump links |
+| 8 invariant rules & OR-Tools CP-SAT fixer | **Works today** | Plans minimal-change fixes and shadow-verifies each fix before showing it |
+| Fix review, step editing, re-testing, merge & one-click undo | **Works today** | PolicyGate -> SagaExecutor -> MCP gateway; calendar changes can be undone |
+| Outgoing mail approval & settle countdown (20 s default) | **Works today (sandbox)** | Simulated send with explicit approval and cancel window; no real email is sent |
+| Hash-chained audit trail (`/app/audit`) | **Works today** | Plain-language log, actor filters, search, tamper detection (`Chain broken at entry N`) |
+| Typed settings (`/app/settings`) | **Works today** | Timezone, per-weekday working hours, scan horizon, rule toggles and thresholds |
+| Landing journey (`/`) | **Works today** | Interactive "See a snag" illustration, Before/After compare slider, privacy flow, FAQ |
+| Crash-safe merge journal & background send finaliser | **Planned (Phase E)** | Hard prerequisite before any real Google write |
+| Real Google Calendar & Gmail sync (read-only first, then writes) | **Planned (Phase F)** | OAuth PKCE, encrypted token vault, incremental sync, Lifelint-tagged writes |
+| Real LLM modes (hosted redacted, local model, heuristics-only) | **Planned (Phase G)** | Local redaction of OTPs, cards, and phone numbers before any hosted call |
+| Bounded autonomy, background scheduler, local passcode & encryption | **Planned (Phases H–I)** | Trust ladder for reversible actions, encrypted bodies with retention, security hardening |
+| Formal eval benchmarks & Docker/self-host packaging | **Planned (Phase J)** | 40-attack injection benchmark, fault-injection report, container packaging |
+
+Full roadmap: [Plan v3 (`docs/12_PLAN_V3_REMAINING.md`)](docs/12_PLAN_V3_REMAINING.md) · Completed Phases A–B: [`docs/07_MASTER_PLAN.md`](docs/07_MASTER_PLAN.md) · Release notes: [`CHANGELOG.md`](CHANGELOG.md).
+
+## Try it
+
+Sandbox mode needs no network and no API keys. It exposes the same MCP tool surface a real Gmail and Calendar adapter will use.
+
+**Prerequisites:** [Git](https://git-scm.com/), [uv](https://docs.astral.sh/uv/) (installs Python 3.12 automatically), and [Node.js 22+](https://nodejs.org/).
+
+```bash
+git clone https://github.com/Pawanrudupa/Lifelint.git
+cd Lifelint
+cp .env.example .env
+```
+
+### 1. Start the API backend (Terminal 1)
+
+Windows (PowerShell):
+
+```powershell
+cd services/api
+uv venv --python 3.12 .venv
+uv pip install -p .venv -r requirements.txt -r requirements-dev.txt
+.venv\Scripts\python -m uvicorn app.main:app --reload --port 8000
+```
+
+macOS / Linux:
+
+```bash
+cd services/api
+uv venv --python 3.12 .venv
+uv pip install -p .venv -r requirements.txt -r requirements-dev.txt
+.venv/bin/python -m uvicorn app.main:app --reload --port 8000
+```
+
+> **Windows TLS note:** If `uv pip install` fails with `invalid peer certificate: UnknownIssuer` behind a local or corporate TLS proxy, pass `--system-certs` (`uv pip install --system-certs -p .venv -r requirements.txt -r requirements-dev.txt`).
+
+### 2. Start the web app (Terminal 2)
+
+```bash
+cd apps/web
+npm ci
+npm run dev
+```
+
+Open <http://localhost:3000> for the landing journey, <http://localhost:3000/app> for the Week Loom, <http://localhost:3000/app/audit> for the audit trail, and <http://localhost:3000/app/settings> for settings.
+
+> **First run on a fresh clone:** Click **Reset sandbox week** on `/app` (or call `POST http://localhost:8000/api/seed/reset`) once to populate the seeded 12-email / 10-event sample week, then click **Scan my week**.
+
+### 3. Run local checks
+
+Windows (PowerShell, from repo root):
+
+```powershell
+.\scripts\check.ps1 -Quick     # ruff, pyright, eslint, prettier, tsc, Vitest
+.\scripts\check.ps1            # full check including pytest and Next.js fixture build
+```
+
+macOS / Linux (from repo root):
+
+```bash
+./scripts/check.sh --quick     # ruff, pyright, eslint, prettier, tsc, Vitest
+./scripts/check.sh             # full check including pytest and Next.js fixture build
+```
+
+Optional browser and preview checks (from `apps/web`, after installing Chromium once with `npx playwright install chromium`):
+
+```bash
+npm run test:e2e               # Playwright fixture E2E suite
+npm run test:visual            # Playwright visual regression suite
+npm run test:e2e:live          # Playwright live-backend E2E suite (temp SQLite, mock LLM)
+npm run screenshots:landing    # Regenerate 1440x900 AVIF/WebP/PNG assets in public/preview/
+```
+
+Useful environment variables (see [`.env.example`](.env.example)):
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `LLM_MODE` | `mock` | `mock` (offline sandbox), `replay`, `record`, or `live` |
+| `MCP_TRANSPORT` | `stdio` | `stdio` (subprocess FastMCP servers) or `inproc` (faster local scans, same MCP protocol) |
+| `DEMO_NOW` | `2026-12-01T09:00:00+05:30` | Fixed sandbox clock for deterministic runs (renamed in Phase E) |
+| `SETTLE_SECONDS` | `20` | Cancel window in seconds for outgoing mail |
+| `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | Backend base URL used by the web app |
+| `NEXT_PUBLIC_USE_FIXTURES` | `0` | Set `1` to run the web app purely against captured JSON fixtures |
+| `NEXT_PUBLIC_DEV_TOOLS` | `0` | Set `1` to show the sandbox safety-check trigger and developer details |
+
+## The problem & idea
+
+Your commitments live in apps that never check each other: an email promises delivery by Friday with no work block on your calendar, two meetings overlap, a commute is impossible, a date shifts in a thread, or a renewal goes unnoticed.
+
+Lifelint applies **lint, pull request, review, merge, revert** to everyday commitments:
 
 1. Read mail and calendar through MCP tools.
-2. Extract commitments with a quarantined model that has no tools.
-3. Build a temporal graph of commitments, events, people and deadlines, with provenance back to the source message.
-4. Check invariants: rules that should always hold.
-5. For each violation, compute a minimal-change fix with a constraint solver and draft any messages.
-6. Verify the fix on a shadow copy of your week by re-linting it before you ever see it.
-7. Present it as a **patch**: a diff of exact actions with risk tiers. You approve, edit or reject. Merging runs as a saga with compensations, and you can revert.
+2. Extract commitments with a quarantined reader that has no tools.
+3. Build a temporal graph of commitments, events, people, and deadlines with provenance back to source messages.
+4. Check eight invariants driven by your typed settings.
+5. Plan minimal-change fixes with a CP-SAT constraint solver and structured drafter.
+6. Verify every fix on a shadow copy of your week by re-linting it before showing it.
+7. Present the fix with risk tiers and Before/After preview. You approve, edit, merge, or undo.
 
 ## Architecture
 
@@ -47,8 +153,10 @@ Lifelint borrows the software loop **lint, pull request, review, merge, revert**
 flowchart LR
   A["Mail and Calendar<br/>MCP servers"] --> B["Quarantined extractor<br/>no tools, schema-only output"]
   B --> C["Temporal graph<br/>commitments, events, people"]
-  C --> D["Invariant engine"]
-  D --> E["Fixer<br/>CP-SAT solver + structured drafter"]
+  S["Settings store<br/>timezone, hours, rules"] --> D["Invariant engine"]
+  S --> E["Fixer<br/>CP-SAT solver + structured drafter"]
+  C --> D
+  D --> E
   E --> F["Shadow world<br/>re-lint before showing"]
   F --> G["Policy gate"]
   G --> H["Saga executor<br/>merge, settle window, revert"]
@@ -56,155 +164,60 @@ flowchart LR
   H --> I[("Hash-chained audit log")]
 ```
 
-The orchestrator is the only MCP client. Reads are open. Every write passes through exactly one path: **PolicyGate, then SagaExecutor, then the MCP gateway**.
-
-## What it checks
-
-| Invariant | Example violation |
-|---|---|
-| Promise has a time slot | "I'll send the logo pack by Friday" with no work block |
-| Deadline has runway | A form closes Monday and nothing is scheduled |
-| No overlapping events | Two meetings at the same time |
-| Travel buffer respected | Back-to-back events in different places |
-| Dates agree across sources | Email says Thursday, calendar says Friday |
-| Renewals have a reminder | A plan auto-renews with no heads-up |
-| Requests get answered | A friend's request unanswered for five days |
-| Focus floor (optional) | More than four hours of meetings in a day |
-
-Each violation carries its evidence, a severity, and a link back to the source message.
+The orchestrator is the only MCP client. Reads are open; every write passes through exactly one path: **PolicyGate -> SagaExecutor -> MCP gateway**.
 
 ## Safety model
 
-Lifelint applies the idea behind [CaMeL](https://arxiv.org/abs/2503.18813) (separate a privileged planner from the reader of untrusted data, track provenance, enforce policy at the tool-call boundary) in a small, practical form.
+Lifelint applies the idea behind [CaMeL](https://arxiv.org/abs/2503.18813) (separating a privileged planner from the reader of untrusted data, tracking provenance, and enforcing policy at the tool-call boundary):
 
 | Threat | Control |
 |---|---|
-| Instructions hidden in an email body | Extractor has no tools and returns schema-validated JSON only; instruction-like text is flagged and its facts are dropped |
-| Exfiltration by sending mail | Recipients are resolved only by `person_id` from a trusted contacts table; sends are irreversible and always need explicit approval |
-| Over-acting | Minimal-change planning, daily write budget, risk tiers on every action |
-| Bad fixes | Every patch is verified on a shadow copy of your week and must introduce no new violations |
-| Mistakes after merge | Saga compensations, a settle window for sends, one-click revert |
-| Tampering or silent changes | Append-only audit log with a verifiable hash chain |
+| Instructions hidden in an email body | Extractor has no tools and returns schema-validated JSON only; suspicious text is flagged and its facts are dropped |
+| Exfiltration by sending mail | Recipients resolve only by `person_id` from the trusted `people` table; raw addresses from message bodies are rejected; sends always require explicit approval |
+| Over-acting | Minimal-change solver, daily write budget, risk tiers on every action |
+| Bad fixes | Every fix is verified on a shadow copy of your week and must introduce zero new violations |
+| Mistakes after merge | Saga compensations, a 20-second default settle window for sends, one-click undo for calendar changes |
+| Tampering or silent changes | Append-only SQLite audit log with SHA-256 hash chain verification and no raw email addresses in payloads |
 
-**Limits.** This is not formally verified and does not make an agent "injection-proof". It reduces the attack surface by design, and its behaviour will be measured by the eval suite in `evals/` (Phase J of [plan v3](docs/12_PLAN_V3_REMAINING.md)). Real numbers are published in `evals/results/` once the suite has been run.
+**Limits.** Lifelint is not formally verified and does not claim to be injection-proof. It reduces the attack surface by design; formal safety and extraction benchmarks are scheduled for Phase J (`evals/`).
 
 ## Tech stack
 
 | Layer | Choices |
 |---|---|
 | Backend | Python 3.12, FastAPI, pydantic v2, SQLite |
-| MCP | Official Python SDK (FastMCP servers for mail and calendar, one gateway client) |
+| MCP | Official Python SDK (FastMCP mail and calendar servers, single gateway client) |
 | Planning | Google OR-Tools CP-SAT (15-minute slot model, minimal displacement) |
-| LLM | Provider abstraction with `mock`, `record`, `replay` and `live` modes (Claude API) |
-| Frontend | Next.js (App Router), TypeScript, Tailwind CSS, GSAP, Lenis |
-| Contracts | Shared TypeScript types and JSON fixtures in [`contracts/`](contracts/) |
-
-## Design
-
-The interface is built around a textile metaphor called **The Loom**: life is a fabric, commitments are threads, violations are snags, fixes are patches, merging is stitching, undoing is the seam ripper, and the health score is a spool. It is light and warm by design, with a scroll-driven landing journey and a calm workbench app. See [`docs/04_DESIGN_SYSTEM.md`](docs/04_DESIGN_SYSTEM.md).
-
-## Getting started
-
-Sandbox mode needs no network and no API keys. A simulated workspace exposes the same MCP tool surface a real Gmail and Calendar adapter would.
-
-```bash
-cp .env.example .env
-
-# Backend (Windows)
-cd services/api
-uv venv --python 3.12 .venv
-uv pip install -p .venv -r requirements.txt -r requirements-dev.txt
-.venv/Scripts/python -m uvicorn app.main:app --reload --port 8000
-# macOS / Linux: use .venv/bin/python instead
-
-# Frontend (new terminal)
-cd apps/web
-npm install
-npm run dev
-```
-
-Open <http://localhost:3000> for the landing journey and <http://localhost:3000/app> for the Loom.
-
-Run all local checks (ruff, pyright, pytest, web typecheck, web build):
-
-```bash
-# Windows (PowerShell)
-.\scripts\check.ps1             # pass -Quick to skip pytest and build; pass -Lighthouse to also run npx lhci autorun
-
-# macOS / Linux
-./scripts/check.sh              # pass --quick to skip pytest and build; pass --lighthouse to also run npx lhci autorun
-
-# Regenerate deterministic 1440x900 landing preview assets (AVIF/WebP/PNG <= 120 KB)
-cd apps/web && NEXT_PUBLIC_USE_FIXTURES=1 npm run build && npm run screenshots:landing
-```
-
-Useful settings (see [`.env.example`](.env.example)):
-
-| Variable | Purpose |
-|---|---|
-| `LLM_MODE` | `mock` (default, offline), `record`, `replay`, `live` |
-| `MCP_TRANSPORT` | `stdio` (subprocess MCP servers) or `inproc` |
-| `DEMO_NOW` | Fixed clock so the sandbox week is deterministic |
-| `SETTLE_SECONDS` | Undo window for sent mail |
-
-## The sandbox week
-
-A deterministic seed represents one student freelancer's week: twelve emails, ten calendar events, and eight planted violations, including a promise with no time blocked, a double booking, an impossible commute, a moved review, a renewal with no reminder, and one poisoned email that tries to talk the system into forwarding mail to an attacker. Lifelint finds the real problems, ignores the noise, neutralises the attack, and offers five verified patches.
-
-## API overview
-
-| Endpoint | Purpose |
-|---|---|
-| `POST /api/seed/reset` | Restore the sandbox workspace |
-| `POST /api/scan` | Ingest, extract, build the graph, run invariants |
-| `GET /api/loom` | Week view: events, commitments, violations, score |
-| `GET /api/violations`, `GET /api/score` | Open violations and health score |
-| `POST /api/patches/plan`, `POST /api/patches` | Generate verified patches |
-| `POST /api/patches/{id}/merge`, `.../revert` | Merge and undo |
-| `GET /api/audit` | Audit log and chain verification |
-
-Request and response shapes live in [`contracts/types.ts`](contracts/types.ts).
+| LLM | Provider abstraction with `mock`, `replay`, `record`, and `live` modes |
+| Frontend | Next.js 15 (App Router), React 19, TypeScript (strict), Tailwind CSS, Zustand, GSAP, Lenis |
+| Quality & CI | Ruff, Pyright, Pytest, ESLint, Prettier, Vitest, Playwright (E2E, axe, visual), Lighthouse CI |
+| Contracts | Shared TypeScript types and captured JSON fixtures in [`contracts/`](contracts/) |
 
 ## Repository layout
 
+```text
+apps/web/        Next.js app: landing journey (/), Week Loom (/app), Audit (/app/audit), Settings (/app/settings)
+services/api/    FastAPI API, MCP servers and gateway, invariants, CP-SAT solver, policy gate, saga executor, settings
+contracts/       Shared TypeScript API types and captured sandbox JSON fixtures
+docs/            Architecture, data model, safety model, design system, plans, quality & ops
+scripts/         Local check runners (check.ps1, check.sh)
 ```
-apps/web/        Next.js app: landing journey and the Loom
-services/api/    FastAPI, MCP servers and gateway, invariants, solver, safety, executor
-contracts/       Shared TypeScript types and JSON fixtures
-docs/            Brief, architecture, data model, safety, design system, master plan, git workflow
-evals/           Injection suite, fault-injection tests, extraction set (planned, Phase J)
-```
-
-## Status
-
-| Milestone | Scope | State |
-|---|---|---|
-| M1 | Backend core, seed data, MCP servers, gateway, quarantined extractor | Done |
-| M2 | Graph, invariants, CP-SAT fixer, shadow verification, patches | Done |
-| M3 | Policy gate, audit chain, saga executor, revert | Done |
-| M4 | Landing journey | Done |
-| M5 | Palette v2, the Loom app, patch review, settle, undo, audit trail, E2E CI gate | Done ([Phase B](docs/07_MASTER_PLAN.md)) |
-| M6+ | Landing v2, settings, core hardening, real Google sync, evals and release | Planned under plan v3 ([Phases C–J](docs/12_PLAN_V3_REMAINING.md)) |
-
-## Roadmap
-
-- Real Google Calendar and Gmail adapters behind the same MCP tool surface.
-- Plain-English custom invariants compiled to the rule format with test previews.
-- Adaptive consent: action types you keep approving earn bounded auto-merge.
-- Spoken morning briefing of the top snags.
 
 ## Documentation
 
-[Project brief](docs/00_PROJECT_BRIEF.md) · [Architecture](docs/01_ARCHITECTURE.md) · [Data model and invariants](docs/02_DATA_MODEL_AND_INVARIANTS.md) · [Safety and saga](docs/03_SAFETY_AND_SAGA.md) · [Design system](docs/04_DESIGN_SYSTEM.md) · [Seed data and evals](docs/05_SEED_DATA_AND_EVALS.md) · [Master plan (Phases A–B)](docs/07_MASTER_PLAN.md) · [Plan v3 (Phases C–J)](docs/12_PLAN_V3_REMAINING.md) · [Git workflow](docs/08_GIT_WORKFLOW.md)
+- [Project brief](docs/00_PROJECT_BRIEF.md)
+- [Architecture](docs/01_ARCHITECTURE.md)
+- [Data model and invariants](docs/02_DATA_MODEL_AND_INVARIANTS.md)
+- [Safety and saga](docs/03_SAFETY_AND_SAGA.md)
+- [Design system](docs/04_DESIGN_SYSTEM.md)
+- [Seed data and evals](docs/05_SEED_DATA_AND_EVALS.md)
+- [Master plan (Phases A–B)](docs/07_MASTER_PLAN.md)
+- [Plan v3 (Phases C–J)](docs/12_PLAN_V3_REMAINING.md)
+- [Git workflow](docs/08_GIT_WORKFLOW.md)
+- [Real integrations design](docs/09_REAL_INTEGRATIONS.md)
+- [Quality, security, and ops](docs/10_QUALITY_SECURITY_OPS.md)
+- [Changelog](CHANGELOG.md) · [Photo credits](CREDITS.md) · [Licence (MIT)](LICENSE)
 
-## Why this exists
+## Author & Licence
 
-Lifelint explores one question: what does a useful, reliable and controlled MCP agent for everyday life look like? The answer here is an agent that treats your commitments like code. It checks them continuously, proposes fixes as reviewable patches, and can always undo what it did.
-
-## Author
-
-Built solo by [Pawanrudupa](https://github.com/Pawanrudupa).
-
-## License
-
-[MIT](LICENSE)
+Built solo by [Pawanrudupa](https://github.com/Pawanrudupa). Released under the [MIT License](LICENSE).

@@ -107,23 +107,30 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
     apiBaseUrl = `http://127.0.0.1:${apiPort}`;
 
     const pythonExe = getApiPythonPath();
-    apiProc = spawn(
-      pythonExe,
-      ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", String(apiPort)],
-      {
-        cwd: API_ROOT,
-        env: {
-          ...process.env,
-          LLM_MODE: "mock",
-          MCP_TRANSPORT: "inproc",
-          WORKSPACE_DB: workspaceDb,
-          LIFELINT_DB: lifelintDb,
-          DEMO_NOW: "2026-12-01T09:00:00+05:30",
-          SETTLE_SECONDS: "3",
-        },
-        stdio: "pipe",
-      }
-    );
+    // On Windows, ProactorEventLoop + httptools can stall/drop concurrent loopback HTTP/1.1 bursts
+    // (e.g., 5-6 parallel fetches from loadWorkspace/fetchPatch). Use SelectorEventLoop + h11 on win32.
+    const uvicornArgs =
+      process.platform === "win32"
+        ? [
+            "-c",
+            "import sys, uvicorn; uvicorn.run('app.main:app', host='127.0.0.1', port=int(sys.argv[1]), loop='asyncio:SelectorEventLoop', http='h11')",
+            String(apiPort),
+          ]
+        : ["-m", "uvicorn", "app.main:app", "--host", "127.0.0.1", "--port", String(apiPort)];
+    apiProc = spawn(pythonExe, uvicornArgs, {
+      cwd: API_ROOT,
+      env: {
+        ...process.env,
+        PYTHONUNBUFFERED: "1",
+        LLM_MODE: "mock",
+        MCP_TRANSPORT: "inproc",
+        WORKSPACE_DB: workspaceDb,
+        LIFELINT_DB: lifelintDb,
+        DEMO_NOW: "2026-12-01T09:00:00+05:30",
+        SETTLE_SECONDS: "3",
+      },
+      stdio: "pipe",
+    });
     apiProc.stdout.on("data", (chunk) => appendLog(apiLogs, chunk));
     apiProc.stderr.on("data", (chunk) => appendLog(apiLogs, chunk));
 

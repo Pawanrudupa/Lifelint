@@ -56,7 +56,12 @@ import settleScheduledFixture from "@contracts/fixtures/settle-scheduled.json";
 import settleSentFixture from "@contracts/fixtures/settle-sent.json";
 import violationsFixture from "@contracts/fixtures/violations.json";
 import { ApiError, type ApiEndpointKind, mapHttpError } from "@/lib/errors";
-import { applyEditsToAction, validatePatchEditsPayload } from "@/lib/patch-edits";
+import { getZonedParts } from "@/lib/loom-layout";
+import {
+  applyEditsToAction,
+  combineDateTimeInDisplayTz,
+  validatePatchEditsPayload,
+} from "@/lib/patch-edits";
 import { orderPatchesInPlanOrder } from "@/lib/patch-text";
 import {
   buildSettingsPatchFromDraft,
@@ -676,34 +681,63 @@ function applyFixtureWorkingHoursToPatches(
   const wed = settings.workingHours.wed;
   const wedStart = parseHhMmMinutes(wed.start, false) ?? 9 * 60;
   const wedEnd = parseHhMmMinutes(wed.end, true) ?? 20 * 60;
-  const defaultWed = !wed.dayOff && wedStart === 9 * 60 && wedEnd === 20 * 60;
+  const tz = settings.timezone || "Asia/Kolkata";
+  const defaultWedAndTz =
+    tz === "Asia/Kolkata" && !wed.dayOff && wedStart === 9 * 60 && wedEnd === 20 * 60;
 
   return patches
     .filter(
       (patch) => patch.violationIds.length === 0 || patch.violationIds.some((id) => openIds.has(id))
     )
     .map((patch) => {
-      if (defaultWed || patch.id !== "p_001") return patch;
+      if (defaultWedAndTz) return patch;
       const nextActions = patch.actions.map((act) => {
-        if (act.id !== "p_001_a_1" || act.tool !== "calendar_create_event") return act;
-        let nextStartIso = "2026-12-02T17:00:00+05:30";
-        let nextEndIso = "2026-12-02T18:00:00+05:30";
+        if (act.tool !== "calendar_create_event" || act.seq !== 1) return act;
+        const rawStart = typeof act.args.start === "string" ? act.args.start : "";
+        const rawEnd = typeof act.args.end === "string" ? act.args.end : "";
+        const startMs = Date.parse(rawStart);
+        const endMs = Date.parse(rawEnd);
+        if (Number.isNaN(startMs) || Number.isNaN(endMs)) return act;
+        const startParts = getZonedParts(startMs, tz);
+        const endParts = getZonedParts(endMs, tz);
+        const isWedAction =
+          rawStart.startsWith("2026-12-02T") || startParts.dayKey === "2026-12-02";
+        if (!isWedAction) return act;
+
+        const durationMin = Math.max(15, Math.round((endMs - startMs) / 60_000));
+        const localStartMin = startParts.hour * 60 + startParts.minute;
+        const localEndMin =
+          endParts.dayKey === startParts.dayKey ? endParts.hour * 60 + endParts.minute : 24 * 60;
+
+        let nextStartIso = rawStart;
+        let nextEndIso = rawEnd;
         let rationale = act.rationale;
 
         if (wed.dayOff) {
-          nextStartIso = "2026-12-03T10:00:00+05:30";
-          nextEndIso = "2026-12-03T11:00:00+05:30";
-          rationale = "Schedules 1.0h free working block on Thu 03 Dec 10:00-11:00.";
-        } else if (17 * 60 < wedStart || 18 * 60 > wedEnd) {
+          nextStartIso = combineDateTimeInDisplayTz("2026-12-03", "10:00", tz) ?? rawStart;
+          nextEndIso =
+            combineDateTimeInDisplayTz(
+              "2026-12-03",
+              formatMinutesAsHhMm(10 * 60 + durationMin),
+              tz
+            ) ?? rawEnd;
+          rationale = `Schedules ${(durationMin / 60).toFixed(1)}h free working block on Thu 03 Dec 10:00-${formatMinutesAsHhMm(10 * 60 + durationMin)}.`;
+        } else if (
+          localStartMin < wedStart ||
+          localEndMin > wedEnd ||
+          endParts.dayKey !== startParts.dayKey
+        ) {
           const preferredStart = 12 * 60;
           const chosenStart =
-            preferredStart >= wedStart && preferredStart + 60 <= wedEnd ? preferredStart : wedStart;
-          const chosenEnd = chosenStart + 60;
+            preferredStart >= wedStart && preferredStart + durationMin <= wedEnd
+              ? preferredStart
+              : wedStart;
+          const chosenEnd = chosenStart + durationMin;
           const sHhMm = formatMinutesAsHhMm(chosenStart);
           const eHhMm = formatMinutesAsHhMm(chosenEnd);
-          nextStartIso = `2026-12-02T${sHhMm}:00+05:30`;
-          nextEndIso = `2026-12-02T${eHhMm}:00+05:30`;
-          rationale = `Schedules 1.0h free working block on Wed 02 Dec ${sHhMm}-${eHhMm}.`;
+          nextStartIso = combineDateTimeInDisplayTz("2026-12-02", sHhMm, tz) ?? rawStart;
+          nextEndIso = combineDateTimeInDisplayTz("2026-12-02", eHhMm, tz) ?? rawEnd;
+          rationale = `Schedules ${(durationMin / 60).toFixed(1)}h free working block on Wed 02 Dec ${sHhMm}-${eHhMm} (${tz}).`;
         }
 
         return {
@@ -1001,7 +1035,9 @@ export class FixtureClient implements ApiClient {
           status: "proposed",
         });
       }
-      created = orderPatchesInPlanOrder(created);
+      created = orderPatchesInPlanOrder(
+        applyFixtureWorkingHoursToPatches(created, this.state.settings, openViolations)
+      );
     }
 
     this.state.patches = [...this.state.patches, ...created];

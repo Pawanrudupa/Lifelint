@@ -417,6 +417,10 @@ export function hasUnsavedSettingsChanges(saved: UserSettings, draft: UserSettin
 
 export function isRuleOrPlanningPatch(patch: UserSettingsPatch): boolean {
   return Boolean(
-    patch.workingHours || patch.horizonDays !== undefined || patch.rules || patch.thresholds
+    patch.timezone !== undefined ||
+    patch.workingHours ||
+    patch.horizonDays !== undefined ||
+    patch.rules ||
+    patch.thresholds
   );
 }

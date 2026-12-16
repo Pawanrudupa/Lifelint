@@ -10,6 +10,7 @@ import {
   createDefaultSettings,
   filterTimezones,
   hasUnsavedSettingsChanges,
+  isRuleOrPlanningPatch,
   isValidIanaTimezone,
   validateSettingsDraft,
 } from "@/lib/settings-form";
@@ -110,7 +111,10 @@ describe("settings-form helpers", () => {
 
     const tzOnly = { ...saved, timezone: "Europe/London" };
     expect(hasUnsavedSettingsChanges(saved, tzOnly)).toBe(true);
-    expect(buildSettingsPatchFromDraft(saved, tzOnly)).toEqual({ timezone: "Europe/London" });
+    const tzPatch = buildSettingsPatchFromDraft(saved, tzOnly);
+    expect(tzPatch).toEqual({ timezone: "Europe/London" });
+    expect(isRuleOrPlanningPatch(tzPatch)).toBe(true);
+    expect(isRuleOrPlanningPatch({ mailLookbackDays: 45 })).toBe(false);
 
     const ruleEdit = {
       ...saved,
@@ -164,6 +168,29 @@ describe("FixtureClient stateful settings & loomStore integration", () => {
     const reset = await client.resetSettings();
     expect(reset.rules.NO_OVERLAP).toBe(true);
     expect(reset.workingHours.wed.end).toBe("20:00");
+  });
+
+  it("treats timezone changes as planning changes: bumps graphVersion, supersedes proposed patches, and adjusts plan to new zone", async () => {
+    const client = new FixtureClient({ latencyMs: 0 });
+    await client.runScan();
+    const initialPlan = await client.planPatches();
+    expect(initialPlan).toHaveLength(5);
+
+    const tzUpdated = await client.updateSettings({ timezone: "America/New_York" });
+    expect(tzUpdated.timezone).toBe("America/New_York");
+    expect(tzUpdated.rulesChanged).toBe(true);
+    expect(tzUpdated.graphVersion).toBe(2);
+    expect(tzUpdated.supersededPatchIds).toHaveLength(5);
+
+    const patchesAfterTz = await client.getPatches();
+    expect(patchesAfterTz.every((p) => p.status === "superseded")).toBe(true);
+
+    // Rescan & replan places Wednesday work block inside America/New_York working hours (-05:00)
+    await client.runScan();
+    const replanned = await client.planPatches();
+    const firstAction = replanned[0]?.actions[0];
+    expect(String(firstAction?.args.start ?? "")).toContain("2026-12-02T12:00:00-05:00");
+    expect(String(firstAction?.args.end ?? "")).toContain("2026-12-02T13:00:00-05:00");
   });
 
   it("loomStore falls back to Asia/Kolkata with settingsStale when getSettings fails", async () => {

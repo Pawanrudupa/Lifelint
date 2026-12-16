@@ -495,13 +495,16 @@ def test_solver_honours_per_weekday_working_hours_days_off_and_infeasible() -> N
     assert res_infeasible.reason == "no_slot"
 
 
-def test_timezone_change_preserves_instants_and_does_not_bump_graph_version(tmp_path: Path) -> None:
+def test_timezone_change_supersedes_patches_affects_rules_and_preserves_instants(
+    tmp_path: Path,
+) -> None:
     cfg = _make_app_settings(tmp_path)
     client = _make_client(cfg)
     assert client.post("/api/seed/reset").status_code == 200
     assert client.post("/api/scan").status_code == 200
     planned = client.post("/api/patches/plan").json()
     assert len(planned) == 5
+    first_patch_id = planned[0]["id"]
 
     gv_before = get_graph_version(cfg.lifelint_db)
     with connect(cfg.workspace_db) as conn:
@@ -510,23 +513,118 @@ def test_timezone_change_preserves_instants_and_does_not_bump_graph_version(tmp_
             for r in conn.execute("SELECT id, start FROM events ORDER BY id ASC").fetchall()
         ]
 
+    # Changing timezone bumps graph_version and supersedes proposed patches
+    # (working hours and day boundaries follow that timezone).
     tz_resp = client.put("/api/settings", json={"timezone": "America/New_York"})
     assert tz_resp.status_code == 200
     tz_body = tz_resp.json()
     assert tz_body["timezone"] == "America/New_York"
-    assert tz_body["rulesChanged"] is False
-    assert tz_body["supersededPatchIds"] == []
+    assert tz_body["rulesChanged"] is True
+    assert get_graph_version(cfg.lifelint_db) == gv_before + 1
+    assert first_patch_id in tz_body["supersededPatchIds"]
+    assert len(tz_body["supersededPatchIds"]) == len(planned)
 
-    # Graph version untouched, proposed patches still proposed, stored instants unchanged.
-    assert get_graph_version(cfg.lifelint_db) == gv_before
+    # Audit event is recorded and chain stays valid.
+    audit_body = client.get("/api/audit").json()
+    assert audit_body["chainValid"] is True
+    assert any(
+        e["event"] == "settings.changed" and "timezone" in e["payload"].get("changes", {})
+        for e in audit_body["entries"]
+    )
+
+    # Proposed patches are now superseded and merging one returns 409.
     patches_after = client.get("/api/patches").json()
-    assert all(p["status"] == "proposed" for p in patches_after)
+    assert all(p["status"] == "superseded" for p in patches_after)
+    stale_merge = client.post(
+        f"/api/patches/{first_patch_id}/merge",
+        json={"approvedActionIds": []},
+    )
+    assert stale_merge.status_code == 409
+
+    # Stored event instants in workspace.db are unchanged.
     with connect(cfg.workspace_db) as conn:
         instants_after = [
             (str(r["id"]), datetime.fromisoformat(str(r["start"])).timestamp())
             for r in conn.execute("SELECT id, start FROM events ORDER BY id ASC").fetchall()
         ]
     assert instants_after == instants_before
+
+    # Solver evaluates working hours in the selected timezone (09:00-20:00 New York time).
+    req = NewBlockRequest(
+        fact_id="f_tz",
+        title="Focus: Timezone block",
+        duration_min=60,
+        due_at="2026-12-03T18:00:00+05:30",
+        min_runway_min=60,
+    )
+    res_ist = solve_schedule(
+        now_iso="2026-12-01T09:00:00+05:30",
+        events=[],
+        new_blocks=[req],
+        user_settings=UserSettings(timezone="Asia/Kolkata"),
+    )
+    res_ny = solve_schedule(
+        now_iso="2026-12-01T09:00:00+05:30",
+        events=[],
+        new_blocks=[req],
+        user_settings=UserSettings(timezone="America/New_York"),
+    )
+    assert res_ist.feasible is True and res_ny.feasible is True
+    ist_start_dt = datetime.fromisoformat(res_ist.new_blocks[0].start)
+    ny_start_dt = datetime.fromisoformat(res_ny.new_blocks[0].start)
+    ny_end_dt = datetime.fromisoformat(res_ny.new_blocks[0].end)
+    # Different UTC instants because working hours are interpreted in different zones.
+    assert ist_start_dt.timestamp() != ny_start_dt.timestamp()
+    ny_tz = ZoneInfo("America/New_York")
+    assert 9 <= ny_start_dt.astimezone(ny_tz).hour < 20
+    assert (ny_end_dt.astimezone(ny_tz).hour, ny_end_dt.astimezone(ny_tz).minute) <= (20, 0)
+
+    # Invariants evaluate day boundaries in the selected timezone: two 2.5h meetings on the
+    # same IST day trigger FOCUS_FLOOR (4h) in Asia/Kolkata, but split across two days in NY.
+    tz_world = WorldSnapshot(
+        now="2026-12-01T09:00:00+05:30",
+        graph_version=1,
+        scan_id="scan_tz_boundary",
+        people={},
+        facts=[],
+        events=[
+            EventRecord(
+                id="ev_early",
+                title="Early sync",
+                start="2026-12-02T01:00:00+05:30",  # Dec 1 14:30 EST
+                end="2026-12-02T03:30:00+05:30",
+                location=None,
+                movable=False,
+                kind="meeting",
+                attendees=[],
+                created_by="seed",
+            ),
+            EventRecord(
+                id="ev_late",
+                title="Afternoon sync",
+                start="2026-12-02T15:00:00+05:30",  # Dec 2 04:30 EST
+                end="2026-12-02T17:30:00+05:30",
+                location=None,
+                movable=False,
+                kind="meeting",
+                attendees=[],
+                created_by="seed",
+            ),
+        ],
+        messages=[],
+    )
+    focus_rules = dict(UserSettings().rules)
+    focus_rules["FOCUS_FLOOR"] = True
+    ist_viols, _ = run_invariants(
+        tz_world,
+        user_settings=UserSettings(timezone="Asia/Kolkata", rules=focus_rules),
+    )
+    ny_viols, _ = run_invariants(
+        tz_world,
+        user_settings=UserSettings(timezone="America/New_York", rules=focus_rules),
+    )
+    assert any(v.invariant == "FOCUS_FLOOR" for v in ist_viols)
+    assert not any(v.invariant == "FOCUS_FLOOR" for v in ny_viols)
 
 
 def test_rules_change_supersedes_proposed_patches_and_stale_merge_returns_409(

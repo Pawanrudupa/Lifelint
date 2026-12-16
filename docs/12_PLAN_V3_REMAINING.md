@@ -22,7 +22,7 @@ Phases A and B are done. This file replaces Phases C to J of `07_MASTER_PLAN.md`
 
 ## Phase D. Settings and release v0.1.0 (2)
 - [x] **D1** Settings backend and UI: timezone, working hours per weekday, scan window, rule toggles and thresholds. Replace the `DISPLAY_TZ` constant and hard-coded hours by the typed settings service; invariants and solver read it; tests for each setting and for invalid input.
-- [ ] **D2** Release v0.1.0: README with real screenshots and an accurate status table, `CHANGELOG.md`, tag and GitHub release, About text and topics, social preview, make `web-quality` required in branch protection. Dependency major upgrades (Tailwind 4, Next 16, TypeScript 7, @types/node 26) are deferred to I5.
+- [x] **D2** Release v0.1.0: README with real screenshots and an accurate status table, `CHANGELOG.md`, tag and GitHub release, About text and topics, social preview, make `web-quality` required in branch protection. Dependency major upgrades (Tailwind 4, Next 16, TypeScript 7, @types/node 26) are deferred to I5.
 
 ## Phase E. Core hardening (5)
 - [ ] **E1** Foundations: injected `Clock` (replace `DEMO_NOW` env name and the settle clock split), UTC storage with conversion at the edges, a versioned SQL migration runner replacing inline `ALTER TABLE` (including moving the inline `settings` table creation from D1 into the migration runner), a baseline migration, and the real-world calendar and mail fields (calendar id, status, transparency, all-day, series id, organizer, attendee responses, etag; provider ids, labels, headers, snippet, text body). Audit rows are never rewritten by a migration.

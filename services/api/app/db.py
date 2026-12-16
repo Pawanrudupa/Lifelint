@@ -182,8 +182,78 @@ def connect(db_path: Path) -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
+_WORKSPACE_TABLES = frozenset({"messages", "events", "drafts", "sends", "idempotency"})
+_LIFELINT_TABLES = frozenset(
+    {
+        "people",
+        "facts",
+        "edges",
+        "scans",
+        "violations",
+        "patches",
+        "patch_actions",
+        "audit_log",
+        "graph_state",
+        "settings",
+    }
+)
+
+
+def _workspace_schema_ready(db_path: Path) -> bool:
+    if not db_path.exists():
+        return False
+    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=30.0)
+    conn.row_factory = sqlite3.Row
+    try:
+        tables = {
+            str(row["name"])
+            for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            ).fetchall()
+        }
+        if not _WORKSPACE_TABLES.issubset(tables):
+            return False
+        event_cols = {
+            str(row["name"]) for row in conn.execute("PRAGMA table_info(events)").fetchall()
+        }
+        if "linked_fact_id" not in event_cols:
+            return False
+        send_cols = {
+            str(row["name"]) for row in conn.execute("PRAGMA table_info(sends)").fetchall()
+        }
+        return "scheduled_at" in send_cols
+    except sqlite3.Error:
+        return False
+    finally:
+        conn.close()
+
+
+def _lifelint_schema_ready(db_path: Path) -> bool:
+    if not db_path.exists():
+        return False
+    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=30.0)
+    conn.row_factory = sqlite3.Row
+    try:
+        tables = {
+            str(row["name"])
+            for row in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            ).fetchall()
+        }
+        if not _LIFELINT_TABLES.issubset(tables):
+            return False
+        row = conn.execute("SELECT 1 FROM graph_state WHERE id = 1").fetchone()
+        return row is not None
+    except sqlite3.Error:
+        return False
+    finally:
+        conn.close()
+
+
 def init_workspace_db(db_path: Path) -> None:
     """Create workspace.db tables if they do not exist and apply light column migrations."""
+    if _workspace_schema_ready(db_path):
+        return
     with connect(db_path) as conn:
         conn.executescript(WORKSPACE_SCHEMA)
         cols = {str(row["name"]) for row in conn.execute("PRAGMA table_info(events)").fetchall()}
@@ -198,6 +268,8 @@ def init_workspace_db(db_path: Path) -> None:
 
 def init_lifelint_db(db_path: Path) -> None:
     """Create lifelint.db tables if they do not exist."""
+    if _lifelint_schema_ready(db_path):
+        return
     with connect(db_path) as conn:
         conn.executescript(LIFELINT_SCHEMA)
         conn.execute("INSERT OR IGNORE INTO graph_state (id, graph_version) VALUES (1, 0)")

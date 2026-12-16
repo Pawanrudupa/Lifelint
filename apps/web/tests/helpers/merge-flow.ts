@@ -182,6 +182,7 @@ export async function runCanonicalMergeAndReplanFlow(
   await expect(page).toHaveURL(/\/app\/patch\/p_006$/, { timeout: 10_000 });
   await expect(page.getByTestId("stitch-plan")).toBeVisible();
   await expect(page.getByTestId("patch-week-preview")).toBeVisible({ timeout: 15_000 });
+  await waitForIdleNetwork(page);
 
   const nextFixPosition = (await page.getByTestId("patch-page-position").innerText()).trim();
   const nextFixVerification = (

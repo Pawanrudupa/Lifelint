@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sqlite3
 from pathlib import Path
 from typing import Any
 
@@ -69,17 +70,26 @@ def append(
     )
 
 
-def verify(db_path: Path) -> tuple[bool, int | None]:
-    """Verify the full audit hash chain from genesis.
-
-    Returns (True, None) if valid, else (False, first_invalid_seq).
-    """
-    init_lifelint_db(db_path)
-    with connect(db_path) as conn:
-        rows = conn.execute(
+def _read_audit_rows(db_path: Path) -> list[sqlite3.Row]:
+    """Read all audit_log rows in ascending seq order without mutating the database."""
+    if not db_path.exists():
+        return []
+    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=30.0)
+    conn.row_factory = sqlite3.Row
+    try:
+        table_row = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'audit_log'"
+        ).fetchone()
+        if table_row is None:
+            return []
+        return conn.execute(
             "SELECT seq, ts, actor, event, payload, prev_hash, hash FROM audit_log ORDER BY seq ASC"
         ).fetchall()
+    finally:
+        conn.close()
 
+
+def _verify_rows(rows: list[sqlite3.Row]) -> tuple[bool, int | None]:
     expected_prev = GENESIS_HASH
     for row in rows:
         seq = int(row["seq"])
@@ -103,25 +113,23 @@ def verify(db_path: Path) -> tuple[bool, int | None]:
     return True, None
 
 
+def verify(db_path: Path) -> tuple[bool, int | None]:
+    """Verify the full audit hash chain from genesis (read-only).
+
+    Returns (True, None) if valid, else (False, first_invalid_seq).
+    """
+    rows = _read_audit_rows(db_path)
+    return _verify_rows(rows)
+
+
 def list_entries_with_status(
     db_path: Path,
     actor: AuditActor | None = None,
 ) -> tuple[list[AuditEntry], bool, int | None]:
     """Return audit entries (newest first), full chain validity, and first broken seq if any."""
-    chain_valid, first_broken_seq = verify(db_path)
-    with connect(db_path) as conn:
-        if actor is not None:
-            rows = conn.execute(
-                "SELECT seq, ts, actor, event, payload, prev_hash, hash "
-                "FROM audit_log WHERE actor = ? ORDER BY seq DESC",
-                (actor,),
-            ).fetchall()
-        else:
-            rows = conn.execute(
-                "SELECT seq, ts, actor, event, payload, prev_hash, hash "
-                "FROM audit_log ORDER BY seq DESC"
-            ).fetchall()
-
+    rows_asc = _read_audit_rows(db_path)
+    chain_valid, first_broken_seq = _verify_rows(rows_asc)
+    rows_desc = reversed(rows_asc)
     entries = [
         AuditEntry(
             seq=int(row["seq"]),
@@ -132,7 +140,8 @@ def list_entries_with_status(
             hash=str(row["hash"]),
             prev_hash=str(row["prev_hash"]),
         )
-        for row in rows
+        for row in rows_desc
+        if actor is None or row["actor"] == actor
     ]
     return entries, chain_valid, first_broken_seq
 

@@ -510,9 +510,9 @@ export function AppSettingsView() {
                     : "border-ink/25 bg-cotton"
                 )}
               >
-                The sample week is set in {SANDBOX_ORIGIN_TIMEZONE} time. Changing your display
-                timezone keeps every event at its real time and does not discard your proposed
-                fixes.
+                Your working hours and day boundaries follow this timezone. Changing it asks you to
+                scan again. Sample events keep their real time (the sample week is set in{" "}
+                {SANDBOX_ORIGIN_TIMEZONE} time).
               </p>
             </section>
 

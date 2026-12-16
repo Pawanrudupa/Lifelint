@@ -56,6 +56,41 @@ test.describe("Settings (/app/settings) fixture workflows, validation, keyboard,
     await expect(page.getByTestId("stitch-plan")).not.toContainText("16:00–17:00");
   });
 
+  test("change timezone -> save -> Scan again -> rescan -> plan respects new timezone working hours", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto("/app/settings", { waitUntil: "networkidle" });
+    await expect(page.getByTestId("settings-sandbox-tz-note")).toHaveText(
+      "Your working hours and day boundaries follow this timezone. Changing it asks you to scan again. Sample events keep their real time (the sample week is set in Asia/Kolkata time)."
+    );
+
+    // Switch to America/New_York (where 17:00 IST would be 06:30 EST, outside 09:00-20:00 working hours)
+    await page.getByTestId("settings-timezone-select").selectOption("America/New_York");
+    await expect(page.getByTestId("settings-dirty-badge")).toHaveText("Unsaved changes");
+    await page.getByTestId("settings-save-button").click();
+
+    await expect(page.getByTestId("settings-live-status")).toHaveText(
+      "Saved. Scan again to apply your new rules."
+    );
+    const scanAgainBtn = page.getByTestId("settings-scan-again-button");
+    await expect(scanAgainBtn).toBeVisible();
+    await scanAgainBtn.click();
+
+    await expect(page).toHaveURL(/\/app$/);
+    await expect(page.getByTestId("sandbox-timezone-note")).toContainText("America/New_York");
+    await expect(page.getByTestId("week-loom")).toContainText("America/New_York");
+    await expect(page.getByTestId("loom-rail")).toContainText("Snags (8)", { timeout: 15_000 });
+
+    await page.getByRole("button", { name: "Plan fixes" }).click();
+    await expect(page.getByTestId("fixes-ready-section")).toBeVisible({ timeout: 15_000 });
+    await page.locator('[data-patch-card="p_001"] a').click();
+    await expect(page).toHaveURL(/\/app\/patch\/p_001$/);
+    // In America/New_York, Wednesday work block is scheduled inside 09:00-20:00 New York time (12:00-13:00), not 06:30-07:30.
+    await expect(page.getByTestId("stitch-plan")).toContainText("Wed 2 Dec, 12:00–13:00");
+    await expect(page.getByTestId("stitch-plan")).not.toContainText("06:30–07:30");
+  });
+
   test("toggle a rule off and back on updates detected snags", async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/app/settings", { waitUntil: "networkidle" });

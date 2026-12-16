@@ -52,7 +52,9 @@ DEFAULT_RULES: dict[InvariantId, bool] = {
     "FOCUS_FLOOR": False,
 }
 
-RULE_AFFECTING_TOP_KEYS = frozenset({"workingHours", "horizonDays", "rules", "thresholds"})
+RULE_AFFECTING_TOP_KEYS = frozenset(
+    {"timezone", "workingHours", "horizonDays", "rules", "thresholds"}
+)
 
 
 class SettingsValidationError(ValueError):

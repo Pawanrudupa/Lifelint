@@ -151,8 +151,9 @@ input[type="date"]:focus-within {
   }
 
   @media (max-width: 639px) {
+    /* 45px keeps rendered height strictly >= 44px even under sub-pixel hover transforms. */
     .lifelint-app-surface .tactile-btn-primary {
-      min-height: 44px;
+      min-height: 45px;
     }
   }
 

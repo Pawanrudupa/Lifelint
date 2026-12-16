@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import logging
+import tomllib
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -26,9 +28,22 @@ logging.basicConfig(
 )
 
 
+def _load_api_version() -> str:
+    pyproject_path = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    data = tomllib.loads(pyproject_path.read_text(encoding="utf-8"))
+    project = data.get("project", {})
+    version = project.get("version")
+    if not isinstance(version, str) or not version.strip():
+        raise RuntimeError("Missing [project].version in services/api/pyproject.toml")
+    return version.strip()
+
+
+API_VERSION = _load_api_version()
+
+
 def create_app() -> FastAPI:
     """Construct and configure the FastAPI application."""
-    application = FastAPI(title="Lifelint API", version="0.1.0")
+    application = FastAPI(title="Lifelint API", version=API_VERSION)
     application.add_middleware(
         CORSMiddleware,
         allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],

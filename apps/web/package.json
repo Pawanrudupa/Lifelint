@@ -17,7 +17,8 @@
     "test:visual": "node scripts/run-playwright.mjs tests/visual.spec.ts",
     "lhci": "lhci autorun",
     "photos": "node scripts/optimise-photos.mjs",
-    "screenshots:landing": "node scripts/generate-preview-screenshots.mjs"
+    "screenshots:landing": "node scripts/generate-preview-screenshots.mjs",
+    "social:preview": "node scripts/generate-social-preview.mjs"
   },
   "dependencies": {
     "clsx": "^2.1.1",

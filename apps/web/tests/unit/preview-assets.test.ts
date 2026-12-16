@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const previewDir = path.resolve(here, "../../public/preview");
+const socialPreviewPath = path.resolve(here, "../../../../docs/assets/social-preview.png");
 
 const EXPECTED_BASES = ["week-loom", "fix-review", "audit-trail"] as const;
 const EXPECTED_EXTS = ["avif", "webp", "png"] as const;
@@ -30,5 +31,15 @@ describe("landing preview screenshots", () => {
         expect(meta.height, `${base}.${ext} height`).toBe(EXPECTED_HEIGHT);
       }
     }
+  });
+
+  it("keeps the deterministic 1280x640 social preview PNG in docs/assets", async () => {
+    expect(fs.existsSync(socialPreviewPath), "Missing docs/assets/social-preview.png").toBe(true);
+    const stat = fs.statSync(socialPreviewPath);
+    expect(stat.size).toBeGreaterThan(0);
+    const meta = await sharp(socialPreviewPath).metadata();
+    expect(meta.format).toBe("png");
+    expect(meta.width).toBe(1280);
+    expect(meta.height).toBe(640);
   });
 });

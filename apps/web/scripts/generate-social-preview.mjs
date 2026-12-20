@@ -263,7 +263,7 @@ const HTML = `<!doctype html>
 
         <div class="ribbon">
           <span class="ribbon-item"><span class="dot"></span>Verified on a shadow copy</span>
-          <span class="ribbon-item"><span class="dot"></span>One-click undo</span>
+          <span class="ribbon-item"><span class="dot"></span>Undo for calendar changes</span>
           <span class="ribbon-item"><span class="dot"></span>Hash-chained audit trail</span>
         </div>
       </div>

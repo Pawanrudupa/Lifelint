@@ -1,5 +1,4 @@
 import { expect, type Page } from "@playwright/test";
-import { waitForIdleNetwork } from "../fixtures";
 import { expectNoSeriousAxeViolations } from "./axe-sweep";
 
 export interface MergeFlowObservations {
@@ -85,7 +84,7 @@ export async function scanPlanAndOpenPatch(page: Page, patchId: string): Promise
   await page.locator(`[data-patch-card="${patchId}"] a`).click();
   await expect(page).toHaveURL(new RegExp(`/app/patch/${patchId}$`), { timeout: 10_000 });
   await expect(page.getByTestId("stitch-plan")).toBeVisible();
-  await waitForIdleNetwork(page);
+  await expect(page.getByTestId("patch-week-preview")).toBeVisible({ timeout: 15_000 });
 }
 
 export async function runCanonicalMergeAndReplanFlow(
@@ -93,6 +92,12 @@ export async function runCanonicalMergeAndReplanFlow(
   options: { mode: "fixture" | "live"; baseUrl?: string }
 ): Promise<MergeFlowObservations> {
   const url = (p: string) => (options.baseUrl ? `${options.baseUrl}${p}` : p);
+  const waitApiResponse = (pattern: string) =>
+    options.mode === "live"
+      ? page.waitForResponse((res) => res.url().includes(pattern) && res.status() === 200, {
+          timeout: 15_000,
+        })
+      : Promise.resolve(null);
 
   await page.goto(url("/app"), { waitUntil: "networkidle" });
   await expect(page.getByText("THE LOOM · NOT SCANNED YET")).toBeVisible();
@@ -113,18 +118,38 @@ export async function runCanonicalMergeAndReplanFlow(
   await expect(page.locator("[data-patch-card]")).toHaveCount(5);
 
   // Visit p_002 briefly so it exists in SPA history before p_001 supersedes it
-  await page.locator('[data-patch-card="p_002"] a').click();
+  await Promise.all([
+    waitApiResponse("/api/patches/p_002"),
+    waitApiResponse("/api/patches/p_002/preview"),
+    waitApiResponse("/api/loom"),
+    waitApiResponse("/api/score"),
+    waitApiResponse("/api/patches"),
+    waitApiResponse("/api/audit"),
+    page.locator('[data-patch-card="p_002"] a').click(),
+  ]);
   await expect(page).toHaveURL(/\/app\/patch\/p_002$/, { timeout: 10_000 });
   await expect(page.getByTestId("patch-week-preview")).toBeVisible({ timeout: 15_000 });
-  await waitForIdleNetwork(page);
-  await page.locator("header").getByRole("link", { name: "Back to the week" }).click();
+  await Promise.all([
+    waitApiResponse("/api/loom"),
+    waitApiResponse("/api/score"),
+    waitApiResponse("/api/patches"),
+    waitApiResponse("/api/audit"),
+    page.locator("header").getByRole("link", { name: "Back to the week" }).click(),
+  ]);
   await expect(page).toHaveURL(/\/app$/, { timeout: 10_000 });
-  await waitForIdleNetwork(page);
+  await expect(page.getByTestId("fixes-ready-section")).toBeVisible({ timeout: 15_000 });
 
-  await page.locator('[data-patch-card="p_001"] a').click();
+  await Promise.all([
+    waitApiResponse("/api/patches/p_001"),
+    waitApiResponse("/api/patches/p_001/preview"),
+    waitApiResponse("/api/loom"),
+    waitApiResponse("/api/score"),
+    waitApiResponse("/api/patches"),
+    waitApiResponse("/api/audit"),
+    page.locator('[data-patch-card="p_001"] a').click(),
+  ]);
   await expect(page).toHaveURL(/\/app\/patch\/p_001$/, { timeout: 10_000 });
   await expect(page.getByTestId("patch-week-preview")).toBeVisible({ timeout: 15_000 });
-  await waitForIdleNetwork(page);
 
   const mergeBtn = page.getByTestId("merge-fix-button");
   await expect(mergeBtn).toHaveText("Merge fix");
@@ -178,11 +203,18 @@ export async function runCanonicalMergeAndReplanFlow(
   expect(nextFixHref).toBe("/app/patch/p_006");
   expect(nextFixText).toContain("Fix 1 of 4");
 
-  await nextFixLink.click();
+  await Promise.all([
+    waitApiResponse("/api/patches/p_006"),
+    waitApiResponse("/api/patches/p_006/preview"),
+    waitApiResponse("/api/loom"),
+    waitApiResponse("/api/score"),
+    waitApiResponse("/api/patches"),
+    waitApiResponse("/api/audit"),
+    nextFixLink.click(),
+  ]);
   await expect(page).toHaveURL(/\/app\/patch\/p_006$/, { timeout: 10_000 });
   await expect(page.getByTestId("stitch-plan")).toBeVisible();
   await expect(page.getByTestId("patch-week-preview")).toBeVisible({ timeout: 15_000 });
-  await waitForIdleNetwork(page);
 
   const nextFixPosition = (await page.getByTestId("patch-page-position").innerText()).trim();
   const nextFixVerification = (
@@ -201,28 +233,38 @@ export async function runCanonicalMergeAndReplanFlow(
   expect(nextFixPreviewHeadline).toBe("On your current week, this fix alone: score 67 to 85.");
   expect(nextFixAssumptionCount).toBe(0);
 
-  // Navigate via browser Back history to p_002 (wait for specific view state & live responses before leaving each route)
-  const waitBackResponse = (pattern: string) =>
-    options.mode === "live"
-      ? page.waitForResponse((res) => res.url().includes(pattern) && res.status() === 200, {
-          timeout: 10_000,
-        })
-      : Promise.resolve(null);
-
-  await Promise.all([waitBackResponse("/api/patches/p_001"), page.goBack()]);
+  // Navigate via browser Back history to p_002 (wait for all named responses and concrete UI states)
+  await Promise.all([
+    waitApiResponse("/api/patches/p_001"),
+    waitApiResponse("/api/loom"),
+    waitApiResponse("/api/score"),
+    waitApiResponse("/api/patches"),
+    waitApiResponse("/api/audit"),
+    page.goBack(),
+  ]);
   await expect(page).toHaveURL(/\/app\/patch\/p_001$/);
   await expect(page.getByTestId("patch-merged-state")).toBeVisible();
-  await waitForIdleNetwork(page);
 
-  await Promise.all([waitBackResponse("/api/patches"), page.goBack()]);
+  await Promise.all([
+    waitApiResponse("/api/loom"),
+    waitApiResponse("/api/score"),
+    waitApiResponse("/api/patches"),
+    waitApiResponse("/api/audit"),
+    page.goBack(),
+  ]);
   await expect(page).toHaveURL(/\/app$/);
   await expect(page.getByTestId("fixes-ready-section")).toBeVisible();
-  await waitForIdleNetwork(page);
 
-  await page.goBack();
+  await Promise.all([
+    waitApiResponse("/api/patches/p_002"),
+    waitApiResponse("/api/loom"),
+    waitApiResponse("/api/score"),
+    waitApiResponse("/api/patches"),
+    waitApiResponse("/api/audit"),
+    page.goBack(),
+  ]);
   await expect(page).toHaveURL(/\/app\/patch\/p_002$/);
   await expect(page.getByTestId("patch-superseded")).toBeVisible();
-  await waitForIdleNetwork(page);
 
   const supersededNotice = page.getByTestId("patch-superseded");
   await expect(supersededNotice).toBeVisible();
@@ -235,10 +277,15 @@ export async function runCanonicalMergeAndReplanFlow(
   expect(supersededNextHref).toBe("/app/patch/p_006");
 
   // Returning to /app via link shows the replanned queue p_006..p_009 in plan order and score 67
-  await page.getByRole("link", { name: "Back to Week Loom" }).click();
+  await Promise.all([
+    waitApiResponse("/api/loom"),
+    waitApiResponse("/api/score"),
+    waitApiResponse("/api/patches"),
+    waitApiResponse("/api/audit"),
+    page.getByRole("link", { name: "Back to Week Loom" }).click(),
+  ]);
   await expect(page).toHaveURL(/\/app$/);
   await expect(page.getByTestId("fixes-ready-section")).toBeVisible();
-  await waitForIdleNetwork(page);
   const loomSummaryCareLabel = (
     await page.getByText("6 OPEN SNAGS · 4 FIXES READY").innerText()
   ).trim();

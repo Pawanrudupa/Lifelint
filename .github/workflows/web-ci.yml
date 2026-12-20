@@ -30,7 +30,15 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: NEXT_PUBLIC_USE_FIXTURES=1 npm run test:e2e:shard1
       # Compare against committed Linux visual baselines (regenerate via update-visual-baselines.yml).
-      - run: NEXT_PUBLIC_USE_FIXTURES=1 npx playwright test tests/visual.spec.ts
+      - id: visual
+        run: NEXT_PUBLIC_USE_FIXTURES=1 npx playwright test tests/visual.spec.ts
+      - uses: actions/upload-artifact@v4
+        if: failure() && steps.visual.outcome == 'failure'
+        with:
+          name: visual-diffs
+          path: apps/web/test-results
+          retention-days: 7
+          if-no-files-found: ignore
       - uses: actions/upload-artifact@v4
         if: always()
         with:

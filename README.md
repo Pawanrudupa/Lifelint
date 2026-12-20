@@ -37,7 +37,7 @@ All screenshots below are generated deterministically from the built app running
 | Sandbox sample week (12 emails, 10 events, 8 planted snags) | **Works today** | Offline, deterministic (`LLM_MODE=mock`); UI always labels it **Sandbox** |
 | Week Loom, snag rail, and week navigation | **Works today** | Displays events, work blocks, reminders, pinned snags, and off-week jump links |
 | 8 invariant rules & OR-Tools CP-SAT fixer | **Works today** | Plans minimal-change fixes and shadow-verifies each fix before showing it |
-| Fix review, step editing, re-testing, merge & one-click undo | **Works today** | PolicyGate -> SagaExecutor -> MCP gateway; calendar changes can be undone |
+| Fix review, step editing, re-testing, merge & undo for calendar changes | **Works today** | PolicyGate -> SagaExecutor -> MCP gateway; calendar changes can be undone |
 | Outgoing mail approval & settle countdown (20 s default) | **Works today (sandbox)** | Simulated send with explicit approval and cancel window; no real email is sent |
 | Hash-chained audit trail (`/app/audit`) | **Works today** | Plain-language log, actor filters, search, tamper detection (`Chain broken at entry N`) |
 | Typed settings (`/app/settings`) | **Works today** | Timezone, per-weekday working hours, scan horizon, rule toggles and thresholds |
@@ -176,7 +176,7 @@ Lifelint applies the idea behind [CaMeL](https://arxiv.org/abs/2503.18813) (sepa
 | Exfiltration by sending mail | Recipients resolve only by `person_id` from the trusted `people` table; raw addresses from message bodies are rejected; sends always require explicit approval |
 | Over-acting | Minimal-change solver, daily write budget, risk tiers on every action |
 | Bad fixes | Every fix is verified on a shadow copy of your week and must introduce zero new violations |
-| Mistakes after merge | Saga compensations, a 20-second default settle window for sends, one-click undo for calendar changes |
+| Mistakes after merge | Saga compensations, a 20-second default settle window for sends, undo for calendar changes |
 | Tampering or silent changes | Append-only SQLite audit log with SHA-256 hash chain verification and no raw email addresses in payloads |
 
 **Limits.** Lifelint is not formally verified and does not claim to be injection-proof. It reduces the attack surface by design; formal safety and extraction benchmarks are scheduled for Phase J (`evals/`).

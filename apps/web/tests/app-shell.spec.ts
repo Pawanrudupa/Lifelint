@@ -1,5 +1,5 @@
 import path from "node:path";
-import { expect, test, waitForIdleNetwork, type Page } from "./fixtures";
+import { expect, test, type Page } from "./fixtures";
 
 const axeScriptPath = path.join(__dirname, "..", "node_modules", "axe-core", "axe.min.js");
 
@@ -75,7 +75,7 @@ test.describe("Lifelint app shell (/app and /app/audit)", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/app", { waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("loom-workspace")).toBeVisible({ timeout: 15_000 });
-    await waitForIdleNetwork(page);
+    await expect(page.getByRole("button", { name: "Scan my week" })).toBeEnabled();
 
     // Exactly one main landmark and first Tab lands on Skip to content
     await expect(page.locator("main")).toHaveCount(1);
@@ -173,7 +173,7 @@ test.describe("Lifelint app shell (/app and /app/audit)", () => {
       await page.setViewportSize(vp);
       await page.goto("/app", { waitUntil: "domcontentloaded" });
       await expect(page.getByTestId("loom-workspace")).toBeVisible({ timeout: 15_000 });
-      await waitForIdleNetwork(page);
+      await expect(page.getByRole("button", { name: "Scan my week" })).toBeEnabled();
       await assertTypographyAndNoOverflow(page);
       await expect(page.getByRole("button", { name: "Scan my week" })).toBeVisible();
       await expect(page.getByRole("button", { name: "Reset sandbox week" })).toBeVisible();
@@ -183,7 +183,7 @@ test.describe("Lifelint app shell (/app and /app/audit)", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/app", { waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("loom-workspace")).toBeVisible({ timeout: 15_000 });
-    await waitForIdleNetwork(page);
+    await expect(page.getByRole("button", { name: "Scan my week" })).toBeEnabled();
     const focusedLabels: string[] = [];
     for (let i = 0; i < 9; i += 1) {
       await page.keyboard.press("Tab");
@@ -205,7 +205,7 @@ test.describe("Lifelint app shell (/app and /app/audit)", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/app", { waitUntil: "domcontentloaded" });
     await expect(page.getByTestId("loom-workspace")).toBeVisible({ timeout: 15_000 });
-    await waitForIdleNetwork(page);
+    await expect(page.getByRole("button", { name: "Scan my week" })).toBeEnabled();
     await runAxeAndAssertNoSerious(page);
 
     await page.getByRole("button", { name: "Scan my week" }).click();
@@ -216,7 +216,7 @@ test.describe("Lifelint app shell (/app and /app/audit)", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Audit trail" })).toBeVisible({
       timeout: 15_000,
     });
-    await waitForIdleNetwork(page);
+    await expect(page.getByTestId("audit-entries-list")).toBeVisible({ timeout: 15_000 });
     await assertTypographyAndNoOverflow(page);
     await runAxeAndAssertNoSerious(page);
 

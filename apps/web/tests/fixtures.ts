@@ -15,39 +15,62 @@ export interface RecordedFailure {
   pageUrl: string;
 }
 
+interface InFlightRequestInfo {
+  method: string;
+  url: string;
+  resourceType: string;
+  startedAt: number;
+  status: number | null;
+}
+
 interface CollectorState {
   failures: RecordedFailure[];
   expectedPatterns: ExpectedErrorPattern[];
   attachedPages: WeakSet<Page>;
   attachedContexts: WeakSet<BrowserContext>;
-  inFlightByPage: WeakMap<Page, Set<Request>>;
+  inFlightByPage: WeakMap<Page, Map<Request, InFlightRequestInfo>>;
 }
 
 let activeCollector: CollectorState | null = null;
 
+function formatInFlightRequests(pending: Map<Request, InFlightRequestInfo>): string {
+  const now = Date.now();
+  return Array.from(pending.values())
+    .map(
+      (info) =>
+        `  - ${info.method} ${info.url} (status=${info.status ?? "none"}, type=${info.resourceType}, age=${now - info.startedAt}ms)`
+    )
+    .join("\n");
+}
+
 /**
- * Wait until all in-flight non-SSE requests on `page` have settled across
- * two animation frames so subsequent `goto`/`reload`/`close` does not abort them.
+ * Strict helper: wait until all in-flight non-SSE, non-prefetch requests on `page`
+ * have settled across two animation frames. On timeout, reports every request still
+ * considered in flight (method, URL, HTTP status if headers arrived, type, and age).
  */
 export async function waitForIdleNetwork(page: Page, timeoutMs = 10_000): Promise<void> {
   if (!activeCollector) return;
-  const set = activeCollector.inFlightByPage.get(page);
-  if (!set) return;
-  await expect
-    .poll(
-      async () => {
-        if (set.size > 0) return false;
-        await page.evaluate(
-          () =>
-            new Promise<void>((resolve) =>
-              requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
-            )
-        );
-        return set.size === 0;
-      },
-      { timeout: timeoutMs }
-    )
-    .toBe(true);
+  const pending = activeCollector.inFlightByPage.get(page);
+  if (!pending) return;
+
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    if (pending.size === 0) {
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+          )
+      );
+      if (pending.size === 0) return;
+    }
+    await new Promise((r) => setTimeout(r, 50));
+  }
+
+  throw new Error(
+    `Timed out after ${timeoutMs}ms waiting for idle network on ${page.url() || "about:blank"}. ` +
+      `Requests still in flight (${pending.size}):\n${formatInFlightRequests(pending)}`
+  );
 }
 
 function isBlanketPattern(pattern: ExpectedErrorPattern): boolean {
@@ -137,10 +160,23 @@ function attachPageListeners(page: Page, collector: CollectorState): void {
     if (!isLongLivedOrPrefetch) {
       let pending = collector.inFlightByPage.get(page);
       if (!pending) {
-        pending = new Set<Request>();
+        pending = new Map<Request, InFlightRequestInfo>();
         collector.inFlightByPage.set(page, pending);
       }
-      pending.add(req);
+      pending.set(req, {
+        method: req.method(),
+        url: reqUrl,
+        resourceType: req.resourceType(),
+        startedAt: Date.now(),
+        status: null,
+      });
+    }
+  });
+
+  page.on("response", (res) => {
+    const info = collector.inFlightByPage.get(page)?.get(res.request());
+    if (info) {
+      info.status = res.status();
     }
   });
 
@@ -194,7 +230,7 @@ export const test = base.extend<{ _runtimeGuard: void }>({
         expectedPatterns: [],
         attachedPages: new WeakSet<Page>(),
         attachedContexts: new WeakSet<BrowserContext>(),
-        inFlightByPage: new WeakMap<Page, Set<Request>>(),
+        inFlightByPage: new WeakMap<Page, Map<Request, InFlightRequestInfo>>(),
       };
 
       activeCollector = collector;

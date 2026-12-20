@@ -232,7 +232,9 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
 
     await page.getByRole("button", { name: "Scan my week" }).click();
     await expect(page.getByTestId("loom-rail")).toContainText("Snags (8)", { timeout: 15_000 });
-    await waitForIdleNetwork(page);
+    await expect(page.getByRole("button", { name: "Scan my week" })).toBeEnabled({
+      timeout: 15_000,
+    });
   });
 
   test("executes scan -> plan -> merge p_001 -> auto replan p_006..p_009 against live uvicorn mock backend and checks parity", async ({

@@ -139,6 +139,7 @@ export interface HttpClientOptions {
 export interface FixtureClientOptions {
   latencyMs?: number;
   initialScanned?: boolean;
+  emptySandbox?: boolean;
 }
 
 export interface CreateApiClientOptions extends HttpClientOptions, FixtureClientOptions {
@@ -628,6 +629,7 @@ interface FixtureState {
   patches: ChangeSet[];
   graphVersion: number;
   hasScanned: boolean;
+  emptySandbox: boolean;
   auditEntries: AuditEntry[];
   reverts: Map<string, RevertSnapshot>;
   drafts: Map<string, FixtureDraftRecord>;
@@ -752,11 +754,30 @@ function applyFixtureWorkingHoursToPatches(
 
 function createInitialFixtureState(
   initialScanned = false,
-  existingSettings?: UserSettingsResponse
+  existingSettings?: UserSettingsResponse,
+  emptySandbox = false
 ): FixtureState {
   const fullLoom = clone(loomFixture as LoomResponse);
   const fullAudit = clone((auditFixture as AuditListResponse).entries);
   const settings = existingSettings ? clone(existingSettings) : defaultFixtureSettings();
+  if (emptySandbox) {
+    fullLoom.events = [];
+    fullLoom.commitments = [];
+    fullLoom.violations = [];
+    fullLoom.score = 100;
+    return {
+      loom: fullLoom,
+      patches: [],
+      graphVersion: 1,
+      hasScanned: false,
+      emptySandbox: true,
+      auditEntries: [],
+      reverts: new Map<string, RevertSnapshot>(),
+      drafts: new Map<string, FixtureDraftRecord>(),
+      sends: new Map<string, FixtureSendRecord>(),
+      settings,
+    };
+  }
   if (initialScanned) {
     fullLoom.violations = applyFixtureSettingsToViolations(
       clone(violationsFixture as Violation[]),
@@ -768,6 +789,7 @@ function createInitialFixtureState(
       patches: clone(patchesFixture as ChangeSet[]),
       graphVersion: 1,
       hasScanned: true,
+      emptySandbox: false,
       auditEntries: fullAudit,
       reverts: new Map<string, RevertSnapshot>(),
       drafts: new Map<string, FixtureDraftRecord>(),
@@ -783,6 +805,7 @@ function createInitialFixtureState(
     patches: [],
     graphVersion: 1,
     hasScanned: false,
+    emptySandbox: false,
     auditEntries: fullAudit.filter((entry) => entry.seq === 1),
     reverts: new Map<string, RevertSnapshot>(),
     drafts: new Map<string, FixtureDraftRecord>(),
@@ -798,7 +821,11 @@ export class FixtureClient implements ApiClient {
 
   constructor(options: FixtureClientOptions = {}) {
     this.latencyMs = options.latencyMs ?? 80;
-    this.state = createInitialFixtureState(options.initialScanned ?? false);
+    this.state = createInitialFixtureState(
+      options.initialScanned ?? false,
+      undefined,
+      options.emptySandbox ?? false
+    );
   }
 
   private nextAuditSeq(): number {
@@ -842,12 +869,24 @@ export class FixtureClient implements ApiClient {
 
   async resetSeed(): Promise<Sampled<SeedResetResponse>> {
     await sleep(this.latencyMs);
-    this.state = createInitialFixtureState(false, this.state.settings);
+    this.state = createInitialFixtureState(false, this.state.settings, false);
     return markSample(clone(seedResetFixture as SeedResetResponse), true);
   }
 
   async runScan(): Promise<SampledScanResponse> {
     await sleep(this.latencyMs);
+    if (this.state.emptySandbox) {
+      throw mapHttpError(
+        409,
+        "scan",
+        JSON.stringify({
+          error: {
+            code: "SANDBOX_EMPTY",
+            message: "The sandbox is empty. Load the sample week first.",
+          },
+        })
+      );
+    }
     const fullLoom = clone(loomFixture as LoomResponse);
     const violations = applyFixtureSettingsToViolations(
       clone(violationsFixture as Violation[]),

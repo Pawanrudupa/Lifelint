@@ -18,6 +18,7 @@ from app.routes.events import router as events_router
 from app.routes.loom import router as loom_router
 from app.routes.patches import router as patches_router
 from app.routes.people import router as people_router
+from app.routes.scan import SandboxEmptyError
 from app.routes.scan import router as scan_router
 from app.routes.settings import router as settings_router
 from app.settings_store import SettingsValidationError
@@ -51,6 +52,16 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    @application.exception_handler(SandboxEmptyError)
+    async def sandbox_empty_error_handler(_: Request, exc: SandboxEmptyError) -> JSONResponse:
+        body = ErrorResponse(
+            error=ErrorDetail(
+                code="SANDBOX_EMPTY",
+                message=exc.message,
+            )
+        )
+        return JSONResponse(status_code=409, content=body.model_dump(by_alias=True))
 
     @application.exception_handler(IrreversibleSettledError)
     async def settled_error_handler(_: Request, __: IrreversibleSettledError) -> JSONResponse:

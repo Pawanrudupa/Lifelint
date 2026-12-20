@@ -10,7 +10,13 @@ import { FixesReadySection } from "@/components/app/FixesReadySection";
 import { GridSnagOverlay } from "@/components/app/GridSnagOverlay";
 import { SnagRail } from "@/components/app/SnagRail";
 import { WeekLoom } from "@/components/app/WeekLoom";
-import { ErrorState, LoadingSkeleton, OfflineBanner, StaleBanner } from "@/components/app/states";
+import {
+  EmptyState,
+  ErrorState,
+  LoadingSkeleton,
+  OfflineBanner,
+  StaleBanner,
+} from "@/components/app/states";
 import { buildWeekLayout, type DayColumnLayout } from "@/lib/loom-layout";
 import { layoutSnags, type PlacedSnag } from "@/lib/snags";
 import { useOnlineStatus } from "@/lib/useOnlineStatus";
@@ -40,6 +46,7 @@ function syncUrlWeek(weekKey: string, mode: "push" | "replace"): void {
 export function AppLoomView() {
   const router = useRouter();
   const hasScanned = useLoomStore((s) => s.hasScanned);
+  const sandboxEmpty = useLoomStore((s) => s.sandboxEmpty);
   const scanStatus = useLoomStore((s) => s.scanStatus);
   const scanStepIndex = useLoomStore((s) => s.scanStepIndex);
   const loadingWorkspace = useLoomStore((s) => s.loadingWorkspace);
@@ -58,6 +65,7 @@ export function AppLoomView() {
   const selectedViolationId = useLoomStore((s) => s.selectedViolationId);
   const selectViolation = useLoomStore((s) => s.selectViolation);
   const loadWorkspace = useLoomStore((s) => s.loadWorkspace);
+  const resetWorkspace = useLoomStore((s) => s.resetWorkspace);
   const planFixes = useLoomStore((s) => s.planFixes);
   const selectWeek = useLoomStore((s) => s.selectWeek);
   const goToPreviousWeek = useLoomStore((s) => s.goToPreviousWeek);
@@ -183,6 +191,15 @@ export function AppLoomView() {
     [selectViolation, selectEvent]
   );
 
+  const handleLoadSampleWeek = useCallback(async () => {
+    const ok = await resetWorkspace();
+    if (ok) {
+      window.requestAnimationFrame(() => {
+        headingRef.current?.focus({ preventScroll: true });
+      });
+    }
+  }, [resetWorkspace]);
+
   const handlePreviousWeek = useCallback(async () => {
     const ok = await goToPreviousWeek();
     if (ok) {
@@ -299,13 +316,23 @@ export function AppLoomView() {
         <section className="rounded-xl border-2 border-ink bg-paper p-5 shadow-print sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <CareLabel
-              tone={!hasScanned ? "apricot" : openViolations.length > 0 ? "snag" : "healed"}
+              tone={
+                sandboxEmpty
+                  ? "apricot"
+                  : !hasScanned
+                    ? "apricot"
+                    : openViolations.length > 0
+                      ? "snag"
+                      : "healed"
+              }
             >
-              {!hasScanned
-                ? "THE LOOM · NOT SCANNED YET"
-                : openViolations.length > 0
-                  ? `${openViolations.length} OPEN SNAGS · ${proposedPatches.length} ${proposedPatches.length === 1 ? "FIX" : "FIXES"} READY`
-                  : "WEEK CLEAN · NO OPEN SNAGS"}
+              {sandboxEmpty
+                ? "SANDBOX · EMPTY"
+                : !hasScanned
+                  ? "THE LOOM · NOT SCANNED YET"
+                  : openViolations.length > 0
+                    ? `${openViolations.length} OPEN SNAGS · ${proposedPatches.length} ${proposedPatches.length === 1 ? "FIX" : "FIXES"} READY`
+                    : "WEEK CLEAN · NO OPEN SNAGS"}
             </CareLabel>
             {isSampleMode ? (
               <span className="font-mono text-xs text-ink/80">Sample week</span>
@@ -320,7 +347,11 @@ export function AppLoomView() {
             Week Loom
           </h1>
 
-          {!hasScanned ? (
+          {sandboxEmpty ? (
+            <p className="mt-2 max-w-[65ch] text-base text-ink">
+              The sample week is not loaded yet. Load it below before scanning.
+            </p>
+          ) : !hasScanned ? (
             <div className="mt-2 space-y-1">
               <p className="max-w-[65ch] text-base text-ink">
                 Nothing is snagging. Scan to check your week.
@@ -434,7 +465,18 @@ export function AppLoomView() {
           </p>
         ) : null}
 
-        {loom && weekLayout ? (
+        {sandboxEmpty && !loadingWorkspace && !activeWorkspaceError ? (
+          <EmptyState
+            testId="sandbox-empty-state"
+            careLabel="FIRST RUN · SANDBOX"
+            title="The sandbox is empty."
+            message="Load the sample week to explore snags, proposed fixes, and the audit trail. Nothing real is connected or changed."
+            actionLabel="Load the sample week"
+            actionDisabled={loadingWorkspace}
+            onAction={() => void handleLoadSampleWeek()}
+            className="mt-5"
+          />
+        ) : loom && weekLayout ? (
           <div
             data-testid="loom-workspace"
             className="mt-5 grid grid-cols-1 items-start gap-5 xl:grid-cols-[minmax(0,1fr)_292px]"

@@ -34,6 +34,7 @@ import {
 import { DISPLAY_TZ } from "@/lib/loom-layout";
 import { orderPatches, orderPatchesInPlanOrder } from "@/lib/patch-text";
 import { SETTLE_ALREADY_SENT_MESSAGE, isSendPatch, isSettleAlreadySentError } from "@/lib/settle";
+import { isSandboxEmptyError } from "@/lib/view-state";
 import { addWeeks, parseWeekKey, weekContaining, weekRange, type WeekKey } from "@/lib/weeks";
 import { subscribeScanEvents, type SubscribeScanEventsOptions } from "@/lib/sse";
 import {
@@ -93,6 +94,7 @@ function monotonicNow(): number {
 export interface LoomStoreState {
   isSampleMode: boolean;
   hasScanned: boolean;
+  sandboxEmpty: boolean;
   loadingWorkspace: boolean;
   loadingWeek: boolean;
   selectedWeek: WeekKey;
@@ -397,6 +399,11 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
         loom.violations.length > 0 ||
         loom.commitments.length > 0 ||
         patches.length > 0;
+      const isSandboxEmpty =
+        !scanned &&
+        targetWeek === nextHomeWeek &&
+        loom.events.length === 0 &&
+        rawAudit.entries.length === 0;
       const nextPatches = scanned ? patches : [];
       const settleSnap = scanned
         ? await fetchSettleSnapshotForPatches(api, nextPatches, {
@@ -414,6 +421,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
       set((state) => ({
         isSampleMode: api.isSampleMode || loom.isSample,
         hasScanned: scanned,
+        sandboxEmpty: isSandboxEmpty,
         homeWeek: nextHomeWeek,
         selectedWeek: targetWeek,
         loom: { ...loom, days: range.days },
@@ -467,6 +475,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
     return {
       isSampleMode: options.client ? options.client.isSampleMode : isFixturesEnabled(),
       hasScanned: false,
+      sandboxEmpty: false,
       loadingWorkspace: false,
       loadingWeek: false,
       selectedWeek: DEFAULT_SANDBOX_WEEK,
@@ -659,6 +668,11 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             loom.violations.length > 0 ||
             loom.commitments.length > 0 ||
             patches.length > 0;
+          const isSandboxEmpty =
+            !scanned &&
+            targetWeek === nextHomeWeek &&
+            loom.events.length === 0 &&
+            rawAudit.entries.length === 0;
           const orderedPatches = scanned ? orderSampledPatches(patches, loom.violations) : [];
           const settleSnap = scanned
             ? await fetchSettleSnapshotForPatches(api, orderedPatches)
@@ -681,6 +695,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             return {
               isSampleMode: api.isSampleMode || loom.isSample,
               hasScanned: scanned,
+              sandboxEmpty: isSandboxEmpty,
               homeWeek: nextHomeWeek,
               selectedWeek: targetWeek,
               loom: { ...loom, days: resolvedRange.days },
@@ -818,6 +833,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
 
       resetWorkspace: async () => {
         const api = getClient();
+        const wasSandboxEmpty = get().sandboxEmpty;
         get().cancelScanStream();
         scanDoneObserved = false;
         weekRequestSeq += 1;
@@ -839,6 +855,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           await syncWorkspaceState(api, undefined, targetWeek);
           set({
             hasScanned: false,
+            sandboxEmpty: false,
             loadingWorkspace: false,
             loadingWeek: false,
             planningPatches: false,
@@ -897,7 +914,12 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
             selectedPatchId: null,
             safetyCheckResult: null,
           });
-          get().showToast("Sandbox week cleared.", "apricot");
+          get().showToast(
+            wasSandboxEmpty
+              ? "Sample week loaded. Scan to check your week."
+              : "Sandbox week cleared.",
+            "apricot"
+          );
           return true;
         } catch (error) {
           failWith(error, { loadingWorkspace: false, loadingWeek: false });
@@ -1044,6 +1066,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           set({
             isSampleMode: api.isSampleMode || loom.isSample,
             hasScanned: true,
+            sandboxEmpty: false,
             settingsNeedsRescan: false,
             homeWeek: weekContaining(loom.now, activeTz) ?? get().homeWeek,
             loom: syncedLoom,
@@ -1102,6 +1125,7 @@ export function createLoomStore(options: CreateLoomStoreOptions = {}): StoreApi<
           // Evaluate error state explicitly, then return to idle so user can retry without losing old data.
           failScanMachine(msg);
           set({
+            sandboxEmpty: isSandboxEmptyError(error) ? true : get().sandboxEmpty,
             scanStatus: "idle",
             scanStepIndex: null,
             scanProgressLabel: null,

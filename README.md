@@ -94,7 +94,7 @@ npm run dev
 
 Open <http://localhost:3000> for the landing journey, <http://localhost:3000/app> for the Week Loom, <http://localhost:3000/app/audit> for the audit trail, and <http://localhost:3000/app/settings> for settings.
 
-> **First run on a fresh clone:** Click **Reset sandbox week** on `/app` (or call `POST http://localhost:8000/api/seed/reset`) once to populate the seeded 12-email / 10-event sample week, then click **Scan my week**.
+> **First run on a fresh clone:** Open `/app` and click **Load the sample week** (or call `POST http://localhost:8000/api/seed/reset`) once to populate the seeded 12-email / 10-event sample week, then click **Scan my week**. Calling `POST /api/scan` before loading returns `409 SANDBOX_EMPTY`.
 
 ### 3. Run local checks
 

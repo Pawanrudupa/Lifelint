@@ -113,6 +113,13 @@ export function mapHttpError(
   const { code: serverCode, message: serverMessage, fieldErrors } = parseServerErrorBody(rawBody);
 
   if (status === 409) {
+    if (serverCode === "SANDBOX_EMPTY") {
+      return new ApiError(
+        409,
+        "SANDBOX_EMPTY",
+        "The sandbox is empty. Load the sample week first."
+      );
+    }
     if (serverCode === "SETTLE_ALREADY_SENT") {
       return new ApiError(
         409,

@@ -7,6 +7,39 @@ function hasPlatformSnapshots(): boolean {
   return fs.existsSync(dir) && fs.readdirSync(dir).length > 0;
 }
 
+async function waitForSectionImagesAndFonts(
+  section: import("@playwright/test").Locator
+): Promise<void> {
+  await section.scrollIntoViewIfNeeded();
+  const images = section.locator("img");
+  const count = await images.count();
+  for (let i = 0; i < count; i += 1) {
+    const img = images.nth(i);
+    await img.scrollIntoViewIfNeeded();
+    await img.evaluate(async (el) => {
+      const htmlImg = el as HTMLImageElement;
+      if (!htmlImg.complete) {
+        await new Promise<void>((resolve, reject) => {
+          htmlImg.addEventListener("load", () => resolve(), { once: true });
+          htmlImg.addEventListener(
+            "error",
+            () => reject(new Error(`Image failed to load: ${htmlImg.currentSrc || htmlImg.src}`)),
+            { once: true }
+          );
+        });
+      }
+      if (htmlImg.naturalWidth === 0) {
+        throw new Error(`Image decoded with naturalWidth=0: ${htmlImg.currentSrc || htmlImg.src}`);
+      }
+      if (typeof htmlImg.decode === "function") {
+        await htmlImg.decode();
+      }
+    });
+  }
+  await section.scrollIntoViewIfNeeded();
+  await section.page().evaluate(() => document.fonts?.ready);
+}
+
 test.describe("Lifelint visual regression snapshots", () => {
   test("desktop 1440x900 key sections match snapshots", async ({ browser }, testInfo) => {
     expectErrors(["404 (Not Found)"]);
@@ -57,19 +90,7 @@ test.describe("Lifelint visual regression snapshots", () => {
     }
 
     const craftStrip = page.locator('section[aria-label="Lifelint tactile workbench gallery"]');
-    await craftStrip.scrollIntoViewIfNeeded();
-    await expect
-      .poll(async () =>
-        craftStrip
-          .locator("img")
-          .evaluateAll((imgs) =>
-            imgs.every(
-              (img) =>
-                (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0
-            )
-          )
-      )
-      .toBe(true);
+    await waitForSectionImagesAndFonts(craftStrip);
     if (compare) {
       await expect(craftStrip).toHaveScreenshot("desktop-craft-strip.png", {
         maxDiffPixelRatio: 0.01,
@@ -85,15 +106,7 @@ test.describe("Lifelint visual regression snapshots", () => {
     }
 
     const productPreview = page.locator("#product-preview");
-    await productPreview.scrollIntoViewIfNeeded();
-    await expect
-      .poll(() =>
-        productPreview
-          .locator("picture img")
-          .first()
-          .evaluate((el) => (el as HTMLImageElement).naturalWidth)
-      )
-      .toBeGreaterThan(0);
+    await waitForSectionImagesAndFonts(productPreview);
     if (compare) {
       await expect(productPreview).toHaveScreenshot("desktop-product-preview-1440.png", {
         maxDiffPixelRatio: 0.01,

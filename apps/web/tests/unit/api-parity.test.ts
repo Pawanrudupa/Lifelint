@@ -1140,4 +1140,51 @@ describe("Error mapping and factory edge cases", () => {
     expect(httpPeople.isSample).toBe(false);
     expect(httpPeople.people).toEqual(fixturePeople.people);
   });
+
+  it("FixtureClient and HttpClient both map 409 SANDBOX_EMPTY on scan and clear empty state on resetSeed", async () => {
+    const fixtureClient = new FixtureClient({ latencyMs: 0, emptySandbox: true });
+    const emptyLoom = await fixtureClient.getLoom();
+    expect(emptyLoom.events).toEqual([]);
+    await expect(fixtureClient.runScan()).rejects.toMatchObject({
+      status: 409,
+      code: "SANDBOX_EMPTY",
+      message: "The sandbox is empty. Load the sample week first.",
+    });
+
+    const httpClient = new HttpClient({
+      baseUrl: "http://localhost:8000",
+      fetchFn: async (input) => {
+        const url = new URL(typeof input === "string" ? input : input.toString());
+        if (url.pathname === "/api/scan") {
+          return jsonResponse(409, {
+            error: {
+              code: "SANDBOX_EMPTY",
+              message: "The sandbox is empty. Load the sample week first.",
+            },
+          });
+        }
+        return jsonResponse(404, { error: { code: "HTTP_404", message: "Not found" } });
+      },
+    });
+    await expect(httpClient.runScan()).rejects.toMatchObject({
+      status: 409,
+      code: "SANDBOX_EMPTY",
+      message: "The sandbox is empty. Load the sample week first.",
+    });
+
+    const store = createLoomStore({ client: fixtureClient });
+    await store.getState().loadWorkspace();
+    expect(store.getState().sandboxEmpty).toBe(true);
+    expect(store.getState().hasScanned).toBe(false);
+    expect(store.getState().score).toBeNull();
+
+    const loaded = await store.getState().resetWorkspace();
+    expect(loaded).toBe(true);
+    expect(store.getState().sandboxEmpty).toBe(false);
+    expect(store.getState().loom?.events.length).toBeGreaterThan(0);
+
+    const scanned = await store.getState().runScan({ streamEvents: false });
+    expect(scanned).toBe(true);
+    expect(store.getState().violations).toHaveLength(8);
+  });
 });

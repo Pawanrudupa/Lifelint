@@ -30,6 +30,7 @@ export const PLAIN_STALE_DATA_MESSAGE = "Showing the last result. Couldn't refre
 export const PLAIN_PREVIEW_STALE_REASON = "The preview is out of date. Test the change again.";
 export const PLAIN_PARTIAL_NAMES_MESSAGE = "Some names couldn't be loaded. Try again.";
 export const PLAIN_SETTLE_CHECK_ERROR_MESSAGE = "Couldn't check the send status. Try again.";
+export const PLAIN_SANDBOX_EMPTY_MESSAGE = "The sandbox is empty. Load the sample week first.";
 
 const LEAKY_UI_PATTERNS = [/\bHTTP_\d+\b/i, /[{}]/, /\btraceback\b/i, /\bundefined\b/i];
 
@@ -93,8 +94,13 @@ export function isNotFoundError(error: unknown): boolean {
   return false;
 }
 
+export function isSandboxEmptyError(error: unknown): boolean {
+  return error instanceof ApiError && error.code === "SANDBOX_EMPTY";
+}
+
 export function isStaleError(error: unknown): boolean {
   if (error instanceof ApiError) {
+    if (error.code === "SANDBOX_EMPTY") return false;
     return error.status === 409 || error.code === "STALE_PATCH" || error.code === "CONFLICT";
   }
   return false;
@@ -138,6 +144,14 @@ export function describePlainError(error: unknown): PlainErrorDetails {
       return {
         kind: "policy",
         message: safeReason,
+        developerDetail,
+      };
+    }
+
+    if (error.code === "SANDBOX_EMPTY") {
+      return {
+        kind: "generic",
+        message: PLAIN_SANDBOX_EMPTY_MESSAGE,
         developerDetail,
       };
     }

@@ -747,4 +747,75 @@ test.describe("Plain-language empty, loading, stale, and error states (route-moc
       "Saved. Scan again to apply your new rules."
     );
   });
+
+  test("First-run empty sandbox shows EmptyState, disables Scan with reason, loads sample week, focuses h1, and scans 8 snags", async ({
+    page,
+  }) => {
+    let empty = true;
+    await page.route(`${MOCK_API_BASE}/api/loom*`, async (route) => {
+      if (empty) {
+        const loom = structuredClone(loomFixture) as LoomResponse;
+        loom.events = [];
+        loom.commitments = [];
+        loom.violations = [];
+        loom.score = 100;
+        await route.fulfill({
+          status: 200,
+          headers: CORS_HEADERS,
+          contentType: "application/json",
+          body: JSON.stringify(loom),
+        });
+        return;
+      }
+      await route.fallback();
+    });
+    await page.route(`${MOCK_API_BASE}/api/audit*`, async (route) => {
+      if (empty) {
+        await route.fulfill({
+          status: 200,
+          headers: CORS_HEADERS,
+          contentType: "application/json",
+          body: JSON.stringify({ entries: [], chainValid: true, firstBrokenSeq: null }),
+        });
+        return;
+      }
+      await route.fallback();
+    });
+    await page.route(`${MOCK_API_BASE}/api/seed/reset`, async (route) => {
+      empty = false;
+      await route.fallback();
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${webBaseUrl}/app`, { waitUntil: "networkidle" });
+    await expect(page.getByTestId("sandbox-empty-state")).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId("sandbox-empty-state")).toContainText("The sandbox is empty.");
+    await expect(page.getByRole("button", { name: "Load the sample week" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Scan my week" })).toBeDisabled();
+    await expect(page.getByTestId("scan-disabled-reason")).toHaveText(
+      "Load the sample week first to scan."
+    );
+    await expect(page.locator("body")).not.toContainText("Nothing is snagging");
+    await expect(page.locator("body")).not.toContainText("Week health 100");
+    await expect(page.locator('[aria-label="Week health: not scanned yet"]')).toBeVisible();
+    await assertNoLeakyPageText(page);
+    await runAxeCheck(page);
+    await assertLegibleAndNoOverflow(page);
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await runAxeCheck(page);
+    await assertLegibleAndNoOverflow(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    await page.getByRole("button", { name: "Load the sample week" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Week Loom" })).toBeFocused({
+      timeout: 10_000,
+    });
+    await expect(page.getByTestId("sandbox-empty-state")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Scan my week" })).toBeEnabled();
+
+    await page.getByRole("button", { name: "Scan my week" }).click();
+    await expect(page.getByTestId("loom-rail")).toContainText("Snags (8)", { timeout: 10_000 });
+    await page.waitForLoadState("networkidle");
+  });
 });

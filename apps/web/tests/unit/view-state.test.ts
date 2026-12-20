@@ -40,6 +40,7 @@ import {
   PLAIN_OFFLINE_MESSAGE,
   PLAIN_PARTIAL_NAMES_MESSAGE,
   PLAIN_PREVIEW_STALE_REASON,
+  PLAIN_SANDBOX_EMPTY_MESSAGE,
   PLAIN_SERVER_ERROR_MESSAGE,
   PLAIN_SETTLE_CHECK_ERROR_MESSAGE,
   PLAIN_STALE_DATA_MESSAGE,
@@ -451,5 +452,26 @@ describe("shared state components and error boundaries (SSR)", () => {
     expect(globalErrHtml).toContain("SAFE RECOVERY");
     expect(globalErrHtml).not.toContain("GLOBAL RECOVERY");
     expect(globalErrHtml).not.toContain("SAFE STATE");
+  });
+
+  it("maps SANDBOX_EMPTY 409 to plain language and not stale-plan error", () => {
+    const emptyErr = mapHttpError(
+      409,
+      "scan",
+      JSON.stringify({
+        error: {
+          code: "SANDBOX_EMPTY",
+          message: "The sandbox is empty. Load the sample week first.",
+        },
+      })
+    );
+    expect(emptyErr.status).toBe(409);
+    expect(emptyErr.code).toBe("SANDBOX_EMPTY");
+    expect(emptyErr.message).toBe(PLAIN_SANDBOX_EMPTY_MESSAGE);
+    const details = describePlainError(emptyErr);
+    expect(details.kind).toBe("generic");
+    expect(details.message).toBe(PLAIN_SANDBOX_EMPTY_MESSAGE);
+    assertNoForbiddenUserCopy([emptyErr.message, details.message]);
+    expect(deriveViewState({ loading: false, error: emptyErr, data: null })).toBe("error");
   });
 });

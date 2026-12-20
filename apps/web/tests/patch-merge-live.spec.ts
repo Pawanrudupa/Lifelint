@@ -193,6 +193,48 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
     }
   });
 
+  test("live first-run empty sandbox returns 409 SANDBOX_EMPTY, loads sample week, focuses h1, and scans 8 snags", async ({
+    page,
+  }) => {
+    const emptyScanRes = await fetch(`${apiBaseUrl}/api/scan`, { method: "POST" });
+    expect(emptyScanRes.status).toBe(409);
+    const emptyScanBody = (await emptyScanRes.json()) as {
+      error: { code: string; message: string };
+    };
+    expect(emptyScanBody.error.code).toBe("SANDBOX_EMPTY");
+    expect(emptyScanBody.error.message).toBe("The sandbox is empty. Load the sample week first.");
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${webBaseUrl}/app`, { waitUntil: "networkidle" });
+    await expect(page.getByTestId("sandbox-empty-state")).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId("sandbox-empty-state")).toContainText("The sandbox is empty.");
+    await expect(page.getByRole("button", { name: "Scan my week" })).toBeDisabled();
+    await expect(page.getByTestId("scan-disabled-reason")).toHaveText(
+      "Load the sample week first to scan."
+    );
+    await expect(page.locator("body")).not.toContainText("Nothing is snagging");
+    await expect(page.locator('[aria-label="Week health: not scanned yet"]')).toBeVisible();
+    await expectNoSeriousAxeViolations(page, "live-empty-sandbox-1440");
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    const findings: SmallButtonFinding[] = [];
+    await assertMobile390LayoutAndTargets(page, "live-empty-sandbox", findings);
+    expect(findings).toEqual([]);
+    await expectNoSeriousAxeViolations(page, "live-empty-sandbox-390");
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    await page.getByRole("button", { name: "Load the sample week" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Week Loom" })).toBeFocused({
+      timeout: 10_000,
+    });
+    await expect(page.getByTestId("sandbox-empty-state")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Scan my week" })).toBeEnabled();
+
+    await page.getByRole("button", { name: "Scan my week" }).click();
+    await expect(page.getByTestId("loom-rail")).toContainText("Snags (8)", { timeout: 15_000 });
+    await waitForIdleNetwork(page);
+  });
+
   test("executes scan -> plan -> merge p_001 -> auto replan p_006..p_009 against live uvicorn mock backend and checks parity", async ({
     page,
   }) => {

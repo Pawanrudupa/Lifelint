@@ -21,6 +21,16 @@ from app.settings_store import get_user_settings
 router = APIRouter(prefix="/api", tags=["scan"])
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 
+SANDBOX_EMPTY_MESSAGE = "The sandbox is empty. Load the sample week first."
+
+
+class SandboxEmptyError(RuntimeError):
+    """Raised when scanning a workspace that has zero messages and zero events."""
+
+    def __init__(self, message: str = SANDBOX_EMPTY_MESSAGE) -> None:
+        super().__init__(message)
+        self.message = message
+
 
 @router.post("/seed/reset", response_model=SeedResetResponse)
 def seed_reset(settings: SettingsDep) -> SeedResetResponse:
@@ -33,6 +43,12 @@ def seed_reset(settings: SettingsDep) -> SeedResetResponse:
 async def run_scan(settings: SettingsDep) -> ScanResponse:
     """Read mail and calendar via MCP, extract facts, build graph, and run invariants."""
     init_all_dbs(settings.workspace_db, settings.lifelint_db)
+
+    gateway = get_mcp_gateway(settings)
+    messages = await gateway.list_messages(limit=200)
+    events = await gateway.list_events()
+    if not messages and not events:
+        raise SandboxEmptyError()
 
     with connect(settings.lifelint_db) as conn:
         row = conn.execute("SELECT COUNT(*) AS cnt FROM scans").fetchone()
@@ -48,10 +64,7 @@ async def run_scan(settings: SettingsDep) -> ScanResponse:
         ts=settings.demo_now,
     )
 
-    gateway = get_mcp_gateway(settings)
     llm = get_llm_provider(settings)
-    messages = await gateway.list_messages(limit=200)
-    events = await gateway.list_events()
 
     summary = ingest_messages(
         messages=messages,

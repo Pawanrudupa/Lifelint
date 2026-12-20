@@ -11,6 +11,32 @@ from app.main import create_app
 from fastapi.testclient import TestClient
 
 
+def test_scan_empty_workspace_returns_409_sandbox_empty(isolated_env: tuple[Path, Path]) -> None:
+    """Scanning a fresh empty sandbox returns 409 SANDBOX_EMPTY without mutating state."""
+    client = TestClient(create_app())
+
+    loom_res = client.get("/api/loom")
+    assert loom_res.status_code == 200
+    assert loom_res.json()["events"] == []
+
+    scan = client.post("/api/scan")
+    assert scan.status_code == 409
+    err = scan.json()["error"]
+    assert err["code"] == "SANDBOX_EMPTY"
+    assert err["message"] == "The sandbox is empty. Load the sample week first."
+
+    # No scan or audit entry should be recorded for an empty sandbox rejection.
+    audit_res = client.get("/api/audit")
+    assert audit_res.status_code == 200
+    assert audit_res.json()["entries"] == []
+
+    # Loading the sample week enables scanning normally.
+    assert client.post("/api/seed/reset").status_code == 200
+    ok_scan = client.post("/api/scan")
+    assert ok_scan.status_code == 200
+    assert len(ok_scan.json()["violations"]) == 8
+
+
 def test_seed_reset_and_scan_endpoints(isolated_env: tuple[Path, Path]) -> None:
     client = TestClient(create_app())
 

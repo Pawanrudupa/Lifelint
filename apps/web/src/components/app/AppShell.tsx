@@ -78,6 +78,7 @@ export function AppShell({
   const isCompactHeader = headerVariant === "compact";
   const isSampleMode = useLoomStore((s) => s.isSampleMode);
   const hasScanned = useLoomStore((s) => s.hasScanned);
+  const sandboxEmpty = useLoomStore((s) => s.sandboxEmpty);
   const scanStatus = useLoomStore((s) => s.scanStatus);
   const scanStepIndex = useLoomStore((s) => s.scanStepIndex);
   const scanMachine = useLoomStore((s) => s.scanMachine);
@@ -96,6 +97,7 @@ export function AppShell({
   const setActiveRoute = useLoomStore((s) => s.setActiveRoute);
 
   const stepsListId = useId();
+  const scanDisabledReasonId = useId();
   const [confirmingReset, setConfirmingReset] = useState(false);
   const [stepsExpanded, setStepsExpanded] = useState(false);
   const scanTriggeredRef = useRef(false);
@@ -139,7 +141,7 @@ export function AppShell({
   }, [isScanning, scanError]);
 
   function handleScanClick() {
-    if (isScanning || loadingWorkspace) return;
+    if (isScanning || loadingWorkspace || sandboxEmpty) return;
     scanTriggeredRef.current = true;
     setStepsExpanded(false);
     void runScan();
@@ -291,16 +293,28 @@ export function AppShell({
                     {liveAnnouncement}
                   </span>
 
-                  <Button
-                    id="scan-week-button"
-                    tone="primary"
-                    size="sm"
-                    onClick={handleScanClick}
-                    disabled={isScanning || loadingWorkspace}
-                    aria-busy={isScanning}
-                  >
-                    {isScanning ? "Checking..." : "Scan my week"}
-                  </Button>
+                  <div className="flex flex-col items-start gap-1 sm:items-end">
+                    <Button
+                      id="scan-week-button"
+                      tone="primary"
+                      size="sm"
+                      onClick={handleScanClick}
+                      disabled={isScanning || loadingWorkspace || sandboxEmpty}
+                      aria-busy={isScanning}
+                      aria-describedby={sandboxEmpty ? scanDisabledReasonId : undefined}
+                    >
+                      {isScanning ? "Checking..." : "Scan my week"}
+                    </Button>
+                    {sandboxEmpty ? (
+                      <span
+                        id={scanDisabledReasonId}
+                        data-testid="scan-disabled-reason"
+                        className="font-mono text-xs text-ink/80"
+                      >
+                        Load the sample week first to scan.
+                      </span>
+                    ) : null}
+                  </div>
 
                   {isSandbox ? (
                     <Button

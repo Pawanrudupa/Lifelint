@@ -8,7 +8,8 @@ function hasPlatformSnapshots(): boolean {
 }
 
 async function waitForSectionImagesAndFonts(
-  section: import("@playwright/test").Locator
+  section: import("@playwright/test").Locator,
+  options?: { scrollBlock?: ScrollLogicalPosition }
 ): Promise<void> {
   await section.scrollIntoViewIfNeeded();
   const images = section.locator("img");
@@ -36,7 +37,14 @@ async function waitForSectionImagesAndFonts(
       }
     });
   }
-  await section.scrollIntoViewIfNeeded();
+  if (options?.scrollBlock) {
+    await section.evaluate(
+      (el, block) => el.scrollIntoView({ block, behavior: "instant" }),
+      options.scrollBlock
+    );
+  } else {
+    await section.scrollIntoViewIfNeeded();
+  }
   await section.page().evaluate(() => document.fonts?.ready);
 }
 
@@ -106,7 +114,7 @@ test.describe("Lifelint visual regression snapshots", () => {
     }
 
     const productPreview = page.locator("#product-preview");
-    await waitForSectionImagesAndFonts(productPreview);
+    await waitForSectionImagesAndFonts(productPreview, { scrollBlock: "start" });
     if (compare) {
       await expect(productPreview).toHaveScreenshot("desktop-product-preview-1440.png", {
         maxDiffPixelRatio: 0.01,

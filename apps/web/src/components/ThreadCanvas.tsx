@@ -66,6 +66,18 @@ export function ThreadCanvas({
     let isVisible = true;
     let isTabActive = !document.hidden;
 
+    const pillFont = '600 12px "Spline Sans Mono", ui-monospace, monospace';
+    const snagThreadSet = new Set(heroSnags.map((s) => s.threadIdx));
+    const pillWidths: number[] = [];
+
+    const measureSnagPills = () => {
+      ctx.font = pillFont;
+      pillWidths.length = 0;
+      for (const snag of heroSnags) {
+        pillWidths.push(Math.max(66, Math.ceil(ctx.measureText(snag.label).width) + 14));
+      }
+    };
+
     const initChains = () => {
       const rect = canvas.getBoundingClientRect();
       width = Math.max(280, Math.round(rect.width || 640));
@@ -74,6 +86,7 @@ export function ThreadCanvas({
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      measureSnagPills();
 
       segLen = width / (POINT_COUNT - 1);
       const topMargin = height * 0.12;
@@ -176,7 +189,7 @@ export function ThreadCanvas({
       ctx.globalAlpha = 0.82;
       ctx.beginPath();
       for (let t = 0; t < THREAD_COUNT; t++) {
-        if (heroSnags.some((s) => s.threadIdx === t) || t === 2 || t === 7 || t === 12) continue;
+        if (snagThreadSet.has(t) || t === 2 || t === 7 || t === 12) continue;
         traceChain(chains[t]);
       }
       ctx.stroke();
@@ -185,7 +198,7 @@ export function ThreadCanvas({
       ctx.globalAlpha = 0.72;
       ctx.beginPath();
       for (const t of [2, 7, 12]) {
-        if (!heroSnags.some((s) => s.threadIdx === t) && chains[t]) traceChain(chains[t]);
+        if (!snagThreadSet.has(t) && chains[t]) traceChain(chains[t]);
       }
       ctx.stroke();
 
@@ -199,7 +212,8 @@ export function ThreadCanvas({
 
       // Draw two red snag knots with three frayed strands.
       ctx.globalAlpha = 1;
-      for (const snag of heroSnags) {
+      for (let sIdx = 0; sIdx < heroSnags.length; sIdx++) {
+        const snag = heroSnags[sIdx];
         const pt = chains[snag.threadIdx]?.[snag.pointIdx];
         if (!pt) continue;
         ctx.strokeStyle = snagColor;
@@ -221,9 +235,8 @@ export function ThreadCanvas({
         ctx.fill();
         ctx.stroke();
 
-        // Compact time pill dynamically sized to font metrics across OSes
-        ctx.font = '600 12px "Spline Sans Mono", ui-monospace, monospace';
-        const pillWidth = Math.max(66, Math.ceil(ctx.measureText(snag.label).width) + 14);
+        // Compact time pill using cached font metrics measured in initChains / fonts.ready
+        const pillWidth = pillWidths[sIdx] ?? 66;
         ctx.fillStyle = paperColor;
         ctx.strokeStyle = inkColor;
         ctx.lineWidth = 1.3;
@@ -301,13 +314,22 @@ export function ThreadCanvas({
       drawFrame();
     };
 
+    let disposed = false;
+    void document.fonts?.ready.then(() => {
+      if (!disposed) {
+        measureSnagPills();
+        drawFrame();
+      }
+    });
+
     observer.observe(canvas);
     canvas.addEventListener("pointermove", onPointerMove, { passive: true });
     canvas.addEventListener("pointerleave", onPointerLeave);
     document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("resize", onResize);
+    window.addEventListener("resize", onResize, { passive: true });
 
     return () => {
+      disposed = true;
       stopLoop();
       observer.disconnect();
       canvas.removeEventListener("pointermove", onPointerMove);

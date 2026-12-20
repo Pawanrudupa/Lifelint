@@ -226,7 +226,7 @@ export function JourneyTrack({
 
     const refreshMaxScroll = () => {
       cachedMaxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      cachedNodes = null;
+      cachedSectionBounds = null;
     };
 
     const syncActiveSection = () => {
@@ -292,7 +292,7 @@ export function JourneyTrack({
     };
 
     let scrollRafId = 0;
-    let cachedNodes: Array<{ el: HTMLElement; idx: number }> | null = null;
+    let cachedSectionBounds: Array<{ top: number; bottom: number; idx: number }> | null = null;
     const syncScrollFrame = () => {
       scrollRafId = 0;
       updateScrollIndicators();
@@ -319,7 +319,7 @@ export function JourneyTrack({
         }
       }
 
-      if (!cachedNodes) {
+      if (!cachedSectionBounds) {
         const ids: Array<{ id: string; idx: number }> = [
           { id: "chapter-hero", idx: 0 },
           { id: "chapter-tangle", idx: 0 },
@@ -336,24 +336,25 @@ export function JourneyTrack({
           { id: "chapter-safety", idx: 6 },
           { id: "chapter-begin", idx: 7 },
         ];
-        cachedNodes = ids
+        cachedSectionBounds = ids
           .map((item) => {
             const el = document.getElementById(item.id);
-            return el ? { el, idx: item.idx } : null;
+            if (!el) return null;
+            const rect = el.getBoundingClientRect();
+            return { top: rect.top + y, bottom: rect.bottom + y, idx: item.idx };
           })
-          .filter((x): x is { el: HTMLElement; idx: number } => x !== null);
+          .filter((x): x is { top: number; bottom: number; idx: number } => x !== null);
       }
 
-      const viewTop = 88;
-      const viewBottom = window.innerHeight;
+      const viewTop = y + 88;
+      const viewBottom = y + window.innerHeight;
       let bestIdx = 0;
       let bestVisible = -1;
 
-      for (const item of cachedNodes) {
-        const rect = item.el.getBoundingClientRect();
+      for (const item of cachedSectionBounds) {
         const visible = Math.max(
           0,
-          Math.min(rect.bottom, viewBottom) - Math.max(rect.top, viewTop)
+          Math.min(item.bottom, viewBottom) - Math.max(item.top, viewTop)
         );
         if (visible > bestVisible) {
           bestVisible = visible;
@@ -734,7 +735,7 @@ export function JourneyTrack({
         data-scroll-wash="true"
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 z-0 bg-apricot-wash will-change-[opacity]"
-        style={{ opacity: 0 }}
+        style={{ opacity: 0, contain: "strict", transform: "translateZ(0)" }}
       />
       <AtelierBackdrop />
       <NeedlePreloader />

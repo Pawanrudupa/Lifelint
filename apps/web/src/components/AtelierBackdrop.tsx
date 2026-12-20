@@ -112,7 +112,8 @@ export function AtelierBackdrop() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-0 overflow-hidden will-change-transform"
+      className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+      style={{ contain: "strict" }}
     >
       {SHAPES.map((shape) => (
         <svg

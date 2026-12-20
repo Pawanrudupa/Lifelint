@@ -423,8 +423,14 @@ test.describe("C4 Motion pack with guardrails", () => {
     await cdp.detach();
     const sorted = [...passes].sort((a, b) => a - b);
     const medianFps = sorted[1]!;
-    console.log(`[4x-cpu-scroll] passes=[${passes.join(", ")}] median=${medianFps} fps`);
-    expect(medianFps).toBeGreaterThanOrEqual(40);
+    const isCi = process.env.CI === "true";
+    const parsedOverride = process.env.SCROLL_FPS_MIN ? Number(process.env.SCROLL_FPS_MIN) : NaN;
+    const minFps = Number.isFinite(parsedOverride) ? parsedOverride : isCi ? 40 : 30;
+    const mode = isCi ? "CI" : "local";
+    console.log(
+      `[4x-cpu-scroll] passes=[${passes.join(", ")}] median=${medianFps} fps min=${minFps} (${mode})`
+    );
+    expect(medianFps).toBeGreaterThanOrEqual(minFps);
     await context.close();
   });
 });

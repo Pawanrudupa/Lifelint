@@ -85,6 +85,10 @@ Every browser test uses the shared `apps/web/tests/fixtures.ts` guard (failing o
 ## Accessibility and UX
 WCAG AA contrast; every drag has a button alternative; visible focus; `aria-live` for scan messages and toasts; `prefers-reduced-motion` respected; plain-language errors that say what happened and what to do; colour is never the only signal.
 
+### Landing scroll FPS check (`motion-pack.spec.ts`)
+- In CI (`CI=true`), the scripted-scroll test under 4x CPU throttle keeps the strict **median >= 40 fps** gate across three passes (plus the **<= 200 ms** long-task limit).
+- On local developer machines (where background apps and Windows/macOS scheduling jitter can swing single runs between ~32 and 46 fps), the test logs all three passes and their median and defaults to failing below **30 fps**. Override locally with `SCROLL_FPS_MIN=40` to run the exact CI threshold.
+
 ## Release checklist
 1. All tasks for the release ticked; exit gate met.
 2. `CHANGELOG.md` updated; version bumped.

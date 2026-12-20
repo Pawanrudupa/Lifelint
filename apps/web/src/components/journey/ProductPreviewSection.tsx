@@ -67,6 +67,7 @@ export function ProductPreviewSection() {
     }
 
     let rafId = 0;
+    let listening = false;
     const updateZoom = () => {
       rafId = 0;
       const rect = sectionEl.getBoundingClientRect();
@@ -79,16 +80,40 @@ export function ProductPreviewSection() {
       rafId = window.requestAnimationFrame(updateZoom);
     };
 
-    updateZoom();
-    window.addEventListener("scroll", scheduleUpdate, { passive: true });
-    window.addEventListener("resize", scheduleUpdate, { passive: true });
+    const attach = () => {
+      if (listening) return;
+      listening = true;
+      updateZoom();
+      window.addEventListener("scroll", scheduleUpdate, { passive: true });
+      window.addEventListener("resize", scheduleUpdate, { passive: true });
+    };
 
-    return () => {
+    const detach = () => {
+      if (!listening) return;
+      listening = false;
       if (rafId !== 0) {
         window.cancelAnimationFrame(rafId);
+        rafId = 0;
       }
       window.removeEventListener("scroll", scheduleUpdate);
       window.removeEventListener("resize", scheduleUpdate);
+    };
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting) {
+          attach();
+        } else {
+          detach();
+        }
+      },
+      { rootMargin: "200px 0px" }
+    );
+    observer.observe(sectionEl);
+
+    return () => {
+      observer.disconnect();
+      detach();
     };
   }, [activeIndex]);
 

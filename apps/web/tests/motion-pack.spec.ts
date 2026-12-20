@@ -387,31 +387,44 @@ test.describe("C4 Motion pack with guardrails", () => {
 
     const cdp = await context.newCDPSession(page);
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 4 });
-    const scrollFps = await page.evaluate(
-      () =>
-        new Promise<number>((resolve) => {
-          const times: number[] = [];
-          const start = performance.now();
-          let y = 0;
-          const maxY = Math.max(800, document.documentElement.scrollHeight - window.innerHeight);
-          const step = (now: number) => {
-            times.push(now);
-            y = Math.min(maxY, y + 48);
-            window.scrollTo(0, y);
-            if (now - start < 900) {
-              requestAnimationFrame(step);
-            } else {
-              const sec = (times[times.length - 1] - times[0]) / 1000;
-              resolve(sec > 0 ? Math.round((times.length - 1) / sec) : 0);
-            }
-          };
-          requestAnimationFrame(step);
-        })
-    );
+    const passes: number[] = [];
+    for (let pass = 0; pass < 3; pass += 1) {
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            window.scrollTo(0, 0);
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+          })
+      );
+      const fps = await page.evaluate(
+        () =>
+          new Promise<number>((resolve) => {
+            const times: number[] = [];
+            const start = performance.now();
+            let y = 0;
+            const maxY = Math.max(800, document.documentElement.scrollHeight - window.innerHeight);
+            const step = (now: number) => {
+              times.push(now);
+              y = Math.min(maxY, y + 48);
+              window.scrollTo(0, y);
+              if (now - start < 900) {
+                requestAnimationFrame(step);
+              } else {
+                const sec = (times[times.length - 1] - times[0]) / 1000;
+                resolve(sec > 0 ? Math.round((times.length - 1) / sec) : 0);
+              }
+            };
+            requestAnimationFrame(step);
+          })
+      );
+      passes.push(fps);
+    }
     await cdp.send("Emulation.setCPUThrottlingRate", { rate: 1 });
     await cdp.detach();
-    console.log(`[4x-cpu-scroll] measured scripted scroll rAF FPS: ${scrollFps}`);
-    expect(scrollFps).toBeGreaterThanOrEqual(40);
+    const sorted = [...passes].sort((a, b) => a - b);
+    const medianFps = sorted[1]!;
+    console.log(`[4x-cpu-scroll] passes=[${passes.join(", ")}] median=${medianFps} fps`);
+    expect(medianFps).toBeGreaterThanOrEqual(40);
     await context.close();
   });
 });

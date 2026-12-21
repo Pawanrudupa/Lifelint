@@ -801,6 +801,7 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
   });
 
   test("See a snag interactive illustration runs client-side with zero network requests, resolves snags, and safely handles invalid/hostile input", async ({
+    browser,
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -852,16 +853,14 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     await page.keyboard.press("Enter");
     await expect(seeSnag.locator("[data-snag-status='resolved']")).toBeVisible();
 
-    // Mobile 390px layout check + reduced motion renders without transition lag
+    // Mobile 390px layout check
     await page.setViewportSize({ width: 390, height: 844 });
     await seeSnag.scrollIntoViewIfNeeded();
     const overflow390 = await page.evaluate(
       () => document.documentElement.scrollWidth - window.innerWidth
     );
     expect(overflow390).toBeLessThanOrEqual(0);
-    await page.emulateMedia({ reducedMotion: "reduce" });
     await expect(seeSnag.locator("[data-snag-status='resolved']")).toBeVisible();
-    await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.setViewportSize({ width: 1440, height: 900 });
 
     // Empty / non-promise / >140 chars / hostile strings / non-English
@@ -881,6 +880,23 @@ test.describe("Lifelint landing journey smoke & accessibility suite", () => {
     ).toBeVisible();
 
     expect(networkAfterLoad, "See a snag must make zero network requests").toEqual([]);
+
+    // Reduced-motion check runs in its own context (no mid-test emulateMedia on an open network assertion).
+    const reducedContext = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      reducedMotion: "reduce",
+    });
+    try {
+      const reducedPage = await reducedContext.newPage();
+      await reducedPage.goto("/", { waitUntil: "networkidle" });
+      const reducedSeeSnag = reducedPage.locator("#see-a-snag");
+      await reducedSeeSnag.scrollIntoViewIfNeeded();
+      await reducedSeeSnag.getByRole("button", { name: "I'll send the deck by Friday" }).click();
+      await reducedSeeSnag.getByRole("button", { name: "Set time aside" }).click();
+      await expect(reducedSeeSnag.locator("[data-snag-status='resolved']")).toBeVisible();
+    } finally {
+      await reducedContext.close();
+    }
   });
 
   test("Before and after sample week compare slider works via buttons, keyboard, pointer drag, reduced motion, and 390px", async ({

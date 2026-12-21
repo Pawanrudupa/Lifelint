@@ -20,6 +20,7 @@ async function sweepBothViewports(
 
 test.describe("Axe WCAG A/AA sweep across fixture routes and states", () => {
   test("landing, Week Loom (empty/scanned/plan ready/reduced-motion), patch lifecycle, send/sent/cancelled, audit sample, and 404 boundaries at 1440 and 390", async ({
+    browser,
     page,
   }) => {
     test.setTimeout(120_000);
@@ -57,15 +58,31 @@ test.describe("Axe WCAG A/AA sweep across fixture routes and states", () => {
     await expect(page.getByText("THE LOOM · NOT SCANNED YET")).toBeVisible();
     await recordState("app-empty");
 
-    // 3. /app scanned + reduced motion once for Week Loom
+    // 3. /app scanned + reduced motion once for Week Loom (in a dedicated context, no mid-test emulateMedia)
     await page.getByRole("button", { name: "Scan my week" }).click();
     await expect(page.getByLabel("Week health: 43 out of 100")).toBeVisible({ timeout: 15_000 });
     await recordState("app-scanned");
 
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await expectNoSeriousAxeViolations(page, "app-scanned-reduced-motion @1440", minorModFindings);
-    checkedStates.push("app-scanned-reduced-motion @1440");
-    await page.emulateMedia({ reducedMotion: "no-preference" });
+    const reducedContext = await browser.newContext({
+      viewport: { width: 1440, height: 900 },
+      reducedMotion: "reduce",
+    });
+    try {
+      const reducedPage = await reducedContext.newPage();
+      await reducedPage.goto("/app", { waitUntil: "networkidle" });
+      await reducedPage.getByRole("button", { name: "Scan my week" }).click();
+      await expect(reducedPage.getByLabel("Week health: 43 out of 100")).toBeVisible({
+        timeout: 15_000,
+      });
+      await expectNoSeriousAxeViolations(
+        reducedPage,
+        "app-scanned-reduced-motion @1440",
+        minorModFindings
+      );
+      checkedStates.push("app-scanned-reduced-motion @1440");
+    } finally {
+      await reducedContext.close();
+    }
 
     // 4. /app plan ready
     await page.getByRole("button", { name: "Plan fixes" }).click();

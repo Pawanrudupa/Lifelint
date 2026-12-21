@@ -6,6 +6,7 @@ import {
   type Page,
   type Request,
 } from "@playwright/test";
+import { isBenignCancelledPrefetch } from "./runtime-guard";
 
 export type ExpectedErrorPattern = string | RegExp;
 
@@ -29,6 +30,7 @@ interface CollectorState {
   attachedPages: WeakSet<Page>;
   attachedContexts: WeakSet<BrowserContext>;
   inFlightByPage: WeakMap<Page, Map<Request, InFlightRequestInfo>>;
+  lastNavigationStartedAtByPage: WeakMap<Page, number>;
 }
 
 let activeCollector: CollectorState | null = null;
@@ -152,6 +154,9 @@ function attachPageListeners(page: Page, collector: CollectorState): void {
 
   page.on("request", (req: Request) => {
     checkRequestHost(req, page, collector);
+    if (req.isNavigationRequest() && req.frame() === page.mainFrame()) {
+      collector.lastNavigationStartedAtByPage.set(page, Date.now());
+    }
     const reqUrl = req.url();
     const isLongLivedOrPrefetch =
       req.resourceType() === "eventsource" ||
@@ -187,6 +192,17 @@ function attachPageListeners(page: Page, collector: CollectorState): void {
   page.on("requestfailed", (req: Request) => {
     collector.inFlightByPage.get(page)?.delete(req);
     const failureText = req.failure()?.errorText ?? "failed";
+    if (
+      isBenignCancelledPrefetch({
+        errorText: failureText,
+        url: req.url(),
+        resourceType: req.resourceType(),
+        failedAtMs: Date.now(),
+        lastNavigationStartedAtMs: collector.lastNavigationStartedAtByPage.get(page) ?? null,
+      })
+    ) {
+      return;
+    }
     collector.failures.push({
       kind: "requestfailed",
       detail: `${req.method()} ${req.url()} (${failureText})`,
@@ -231,6 +247,7 @@ export const test = base.extend<{ _runtimeGuard: void }>({
         attachedPages: new WeakSet<Page>(),
         attachedContexts: new WeakSet<BrowserContext>(),
         inFlightByPage: new WeakMap<Page, Map<Request, InFlightRequestInfo>>(),
+        lastNavigationStartedAtByPage: new WeakMap<Page, number>(),
       };
 
       activeCollector = collector;

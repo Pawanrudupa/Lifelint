@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import copy
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from app.graph.builder import compute_edges
@@ -61,8 +61,9 @@ def apply_actions_to_shadow(
                     ev.end = str(args["end"])
                     break
         elif tool == "calendar_create_reminder":
-            at_iso = str(args["at"])
-            end_iso = (datetime.fromisoformat(at_iso) + timedelta(minutes=15)).isoformat()
+            at_dt = datetime.fromisoformat(str(args["at"])).astimezone(UTC)
+            at_iso = at_dt.isoformat()
+            end_iso = (at_dt + timedelta(minutes=15)).isoformat()
             shadow.events.append(
                 EventRecord(
                     id=f"{patch_prefix}_rem_{idx}",

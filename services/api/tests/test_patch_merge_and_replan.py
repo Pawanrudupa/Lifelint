@@ -80,8 +80,8 @@ def test_merge_with_valid_edit_succeeds_and_audits_cleanly(
     body = res.json()
     assert body["status"] == "merged"
     assert body["actions"][0]["args"]["title"] == "Deep focus: Review Dev PR"
-    assert body["actions"][0]["args"]["start"] == "2026-12-02T18:00:00+05:30"
-    assert body["actions"][0]["args"]["end"] == "2026-12-02T19:00:00+05:30"
+    assert body["actions"][0]["args"]["start"] == "2026-12-02T12:30:00+00:00"
+    assert body["actions"][0]["args"]["end"] == "2026-12-02T13:30:00+00:00"
     assert workspace_state_hash(workspace_db) != pre_hash
     assert client.get("/api/score").json()["score"] == 67
 
@@ -100,8 +100,8 @@ def test_merge_with_valid_edit_succeeds_and_audits_cleanly(
     loom_events = client.get("/api/loom").json()["events"]
     assert any(
         ev["title"] == "Deep focus: Review Dev PR"
-        and ev["start"] == "2026-12-02T18:00:00+05:30"
-        and ev["end"] == "2026-12-02T19:00:00+05:30"
+        and ev["start"] == "2026-12-02T12:30:00+00:00"
+        and ev["end"] == "2026-12-02T13:30:00+00:00"
         for ev in loom_events
     )
     valid, _ = audit.verify(lifelint_db)

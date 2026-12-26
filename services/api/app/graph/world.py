@@ -87,6 +87,14 @@ class EventRecord:
     kind: str
     created_by: str
     linked_fact_id: str | None = None
+    calendar_id: str = "primary"
+    status: str = "confirmed"
+    transparency: str = "opaque"
+    all_day: bool = False
+    series_id: str | None = None
+    organizer: str | None = None
+    attendee_responses: dict[str, str] = field(default_factory=dict)
+    etag: str | None = None
 
 
 @dataclass
@@ -99,6 +107,13 @@ class MessageRecord:
     subject: str
     body: str
     sent_at: str
+    provider_id: str | None = None
+    labels: list[str] = field(default_factory=list)
+    message_id_header: str | None = None
+    in_reply_to: str | None = None
+    list_unsubscribe: str | None = None
+    snippet: str | None = None
+    body_text: str | None = None
 
 
 @dataclass

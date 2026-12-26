@@ -72,9 +72,9 @@ def test_solver_minimal_displacement_and_hard_travel_buffer() -> None:
     assert res.feasible is True
     assert len(res.moved_events) == 1
     moved = res.moved_events[0]
-    # Rounded travel is 45m, so earliest start after 11:00 is 11:45 (displacement = 2 slots = 30m).
-    assert moved.new_start == "2026-12-02T11:45:00+05:30"
-    assert moved.new_end == "2026-12-02T12:30:00+05:30"
+    # Rounded travel is 45m -> earliest start after 11:00 IST is 11:45 IST (06:15 UTC; 2 slots).
+    assert moved.new_start == "2026-12-02T06:15:00+00:00"
+    assert moved.new_end == "2026-12-02T07:00:00+00:00"
     assert res.displacement_slots == 2
 
 

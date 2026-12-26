@@ -7,6 +7,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from app.clock import to_utc_iso
 from app.db import connect, init_all_dbs
 from app.graph.world import (
     DraftRecord,
@@ -178,6 +179,14 @@ def build_graph(
             kind=str(ev["kind"]),
             created_by=str(ev.get("created_by", "seed")),
             linked_fact_id=ev.get("linked_fact_id"),
+            calendar_id=str(ev.get("calendar_id") or "primary"),
+            status=str(ev.get("status") or "confirmed"),
+            transparency=str(ev.get("transparency") or "opaque"),
+            all_day=bool(ev.get("all_day", False)),
+            series_id=ev.get("series_id"),
+            organizer=ev.get("organizer"),
+            attendee_responses=dict(ev.get("attendee_responses") or {}),
+            etag=ev.get("etag"),
         )
         for ev in raw_events
     ]
@@ -191,6 +200,13 @@ def build_graph(
             subject=str(m["subject"]),
             body=str(m["body"]),
             sent_at=str(m["sent_at"]),
+            provider_id=m.get("provider_id"),
+            labels=list(m.get("labels") or []),
+            message_id_header=m.get("message_id_header"),
+            in_reply_to=m.get("in_reply_to"),
+            list_unsubscribe=m.get("list_unsubscribe"),
+            snippet=m.get("snippet"),
+            body_text=m.get("body_text"),
         )
         for m in raw_messages
     ]
@@ -219,8 +235,8 @@ def build_graph(
                     edge.dst_type,
                     edge.dst_id,
                     edge.rel,
-                    edge.valid_from,
-                    edge.valid_to,
+                    to_utc_iso(edge.valid_from) if edge.valid_from else None,
+                    to_utc_iso(edge.valid_to) if edge.valid_to else None,
                     json.dumps(edge.meta),
                     scan_id,
                 ),

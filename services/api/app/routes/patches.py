@@ -6,7 +6,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Body, Depends, HTTPException
 
-from app.clock import Clock, get_settle_clock
+from app.clock import Clock, get_scenario_clock, get_system_clock
 from app.config import Settings, get_settings
 from app.deps import get_llm_provider, get_mcp_gateway, get_saga_executor
 from app.executor.saga import (
@@ -53,26 +53,28 @@ from app.settings_store import get_user_settings
 
 router = APIRouter(prefix="/api", tags=["patches"])
 SettingsDep = Annotated[Settings, Depends(get_settings)]
-SettleClockDep = Annotated[Clock, Depends(get_settle_clock)]
+SystemClockDep = Annotated[Clock, Depends(get_system_clock)]
+ScenarioClockDep = Annotated[Clock, Depends(get_scenario_clock)]
 
 
 @router.post("/patches/plan", response_model=list[ChangeSet])
 async def plan_all_patches(
     settings: SettingsDep,
+    scenario_clock: ScenarioClockDep,
     req: Annotated[PatchPlanRequest | None, Body()] = None,
 ) -> list[ChangeSet]:
     """Plan and cumulatively verify ChangeSets (all open violations if none given)."""
-    gateway = get_mcp_gateway(settings)
+    gateway = get_mcp_gateway(settings, scenario_clock=scenario_clock)
     world = await load_world_snapshot(
         workspace_db=settings.workspace_db,
         lifelint_db=settings.lifelint_db,
-        now_iso=settings.demo_now,
+        now_iso=scenario_clock.now_utc_iso(),
         gateway=gateway,
     )
     if world is None:
         raise HTTPException(status_code=400, detail="Run POST /api/scan before planning patches.")
 
-    llm = get_llm_provider(settings)
+    llm = get_llm_provider(settings, scenario_clock=scenario_clock)
     user_settings = get_user_settings(
         settings.lifelint_db,
         fallback_focus_floor=settings.focus_floor_enabled,
@@ -91,14 +93,15 @@ async def plan_all_patches(
 @router.post("/patches/replan", response_model=list[ChangeSet])
 async def replan_patches(
     settings: SettingsDep,
+    scenario_clock: ScenarioClockDep,
     req: Annotated[PatchPlanRequest | None, Body()] = None,
 ) -> list[ChangeSet]:
     """Supersede stale proposed patches and re-plan currently open violations on the live week."""
-    gateway = get_mcp_gateway(settings)
+    gateway = get_mcp_gateway(settings, scenario_clock=scenario_clock)
     world = await load_world_snapshot(
         workspace_db=settings.workspace_db,
         lifelint_db=settings.lifelint_db,
-        now_iso=settings.demo_now,
+        now_iso=scenario_clock.now_utc_iso(),
         gateway=gateway,
     )
     if world is None:
@@ -106,7 +109,7 @@ async def replan_patches(
             status_code=400, detail="Run POST /api/scan before re-planning patches."
         )
 
-    llm = get_llm_provider(settings)
+    llm = get_llm_provider(settings, scenario_clock=scenario_clock)
     user_settings = get_user_settings(
         settings.lifelint_db,
         fallback_focus_floor=settings.focus_floor_enabled,
@@ -127,22 +130,23 @@ async def replan_patches(
 async def create_patch(
     req: PatchCreateRequest,
     settings: SettingsDep,
+    scenario_clock: ScenarioClockDep,
 ) -> ChangeSet:
     """Plan and verify a single ChangeSet for the specified violationIds."""
     if not req.violation_ids:
         raise HTTPException(status_code=400, detail="violationIds must not be empty.")
 
-    gateway = get_mcp_gateway(settings)
+    gateway = get_mcp_gateway(settings, scenario_clock=scenario_clock)
     world = await load_world_snapshot(
         workspace_db=settings.workspace_db,
         lifelint_db=settings.lifelint_db,
-        now_iso=settings.demo_now,
+        now_iso=scenario_clock.now_utc_iso(),
         gateway=gateway,
     )
     if world is None:
         raise HTTPException(status_code=400, detail="Run POST /api/scan before creating a patch.")
 
-    llm = get_llm_provider(settings)
+    llm = get_llm_provider(settings, scenario_clock=scenario_clock)
     user_settings = get_user_settings(
         settings.lifelint_db,
         fallback_focus_floor=settings.focus_floor_enabled,
@@ -167,11 +171,17 @@ async def create_patch(
 async def create_send_patch_route(
     req: SendPatchCreateRequest,
     settings: SettingsDep,
+    scenario_clock: ScenarioClockDep,
 ) -> ChangeSet:
     """Create and verify a 1-action send ChangeSet for an existing trusted draft."""
-    gateway = get_mcp_gateway(settings)
+    gateway = get_mcp_gateway(settings, scenario_clock=scenario_clock)
     try:
-        return await create_send_patch(req.draft_id, settings, gateway=gateway)
+        return await create_send_patch(
+            req.draft_id,
+            settings,
+            gateway=gateway,
+            scenario_clock=scenario_clock,
+        )
     except PreScanRequiredError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except DraftNotFoundError as exc:
@@ -200,16 +210,17 @@ def get_patch(patch_id: str, settings: SettingsDep) -> ChangeSet:
 async def _load_proposed_preview_context(
     patch_id: str,
     settings: Settings,
+    scenario_clock: Clock,
 ) -> tuple[ChangeSet, WorldSnapshot, list[ChangeSet], list[Violation], int]:
     patch = load_patch(settings.lifelint_db, patch_id)
     if patch is None:
         raise HTTPException(status_code=404, detail=f"Patch not found: {patch_id}")
 
-    gateway = get_mcp_gateway(settings)
+    gateway = get_mcp_gateway(settings, scenario_clock=scenario_clock)
     world = await load_world_snapshot(
         workspace_db=settings.workspace_db,
         lifelint_db=settings.lifelint_db,
-        now_iso=settings.demo_now,
+        now_iso=scenario_clock.now_utc_iso(),
         gateway=gateway,
     )
     if world is None:
@@ -232,7 +243,11 @@ async def _load_proposed_preview_context(
 
 
 @router.get("/patches/{patch_id}/preview", response_model=PatchPreviewResponse)
-async def preview_patch(patch_id: str, settings: SettingsDep) -> PatchPreviewResponse:
+async def preview_patch(
+    patch_id: str,
+    settings: SettingsDep,
+    scenario_clock: ScenarioClockDep,
+) -> PatchPreviewResponse:
     """Compute a read-only shadow-world before/after preview for patch_id."""
     (
         patch,
@@ -240,7 +255,7 @@ async def preview_patch(patch_id: str, settings: SettingsDep) -> PatchPreviewRes
         all_patches,
         persisted_violations,
         used_today,
-    ) = await _load_proposed_preview_context(patch_id, settings)
+    ) = await _load_proposed_preview_context(patch_id, settings, scenario_clock)
     user_settings = get_user_settings(
         settings.lifelint_db,
         fallback_focus_floor=settings.focus_floor_enabled,
@@ -261,6 +276,7 @@ async def preview_patch_with_edits(
     patch_id: str,
     req: PatchEditRequest,
     settings: SettingsDep,
+    scenario_clock: ScenarioClockDep,
 ) -> PatchPreviewResponse:
     """Validate user edits, re-check policy, and compute a read-only shadow preview."""
     (
@@ -269,7 +285,7 @@ async def preview_patch_with_edits(
         all_patches,
         persisted_violations,
         used_today,
-    ) = await _load_proposed_preview_context(patch_id, settings)
+    ) = await _load_proposed_preview_context(patch_id, settings, scenario_clock)
     try:
         edited_actions, provenance_by_action = validate_and_apply_patch_edits(patch, req.edits)
     except EditValidationError as exc:
@@ -296,11 +312,16 @@ async def preview_patch_with_edits(
 async def merge_patch(
     patch_id: str,
     settings: SettingsDep,
-    settle_clock: SettleClockDep,
+    system_clock: SystemClockDep,
+    scenario_clock: ScenarioClockDep,
     req: Annotated[MergePatchRequest | None, Body()] = None,
 ) -> MergePatchResponse:
     """Policy-check and execute a proposed patch through SagaExecutor."""
-    executor = get_saga_executor(settings, settle_clock=settle_clock)
+    executor = get_saga_executor(
+        settings,
+        system_clock=system_clock,
+        scenario_clock=scenario_clock,
+    )
     approved = req.approved_action_ids if req else []
     edits = req.edits if req else None
     try:
@@ -331,14 +352,19 @@ async def merge_patch(
 async def revert_patch(
     patch_id: str,
     settings: SettingsDep,
-    settle_clock: SettleClockDep,
+    system_clock: SystemClockDep,
+    scenario_clock: ScenarioClockDep,
 ) -> RevertPatchResponse:
     """Run compensations in reverse order for a merged patch."""
-    executor = get_saga_executor(settings, settle_clock=settle_clock)
+    executor = get_saga_executor(
+        settings,
+        system_clock=system_clock,
+        scenario_clock=scenario_clock,
+    )
     try:
         status = await executor.revert_patch(
             patch_id,
-            current_time_iso=settle_clock.now_utc_iso(),
+            current_time_iso=system_clock.now_utc_iso(),
         )
     except PatchNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -352,15 +378,15 @@ async def revert_patch(
 def patch_settle_status(
     patch_id: str,
     settings: SettingsDep,
-    settle_clock: SettleClockDep,
+    system_clock: SystemClockDep,
 ) -> list[SettleSendStatus]:
     """Return settle-window countdowns for any scheduled sends in patch_id."""
     return get_patch_settle_status(
         settings.workspace_db,
         settings.lifelint_db,
         patch_id,
-        current_time_iso=settle_clock.now_utc_iso(),
-        settle_clock=settle_clock,
+        current_time_iso=system_clock.now_utc_iso(),
+        settle_clock=system_clock,
         window_seconds=settings.settle_seconds,
         simulated=True,
     )

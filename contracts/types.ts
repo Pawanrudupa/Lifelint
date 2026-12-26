@@ -7,6 +7,8 @@ export type Trust = 'trusted' | 'untrusted';
 export type Risk = 'read' | 'draft' | 'reversible' | 'irreversible';
 export type ViolationStatus = 'open' | 'patched' | 'merged' | 'dismissed';
 export type CalEventKind = 'meeting' | 'work' | 'reminder' | 'personal';
+export type CalEventStatus = 'confirmed' | 'tentative' | 'cancelled';
+export type CalEventTransparency = 'opaque' | 'transparent';
 export type CommitmentKind = 'promise' | 'request' | 'deadline' | 'renewal';
 export type PolicyDecision = 'allow' | 'ask' | 'deny';
 export type ActionStatus = 'pending' | 'done' | 'failed' | 'compensated';
@@ -24,7 +26,42 @@ export interface Violation {
   status: ViolationStatus;
 }
 
-export interface CalEvent { id: string; title: string; start: string; end: string; location: string | null; movable: boolean; kind: CalEventKind; linkedFactId?: string | null }
+export interface CalEvent {
+  id: string;
+  title: string;
+  start: string;
+  end: string;
+  location: string | null;
+  movable: boolean;
+  kind: CalEventKind;
+  linkedFactId?: string | null;
+  calendarId?: string | null;
+  status?: CalEventStatus | null;
+  transparency?: CalEventTransparency | null;
+  allDay?: boolean | null;
+  seriesId?: string | null;
+  organizer?: string | null;
+  attendeeResponses?: Record<string, string> | null;
+  etag?: string | null;
+}
+
+export interface MailMessage {
+  id: string;
+  threadId: string;
+  direction: 'in' | 'out';
+  fromAddr: string;
+  toAddrs: string[];
+  subject: string;
+  body: string;
+  sentAt: string;
+  providerId?: string | null;
+  labels?: string[] | null;
+  messageIdHeader?: string | null;
+  inReplyTo?: string | null;
+  listUnsubscribe?: string | null;
+  snippet?: string | null;
+  bodyText?: string | null;
+}
 export interface Commitment { id: string; kind: CommitmentKind; text: string; counterpartyId: string | null; dueAt: string | null; effortMin: number | null; sourceMessageId: string; confidence: number }
 
 export interface PolicyResult { decision: PolicyDecision; reason: string }

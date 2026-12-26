@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 from ortools.sat.python import cp_model
@@ -176,7 +176,7 @@ def _slot_range_to_iso(
     day_origin = datetime.combine(day_date, time(0, 0), tzinfo=tz)
     start_dt = day_origin + timedelta(minutes=slot_in_day * SLOT_MINUTES)
     end_dt = start_dt + timedelta(minutes=duration_slots * SLOT_MINUTES)
-    return start_dt.isoformat(), end_dt.isoformat()
+    return start_dt.astimezone(UTC).isoformat(), end_dt.astimezone(UTC).isoformat()
 
 
 def solve_schedule(

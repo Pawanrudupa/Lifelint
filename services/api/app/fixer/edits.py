@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import unicodedata
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Any
 
 from app.models import ChangeSet, PatchAction
@@ -189,57 +189,60 @@ def validate_and_apply_patch_edits(
                 ):
                     raise EditValidationError("Start and end times must be on the same day.")
 
-                new_args["start"] = start_raw
-                new_args["end"] = end_raw
+                start_utc = start_dt.astimezone(UTC).isoformat()
+                end_utc = end_dt.astimezone(UTC).isoformat()
+                new_args["start"] = start_utc
+                new_args["end"] = end_utc
                 if "start" in raw_patch:
                     action_prov["start"] = Tagged(
-                        value=start_raw,
+                        value=start_utc,
                         trust="TRUSTED_USER",
                         sources=("user_edit",),
                     )
                 if "end" in raw_patch:
                     action_prov["end"] = Tagged(
-                        value=end_raw,
+                        value=end_utc,
                         trust="TRUSTED_USER",
                         sources=("user_edit",),
                     )
 
         elif action.tool == "calendar_move_event":
             if "start" in raw_patch:
-                new_start_raw, new_start_dt = _parse_tz_iso_step(
-                    raw_patch["start"], label="Start time"
-                )
+                _, new_start_dt = _parse_tz_iso_step(raw_patch["start"], label="Start time")
                 orig_start = datetime.fromisoformat(str(action.args["start"]))
                 orig_end = datetime.fromisoformat(str(action.args["end"]))
                 duration = orig_end - orig_start
                 new_end_dt = new_start_dt + duration
-                if (
-                    orig_start.tzinfo is not None
-                    and orig_end.astimezone(orig_start.tzinfo).date() == orig_start.date()
-                    and new_start_dt.tzinfo is not None
-                    and new_end_dt.astimezone(new_start_dt.tzinfo).date() != new_start_dt.date()
-                ):
-                    raise EditValidationError("Moved event must stay on the same day.")
-                new_end_raw = new_end_dt.isoformat()
-                new_args["start"] = new_start_raw
-                new_args["end"] = new_end_raw
+                if new_start_dt.tzinfo is not None:
+                    orig_start_local = orig_start.astimezone(new_start_dt.tzinfo)
+                    orig_end_local = orig_end.astimezone(new_start_dt.tzinfo)
+                    if (
+                        orig_end_local.date() == orig_start_local.date()
+                        and new_end_dt.astimezone(new_start_dt.tzinfo).date() != new_start_dt.date()
+                    ):
+                        raise EditValidationError("Moved event must stay on the same day.")
+                new_start_utc = new_start_dt.astimezone(UTC).isoformat()
+                new_end_utc = new_end_dt.astimezone(UTC).isoformat()
+                new_args["start"] = new_start_utc
+                new_args["end"] = new_end_utc
                 action_prov["start"] = Tagged(
-                    value=new_start_raw,
+                    value=new_start_utc,
                     trust="TRUSTED_USER",
                     sources=("user_edit",),
                 )
                 action_prov["end"] = Tagged(
-                    value=new_end_raw,
+                    value=new_end_utc,
                     trust="TRUSTED_USER",
                     sources=("user_edit",),
                 )
 
         elif action.tool == "calendar_create_reminder":
             if "at" in raw_patch:
-                at_raw, _ = _parse_tz_iso_step(raw_patch["at"], label="Reminder time")
-                new_args["at"] = at_raw
+                _, at_dt = _parse_tz_iso_step(raw_patch["at"], label="Reminder time")
+                at_utc = at_dt.astimezone(UTC).isoformat()
+                new_args["at"] = at_utc
                 action_prov["at"] = Tagged(
-                    value=at_raw,
+                    value=at_utc,
                     trust="TRUSTED_USER",
                     sources=("user_edit",),
                 )

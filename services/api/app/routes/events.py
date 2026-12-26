@@ -8,15 +8,17 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 
+from app.clock import Clock, get_scenario_clock
 from app.config import Settings, get_settings
 from app.db import connect, get_graph_version, init_all_dbs
 from app.models import ScanEvent
 
 router = APIRouter(prefix="/api", tags=["events"])
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+ScenarioClockDep = Annotated[Clock, Depends(get_scenario_clock)]
 
 
-def _build_scan_events(settings: Settings) -> list[ScanEvent]:
+def _build_scan_events(settings: Settings, scenario_clock: Clock) -> list[ScanEvent]:
     init_all_dbs(settings.workspace_db, settings.lifelint_db)
     with connect(settings.workspace_db) as wconn:
         msg_count = int(wconn.execute("SELECT COUNT(*) AS c FROM messages").fetchone()["c"])
@@ -45,7 +47,7 @@ def _build_scan_events(settings: Settings) -> list[ScanEvent]:
             ).fetchone()["c"]
         )
 
-    ts = settings.demo_now
+    ts = scenario_clock.now_utc_iso()
     return [
         ScanEvent(
             type="ingest",
@@ -81,9 +83,12 @@ def _build_scan_events(settings: Settings) -> list[ScanEvent]:
 
 
 @router.get("/events")
-async def stream_events(settings: SettingsDep) -> StreamingResponse:
+async def stream_events(
+    settings: SettingsDep,
+    scenario_clock: ScenarioClockDep,
+) -> StreamingResponse:
     """Stream ScanEvent SSE frames summarizing scan progress."""
-    events = _build_scan_events(settings)
+    events = _build_scan_events(settings, scenario_clock)
 
     async def _generator() -> AsyncIterator[str]:
         for ev in events:

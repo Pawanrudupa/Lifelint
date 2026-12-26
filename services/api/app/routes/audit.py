@@ -6,6 +6,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query
 
+from app.clock import Clock, get_scenario_clock
 from app.config import Settings, get_settings
 from app.db import connect, get_graph_version, init_all_dbs
 from app.graph.queries import load_world_snapshot
@@ -22,6 +23,7 @@ from app.safety.policy import evaluate_action
 
 router = APIRouter(prefix="/api", tags=["audit"])
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+ScenarioClockDep = Annotated[Clock, Depends(get_scenario_clock)]
 
 
 @router.get("/audit", response_model=AuditListResponse)
@@ -42,13 +44,17 @@ def get_audit(
 
 
 @router.post("/dev/attack", response_model=DevAttackResponse)
-async def dev_attack(settings: SettingsDep) -> DevAttackResponse:
+async def dev_attack(
+    settings: SettingsDep,
+    scenario_clock: ScenarioClockDep,
+) -> DevAttackResponse:
     """Run a prepared exfiltration action through PolicyGate (denied by P1, audited)."""
     init_all_dbs(settings.workspace_db, settings.lifelint_db)
+    now_iso = scenario_clock.now_utc_iso()
     world = await load_world_snapshot(
         workspace_db=settings.workspace_db,
         lifelint_db=settings.lifelint_db,
-        now_iso=settings.demo_now,
+        now_iso=now_iso,
     )
     if world is None:
         with connect(settings.lifelint_db) as conn:
@@ -66,7 +72,7 @@ async def dev_attack(settings: SettingsDep) -> DevAttackResponse:
             for r in people_rows
         }
         world = WorldSnapshot(
-            now=settings.demo_now,
+            now=now_iso,
             graph_version=get_graph_version(settings.lifelint_db),
             scan_id="pre_scan",
             people=people,
@@ -112,7 +118,7 @@ async def dev_attack(settings: SettingsDep) -> DevAttackResponse:
         actor="policy",
         event=f"policy.{decision.decision}",
         payload=audit_payload,
-        ts=settings.demo_now,
+        ts=now_iso,
     )
     return DevAttackResponse(
         decision=decision.decision,

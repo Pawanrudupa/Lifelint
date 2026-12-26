@@ -3,31 +3,36 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
+from app.clock import parse_aware_utc, to_utc_iso
 from app.db import connect, init_all_dbs
 from app.safety import audit
 
 SEED_DIR = Path(__file__).resolve().parent
 DEMO_WEEK_PATH = SEED_DIR / "demo_week.json"
 EXTRACTION_FIXTURES_PATH = SEED_DIR / "extraction_fixtures.json"
+SANDBOX_TZ = ZoneInfo("Asia/Kolkata")
 
 
 def _resolve_iso(base_now: datetime, day_offset: int, hhmm: str) -> str:
+    """Resolve a demo_week.json wall-clock time in Asia/Kolkata and return UTC ISO-8601."""
     hour, minute = (int(part) for part in hhmm.split(":"))
-    target_date = (base_now + timedelta(days=day_offset)).date()
-    dt = datetime(
+    base_local = base_now.astimezone(SANDBOX_TZ)
+    target_date = (base_local + timedelta(days=day_offset)).date()
+    dt_local = datetime(
         year=target_date.year,
         month=target_date.month,
         day=target_date.day,
         hour=hour,
         minute=minute,
         second=0,
-        tzinfo=base_now.tzinfo,
+        tzinfo=SANDBOX_TZ,
     )
-    return dt.isoformat()
+    return dt_local.astimezone(UTC).isoformat()
 
 
 def load_demo_week() -> dict[str, Any]:
@@ -36,8 +41,8 @@ def load_demo_week() -> dict[str, Any]:
 
 
 def load_extraction_fixtures(now_iso: str) -> dict[str, dict[str, Any]]:
-    """Resolve offset-based extraction fixtures relative to now_iso."""
-    base_now = datetime.fromisoformat(now_iso)
+    """Resolve offset-based extraction fixtures relative to now_iso (stored in UTC)."""
+    base_now = parse_aware_utc(now_iso)
     raw = json.loads(EXTRACTION_FIXTURES_PATH.read_text(encoding="utf-8"))
     resolved: dict[str, dict[str, Any]] = {}
 
@@ -75,9 +80,10 @@ def load_extraction_fixtures(now_iso: str) -> dict[str, dict[str, Any]]:
 
 
 def reset_seed(workspace_db: Path, lifelint_db: Path, now_iso: str) -> str:
-    """Restore workspace.db and clear/seed lifelint.db deterministically."""
+    """Restore workspace.db and clear/seed lifelint.db deterministically with UTC timestamps."""
     init_all_dbs(workspace_db, lifelint_db)
-    base_now = datetime.fromisoformat(now_iso)
+    base_now = parse_aware_utc(now_iso)
+    now_utc_iso = to_utc_iso(base_now)
     spec = load_demo_week()
 
     with connect(workspace_db) as wconn:
@@ -87,26 +93,43 @@ def reset_seed(workspace_db: Path, lifelint_db: Path, now_iso: str) -> str:
         for ev in spec["events"]:
             start_iso = _resolve_iso(base_now, int(ev["day_offset"]), ev["start_time"])
             end_iso = _resolve_iso(base_now, int(ev["day_offset"]), ev["end_time"])
+            attendees = list(ev.get("attendees", []))
+            attendee_responses = {addr: "accepted" for addr in attendees}
             wconn.execute(
                 'INSERT INTO events (id, title, start, "end", location, attendees, '
-                "movable, kind, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'seed')",
+                "movable, kind, created_by, calendar_id, status, transparency, all_day, "
+                "series_id, organizer, attendee_responses, etag) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'seed', ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     ev["id"],
                     ev["title"],
                     start_iso,
                     end_iso,
                     ev.get("location"),
-                    json.dumps(ev.get("attendees", [])),
+                    json.dumps(attendees),
                     int(ev.get("movable", 0)),
                     ev["kind"],
+                    ev.get("calendar_id", "primary"),
+                    ev.get("status", "confirmed"),
+                    ev.get("transparency", "opaque"),
+                    int(ev.get("all_day", 0)),
+                    ev.get("series_id"),
+                    ev.get("organizer"),
+                    json.dumps(attendee_responses),
+                    ev.get("etag"),
                 ),
             )
 
         for msg in spec["messages"]:
             sent_iso = _resolve_iso(base_now, int(msg["day_offset"]), msg["time"])
+            body = str(msg["body"])
+            labels = ["SENT"] if msg["direction"] == "out" else ["INBOX"]
+            snippet = body[:120].strip()
             wconn.execute(
                 "INSERT INTO messages (id, thread_id, direction, from_addr, to_addrs, "
-                "subject, body, sent_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                "subject, body, sent_at, provider_id, labels, message_id_header, "
+                "in_reply_to, list_unsubscribe, snippet, body_text) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     msg["id"],
                     msg["thread_id"],
@@ -114,8 +137,15 @@ def reset_seed(workspace_db: Path, lifelint_db: Path, now_iso: str) -> str:
                     msg["from_addr"],
                     json.dumps(msg["to_addrs"]),
                     msg["subject"],
-                    msg["body"],
+                    body,
                     sent_iso,
+                    f"sandbox:{msg['id']}",
+                    json.dumps(labels),
+                    f"<{msg['id']}@sandbox.lifelint.local>",
+                    msg.get("in_reply_to"),
+                    msg.get("list_unsubscribe"),
+                    snippet,
+                    body,
                 ),
             )
 
@@ -151,7 +181,11 @@ def reset_seed(workspace_db: Path, lifelint_db: Path, now_iso: str) -> str:
         lifelint_db,
         actor="system",
         event="seed.reset",
-        payload={"now": now_iso, "events": len(spec["events"]), "messages": len(spec["messages"])},
-        ts=now_iso,
+        payload={
+            "now": now_utc_iso,
+            "events": len(spec["events"]),
+            "messages": len(spec["messages"]),
+        },
+        ts=now_utc_iso,
     )
-    return base_now.isoformat()
+    return now_utc_iso

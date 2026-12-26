@@ -21,7 +21,7 @@ from mcp.client.client import Client
 from mcp.client.stdio import StdioServerParameters, get_default_environment
 from mcp_types import CallToolResult, TextContent
 
-from app.clock import SETTLE_NOW_ENV, Clock, SystemClock
+from app.clock import FIXED_UTC_NOW_ENV, Clock, SystemClock
 from app.config import API_ROOT, MCPTransport
 from app.executor.guard import verify_write_token
 from app.mcp_servers.calendar_server import create_calendar_server
@@ -127,17 +127,18 @@ class McpGateway:
         )
         env = get_default_environment()
         env["WORKSPACE_DB"] = str(self._workspace_db)
-        env["DEMO_NOW"] = self._now_iso
+        env["SANDBOX_NOW"] = self._now_iso
+        env.pop("DEMO_NOW", None)
         env["PYTHONUNBUFFERED"] = "1"
         env["PYTHONPATH"] = str(API_ROOT)
         if self._settle_clock is not None and not isinstance(self._settle_clock, SystemClock):
-            env[SETTLE_NOW_ENV] = self._settle_clock.now_utc_iso()
+            env[FIXED_UTC_NOW_ENV] = self._settle_clock.now_utc_iso()
         else:
-            settle_override = os.environ.get(SETTLE_NOW_ENV, "").strip()
-            if settle_override:
-                env[SETTLE_NOW_ENV] = settle_override
+            fixed_override = os.environ.get(FIXED_UTC_NOW_ENV, "").strip()
+            if fixed_override:
+                env[FIXED_UTC_NOW_ENV] = fixed_override
             else:
-                env.pop(SETTLE_NOW_ENV, None)
+                env.pop(FIXED_UTC_NOW_ENV, None)
         return StdioServerParameters(
             command=sys.executable,
             args=["-m", module],

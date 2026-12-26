@@ -18,7 +18,9 @@ def isolated_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tu
     monkeypatch.setenv("LIFELINT_DB", str(lifelint_db))
     monkeypatch.setenv("LLM_MODE", "mock")
     monkeypatch.setenv("MCP_TRANSPORT", "inproc")
-    monkeypatch.setenv("DEMO_NOW", "2026-12-01T09:00:00+05:30")
+    monkeypatch.setenv("SANDBOX_NOW", "2026-12-01T09:00:00+05:30")
+    monkeypatch.delenv("DEMO_NOW", raising=False)
+    monkeypatch.delenv("LIFELINT_FIXED_UTC_NOW", raising=False)
     get_settings.cache_clear()
     yield workspace_db, lifelint_db
     get_settings.cache_clear()

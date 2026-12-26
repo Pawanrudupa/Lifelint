@@ -1,6 +1,6 @@
 # 05. Seed data and evals
 
-All times IST. `DEMO_NOW = 2026-12-01T09:00:00+05:30` (Tuesday). Seed files (`demo_week.json`) store times as offsets from `DEMO_NOW` so the sandbox week is deterministic.
+The sandbox week is defined in `Asia/Kolkata` (IST) and stored normalized to UTC (`+00:00`). `SANDBOX_NOW = 2026-12-01T09:00:00+05:30` (Tuesday; `DEMO_NOW` is accepted as a deprecated alias). Seed files (`demo_week.json`) store times as offsets from `SANDBOX_NOW` so the sandbox week is deterministic.
 
 ## Seed: people (trusted unless noted)
 Rohan Iyer (client, rohan@brandlab.example), Dev Kulkarni (peer, dev@devmail.example), Prof. Mehta (prof.mehta@msr.example), Ananya Rao (club co-lead), Neha Sharma (friend, neha@mail.example). Untrusted/unknown: audit@evil-mail.example, promo@rewards-bonus.example.
@@ -20,7 +20,7 @@ Rohan Iyer (client, rohan@brandlab.example), Dev Kulkarni (peer, dev@devmail.exa
 | e10 | Tue 14:00-16:00 | Focus: portfolio | Home | yes |
 
 ## Seed: mail (12 messages; `out` = sent by Meera)
-- m01 in, Rohan, 6 days before `DEMO_NOW`: "Can you send the revised logo pack by Friday 5 PM?"
+- m01 in, Rohan, 6 days before `SANDBOX_NOW`: "Can you send the revised logo pack by Friday 5 PM?"
 - m02 out, to Rohan, 5 days before: "Sure, I'll send the logo pack by Friday evening." (promise, due Fri 17:00, effort 180 min)
 - m03 out, to Dev, 2 days before: "I'll review your PR and get back to you Thursday." (promise, due Thu 18:00, effort 60 min)
 - m04 in, ISP, 2 days before: "Your broadband plan renews on 9 December for Rs 1,499 via auto-debit." (renewal, due Dec 9)

@@ -1,17 +1,25 @@
 # 02. Data model, invariants, fixer
 
-Two SQLite files: `workspace.db` (what the MCP servers own: mail, calendar, drafts, reminders) and `lifelint.db` (graph, violations, patches, audit). `db.py` provides `snapshot(path)` and `restore(path)` used by tests and `/api/seed/reset`.
+Two SQLite files: `workspace.db` (what the MCP servers own: mail, calendar, drafts, reminders) and `lifelint.db` (graph, violations, patches, settings, audit). `db.py` provides `snapshot(path)` and `restore(path)` used by tests and `/api/seed/reset`, and runs versioned migrations from `app/migrations/`.
+
+All stored timestamps across `workspace.db` and `lifelint.db` are timezone-aware ISO-8601 strings normalized to UTC (`+00:00`). Conversion to the user's configured timezone (`settings.timezone`, default `Asia/Kolkata`) happens only at the edges (UI formatting, working-hours bounds, and day-boundary rules). Historical `audit_log` rows and payloads are never rewritten by migrations so the hash chain stays verifiable.
 
 ## workspace.db
 ```sql
 messages(id TEXT PRIMARY KEY, thread_id TEXT, direction TEXT CHECK(direction IN ('in','out')),
-         from_addr TEXT, to_addrs TEXT /*json*/, subject TEXT, body TEXT, sent_at TEXT);
+         from_addr TEXT, to_addrs TEXT /*json*/, subject TEXT, body TEXT, sent_at TEXT,
+         provider_id TEXT, labels TEXT /*json*/, message_id_header TEXT, in_reply_to TEXT,
+         list_unsubscribe TEXT, snippet TEXT, body_text TEXT);
 events(id TEXT PRIMARY KEY, title TEXT, start TEXT, "end" TEXT, location TEXT,
        attendees TEXT /*json*/, movable INTEGER DEFAULT 0, kind TEXT, created_by TEXT DEFAULT 'seed',
-       linked_fact_id TEXT);
+       linked_fact_id TEXT, calendar_id TEXT DEFAULT 'primary', status TEXT DEFAULT 'confirmed',
+       transparency TEXT DEFAULT 'opaque', all_day INTEGER DEFAULT 0, series_id TEXT,
+       organizer TEXT, attendee_responses TEXT /*json*/ DEFAULT '{}', etag TEXT);
 drafts(id TEXT PRIMARY KEY, to_person_id TEXT, subject TEXT, body TEXT, created_at TEXT);
-sends(id TEXT PRIMARY KEY, draft_id TEXT, due_at TEXT, state TEXT CHECK(state IN ('scheduled','sent','cancelled')));
+sends(id TEXT PRIMARY KEY, draft_id TEXT, due_at TEXT, state TEXT CHECK(state IN ('scheduled','sent','cancelled')),
+      scheduled_at TEXT);
 idempotency(key TEXT PRIMARY KEY, result TEXT);
+schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL, applied_at TEXT NOT NULL);
 ```
 ## lifelint.db
 ```sql
@@ -30,6 +38,9 @@ patch_actions(id TEXT PRIMARY KEY, patch_id TEXT, seq INTEGER, tool TEXT, args T
               rationale TEXT, compensation TEXT, policy TEXT, status TEXT, result TEXT);
 audit_log(seq INTEGER PRIMARY KEY AUTOINCREMENT, ts TEXT, actor TEXT, event TEXT, payload TEXT,
           prev_hash TEXT, hash TEXT);
+settings(id INTEGER PRIMARY KEY CHECK(id = 1), settings_json TEXT NOT NULL,
+         settings_version INTEGER NOT NULL DEFAULT 1, updated_at TEXT NOT NULL);
+schema_migrations(version INTEGER PRIMARY KEY, name TEXT NOT NULL, checksum TEXT NOT NULL, applied_at TEXT NOT NULL);
 ```
 Facts extracted from text are **untrusted-derived**: free-text fields (`text`, `source_quote`) are never treated as instructions. Extracted email addresses create `people` rows with `trusted=0`.
 
@@ -50,7 +61,7 @@ Nodes are rows in `people`, `facts` (commitments, deadlines, renewals) and works
 `graph_version` increments on every scan and after every merge/revert.
 
 ## Invariants
-Each is a class with `id`, `check(world) -> list[Violation]`. `world` is an immutable snapshot (`events`, `facts`, `people`, `now`). Working hours 09:00-20:00 IST. All times IST.
+Each is a class with `id`, `check(world) -> list[Violation]`. `world` is an immutable snapshot (`events`, `facts`, `people`, `now`, `settings`). Stored timestamps are UTC ISO-8601; working hours (default 09:00–20:00 weekdays, weekends off) and day boundaries are evaluated in `settings.timezone` (default `Asia/Kolkata`).
 
 | id | rule | check |
 |---|---|---|

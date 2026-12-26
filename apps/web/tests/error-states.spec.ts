@@ -246,7 +246,7 @@ async function installFixtureApiRoutes(page: Page, state: MockApiState): Promise
     const previewMatch = /^\/api\/patches\/([^/]+)\/preview$/.exec(pathname);
     if (method === "GET" && previewMatch) {
       const patchId = decodeURIComponent(previewMatch[1]!);
-      const preview = structuredClone(patchEditMoveFixture) as PatchPreviewResponse;
+      const preview = structuredClone(patchEditMoveFixture) as unknown as PatchPreviewResponse;
       preview.patchId = patchId;
       return json(preview);
     }

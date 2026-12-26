@@ -1,6 +1,7 @@
 {
   "error": {
     "code": "SETTLE_ALREADY_SENT",
-    "message": "It was already sent. The settle window has closed and this message can no longer be undone."
+    "message": "It was already sent. The settle window has closed and this message can no longer be undone.",
+    "fieldErrors": null
   }
 }

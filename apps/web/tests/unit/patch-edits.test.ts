@@ -177,7 +177,10 @@ describe("patch-edits pure validation, timezone formatting, and diff helpers", (
     expect(diff).toBe("Changed from Add a 1-hour work block, Wed 2 Dec, 17:00–18:00");
 
     expect(
-      formatEditTestOutcome(patchEditWorkblockFixture as PatchPreviewResponse, "p_001_a_1")
+      formatEditTestOutcome(
+        patchEditWorkblockFixture as unknown as PatchPreviewResponse,
+        "p_001_a_1"
+      )
     ).toEqual({
       kind: "valid",
       canApply: true,
@@ -185,7 +188,10 @@ describe("patch-edits pure validation, timezone formatting, and diff helpers", (
     });
 
     expect(
-      formatEditTestOutcome(patchEditWorkblockOverlapFixture as PatchPreviewResponse, "p_001_a_1")
+      formatEditTestOutcome(
+        patchEditWorkblockOverlapFixture as unknown as PatchPreviewResponse,
+        "p_001_a_1"
+      )
     ).toEqual({
       kind: "introduces",
       canApply: false,
@@ -196,7 +202,10 @@ describe("patch-edits pure validation, timezone formatting, and diff helpers", (
     });
 
     expect(
-      formatEditTestOutcome(patchEditDraftDeniedFixture as PatchPreviewResponse, "p_005_a_1")
+      formatEditTestOutcome(
+        patchEditDraftDeniedFixture as unknown as PatchPreviewResponse,
+        "p_005_a_1"
+      )
     ).toEqual({
       kind: "denied",
       canApply: false,

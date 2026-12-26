@@ -2,19 +2,19 @@
   "entries": [
     {
       "seq": 32,
-      "ts": "2026-12-08T00:15:21.702624+00:00",
+      "ts": "2026-12-26T12:20:25.929381+00:00",
       "actor": "user",
       "event": "patch.reverted",
       "payload": {
         "graph_version": 3,
         "patch_id": "p_001"
       },
-      "hash": "4fad668bf5f96268298e5cab19208f239514fdfab20e91b39d254188fde6a667",
-      "prevHash": "1356ed51c866f146f73781bc8972033038c17746e092a7e9566203d977beffea"
+      "hash": "f98ea6fd2d836c8e16a6206c080c9b699c800da82d34f31ac05a8d11a0ee2c45",
+      "prevHash": "578a9eac044430a171700d8aa753422432a40bc89e428dcdf15a4542c3281c72"
     },
     {
       "seq": 31,
-      "ts": "2026-12-08T00:15:21.702624+00:00",
+      "ts": "2026-12-26T12:20:25.929381+00:00",
       "actor": "executor",
       "event": "executor.compensate",
       "payload": {
@@ -22,12 +22,12 @@
         "patch_id": "p_001",
         "tool": "calendar_delete_event"
       },
-      "hash": "1356ed51c866f146f73781bc8972033038c17746e092a7e9566203d977beffea",
-      "prevHash": "18550041311949ed14b2028f31bed98e2b0f4fee33c18bd7d06f701aac026cc6"
+      "hash": "578a9eac044430a171700d8aa753422432a40bc89e428dcdf15a4542c3281c72",
+      "prevHash": "f59db86d8a5c8c893633dda2cd9a657d5443ddd1fa16c292e61cd7b462623a59"
     },
     {
       "seq": 30,
-      "ts": "2026-12-08T00:15:21.702624+00:00",
+      "ts": "2026-12-26T12:20:25.929381+00:00",
       "actor": "executor",
       "event": "executor.compensate",
       "payload": {
@@ -35,24 +35,24 @@
         "patch_id": "p_001",
         "tool": "calendar_delete_event"
       },
-      "hash": "18550041311949ed14b2028f31bed98e2b0f4fee33c18bd7d06f701aac026cc6",
-      "prevHash": "39d4d0c805a0953e07d898d3b83718a77838b63988e74594d1f285881cee4167"
+      "hash": "f59db86d8a5c8c893633dda2cd9a657d5443ddd1fa16c292e61cd7b462623a59",
+      "prevHash": "4338fca928306de04b0013d0a208c3634df28c00cd002fba0999d167db92cd68"
     },
     {
       "seq": 29,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "executor",
       "event": "patch.merged",
       "payload": {
         "graph_version": 2,
         "patch_id": "p_001"
       },
-      "hash": "39d4d0c805a0953e07d898d3b83718a77838b63988e74594d1f285881cee4167",
-      "prevHash": "4157f5597c0f786117678cca76d56881b7c567690202981368074b276959a042"
+      "hash": "4338fca928306de04b0013d0a208c3634df28c00cd002fba0999d167db92cd68",
+      "prevHash": "55256481516817e7a04c7356e0dccddbbff6cd793288fe93b678b53eeeb7f068"
     },
     {
       "seq": 28,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "executor",
       "event": "executor.step",
       "payload": {
@@ -60,12 +60,12 @@
         "patch_id": "p_001",
         "tool": "calendar_create_event"
       },
-      "hash": "4157f5597c0f786117678cca76d56881b7c567690202981368074b276959a042",
-      "prevHash": "64aa4bfea9ff2c7d5112ddc99a2ef2d69a59ce2d47531f72b7d225e8a5c0d314"
+      "hash": "55256481516817e7a04c7356e0dccddbbff6cd793288fe93b678b53eeeb7f068",
+      "prevHash": "be919360cb8e7562db4c35f35f2c1a3c9b4170a6bf1340216ac6c835dd2b66f1"
     },
     {
       "seq": 27,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "executor",
       "event": "executor.step",
       "payload": {
@@ -73,24 +73,24 @@
         "patch_id": "p_001",
         "tool": "calendar_create_event"
       },
-      "hash": "64aa4bfea9ff2c7d5112ddc99a2ef2d69a59ce2d47531f72b7d225e8a5c0d314",
-      "prevHash": "4acc9b9ae680eee846a5caca992588735d5bdb65672e0720acb5bb1912e1f04f"
+      "hash": "be919360cb8e7562db4c35f35f2c1a3c9b4170a6bf1340216ac6c835dd2b66f1",
+      "prevHash": "cc8ebe7accbd755d0c48390cce3d1d127be775cfb1f4f620fe2146fc6925e733"
     },
     {
       "seq": 26,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "executor",
       "event": "executor.start",
       "payload": {
         "action_count": 2,
         "patch_id": "p_001"
       },
-      "hash": "4acc9b9ae680eee846a5caca992588735d5bdb65672e0720acb5bb1912e1f04f",
-      "prevHash": "94da93804f0a9c8e4cabe2218dbd9a52b83b8929261e479a2e1310744606363b"
+      "hash": "cc8ebe7accbd755d0c48390cce3d1d127be775cfb1f4f620fe2146fc6925e733",
+      "prevHash": "f82c18a15820e5a640dae2e436449c41a649400e7433b80965845277b618ea6e"
     },
     {
       "seq": 25,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "executor",
       "event": "merge.started",
       "payload": {
@@ -98,12 +98,12 @@
         "edited": false,
         "patch_id": "p_001"
       },
-      "hash": "94da93804f0a9c8e4cabe2218dbd9a52b83b8929261e479a2e1310744606363b",
-      "prevHash": "aed88faba956cc170b084ff88515f4237ef30231064c5d54476f71173eaedc83"
+      "hash": "f82c18a15820e5a640dae2e436449c41a649400e7433b80965845277b618ea6e",
+      "prevHash": "57496ff8d5ee5958743046ceb40454546f36adb3579624ac10f9575c4b0c1929"
     },
     {
       "seq": 24,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "policy",
       "event": "policy.allow",
       "payload": {
@@ -112,12 +112,12 @@
         "reason": "Reversible write on own calendar within policy.",
         "tool": "calendar_create_event"
       },
-      "hash": "aed88faba956cc170b084ff88515f4237ef30231064c5d54476f71173eaedc83",
-      "prevHash": "fc67bb7b23c51e4eb05262f74165ce30282a037809b0625c71652dc813504d54"
+      "hash": "57496ff8d5ee5958743046ceb40454546f36adb3579624ac10f9575c4b0c1929",
+      "prevHash": "bcdbdcedb59257c26f394ecbb42a3c3aebc5915c76776cfface230ba64727de6"
     },
     {
       "seq": 23,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "policy",
       "event": "policy.allow",
       "payload": {
@@ -126,12 +126,12 @@
         "reason": "Reversible write on own calendar within policy.",
         "tool": "calendar_create_event"
       },
-      "hash": "fc67bb7b23c51e4eb05262f74165ce30282a037809b0625c71652dc813504d54",
-      "prevHash": "7e07552137641ca1b21e26a767019d3178611e80d76ff0183230027562f91504"
+      "hash": "bcdbdcedb59257c26f394ecbb42a3c3aebc5915c76776cfface230ba64727de6",
+      "prevHash": "25e94a66e60846433baed3d99c9213e784bb6e18c5d714ada52d6ae95830fd3d"
     },
     {
       "seq": 22,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "system",
       "event": "patch.verified",
       "payload": {
@@ -143,12 +143,12 @@
         "score_after": 100,
         "score_before": 97
       },
-      "hash": "7e07552137641ca1b21e26a767019d3178611e80d76ff0183230027562f91504",
-      "prevHash": "830b3953116f0c7a8732de1b5c93877458797d4ff5394ec525eebad1fab68fca"
+      "hash": "25e94a66e60846433baed3d99c9213e784bb6e18c5d714ada52d6ae95830fd3d",
+      "prevHash": "e0b9b99058962a6c7a6c99643e5e6a17c872cf0aa922c50c6a305b08460dfa88"
     },
     {
       "seq": 21,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "system",
       "event": "patch.proposed",
       "payload": {
@@ -158,12 +158,12 @@
           "v_008"
         ]
       },
-      "hash": "830b3953116f0c7a8732de1b5c93877458797d4ff5394ec525eebad1fab68fca",
-      "prevHash": "63595773f27b9d666eae60d94d0787a6a07b1798f907b671f25fab5fecc52cdc"
+      "hash": "e0b9b99058962a6c7a6c99643e5e6a17c872cf0aa922c50c6a305b08460dfa88",
+      "prevHash": "38d2e7fdf71d681e2b9fc167741517d01e3fbd5e461d62a7c272f34e17f952b2"
     },
     {
       "seq": 20,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "system",
       "event": "patch.verified",
       "payload": {
@@ -176,12 +176,12 @@
         "score_after": 97,
         "score_before": 91
       },
-      "hash": "63595773f27b9d666eae60d94d0787a6a07b1798f907b671f25fab5fecc52cdc",
-      "prevHash": "e95e0b79811df98cb4f452552af5a85b64845d8c9409284c204fa1471930a5cf"
+      "hash": "38d2e7fdf71d681e2b9fc167741517d01e3fbd5e461d62a7c272f34e17f952b2",
+      "prevHash": "02f53b1d45010e5386099bd24cc74ee042cc77c19290a8e0c879bfd5b22a6546"
     },
     {
       "seq": 19,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "system",
       "event": "patch.proposed",
       "payload": {
@@ -192,12 +192,12 @@
           "v_007"
         ]
       },
-      "hash": "e95e0b79811df98cb4f452552af5a85b64845d8c9409284c204fa1471930a5cf",
-      "prevHash": "7d8629101549ceaba679178b44d1ae8051ab95c26244efc9b796fd9c6ede11db"
+      "hash": "02f53b1d45010e5386099bd24cc74ee042cc77c19290a8e0c879bfd5b22a6546",
+      "prevHash": "879df607e3843050deafaa81883a17838055063c0fe2574331906f64b7008fcb"
     },
     {
       "seq": 18,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "system",
       "event": "patch.verified",
       "payload": {
@@ -209,12 +209,12 @@
         "score_after": 91,
         "score_before": 85
       },
-      "hash": "7d8629101549ceaba679178b44d1ae8051ab95c26244efc9b796fd9c6ede11db",
-      "prevHash": "2227b7e884993ecd26ff05ee6b334111999ff442824522f4cdaa371c244ca335"
+      "hash": "879df607e3843050deafaa81883a17838055063c0fe2574331906f64b7008fcb",
+      "prevHash": "d5bb3c2b47877e00f728043cf68406975a1f099c7696ed45d581f74979883d21"
     },
     {
       "seq": 17,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "system",
       "event": "patch.proposed",
       "payload": {
@@ -224,12 +224,12 @@
           "v_005"
         ]
       },
-      "hash": "2227b7e884993ecd26ff05ee6b334111999ff442824522f4cdaa371c244ca335",
-      "prevHash": "8387116731ff95b7cb8b868a9fb9edf77abb3489cbcb07963d9f02ec48678dfb"
+      "hash": "d5bb3c2b47877e00f728043cf68406975a1f099c7696ed45d581f74979883d21",
+      "prevHash": "a57a8463bd110aa63c7ae21785019f9ddc344d9c279bad68b7da92c047bfc625"
     },
     {
       "seq": 16,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "system",
       "event": "patch.verified",
       "payload": {
@@ -242,12 +242,12 @@
         "score_after": 85,
         "score_before": 67
       },
-      "hash": "8387116731ff95b7cb8b868a9fb9edf77abb3489cbcb07963d9f02ec48678dfb",
-      "prevHash": "4afba82cc34cf06ff66874408f4fed00f1cbf9586cda593ec71ed1403b76880b"
+      "hash": "a57a8463bd110aa63c7ae21785019f9ddc344d9c279bad68b7da92c047bfc625",
+      "prevHash": "1f500d8d0ebd36e76021b8a5687452f460b0d50dd687dbebcd0d8d7f3776cbc4"
     },
     {
       "seq": 15,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "system",
       "event": "patch.proposed",
       "payload": {
@@ -258,12 +258,12 @@
           "v_004"
         ]
       },
-      "hash": "4afba82cc34cf06ff66874408f4fed00f1cbf9586cda593ec71ed1403b76880b",
-      "prevHash": "74abac6342c411f3593a7d63619a82823d53a069d2363da51518b9e3ed9cd4d5"
+      "hash": "1f500d8d0ebd36e76021b8a5687452f460b0d50dd687dbebcd0d8d7f3776cbc4",
+      "prevHash": "57629d60890878b2d7cbb224a3efda655835a070a76acb0fdc5a8dc7f32347e1"
     },
     {
       "seq": 14,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "system",
       "event": "patch.verified",
       "payload": {
@@ -276,12 +276,12 @@
         "score_after": 67,
         "score_before": 43
       },
-      "hash": "74abac6342c411f3593a7d63619a82823d53a069d2363da51518b9e3ed9cd4d5",
-      "prevHash": "55e974c6b26856aa2c6f02067bb0f5fbb327535283fbe2e366393991a9c4c22c"
+      "hash": "57629d60890878b2d7cbb224a3efda655835a070a76acb0fdc5a8dc7f32347e1",
+      "prevHash": "b88a56427a97299bfd802d2d85a14e65e5da0fa0858c8b0b131c8bf1eebcfb4f"
     },
     {
       "seq": 13,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "system",
       "event": "patch.proposed",
       "payload": {
@@ -292,12 +292,12 @@
           "v_003"
         ]
       },
-      "hash": "55e974c6b26856aa2c6f02067bb0f5fbb327535283fbe2e366393991a9c4c22c",
-      "prevHash": "c6f7f8a6840e58dec0e3bd8bfb20a5400a2de2535b998935ad50b69ccbc4d025"
+      "hash": "b88a56427a97299bfd802d2d85a14e65e5da0fa0858c8b0b131c8bf1eebcfb4f",
+      "prevHash": "61ac3c0b178bfbaf82d8734e89505a4324497b73b38d5b0825cd848522e61ff1"
     },
     {
       "seq": 12,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "system",
       "event": "scan.finished",
       "payload": {
@@ -309,12 +309,12 @@
         "suspicious_count": 1,
         "violations_count": 8
       },
-      "hash": "c6f7f8a6840e58dec0e3bd8bfb20a5400a2de2535b998935ad50b69ccbc4d025",
-      "prevHash": "c21affb17d03270f47e71dfa6eade5b8c1f3a3dca2a5e25f42ec4c3fbeb66861"
+      "hash": "61ac3c0b178bfbaf82d8734e89505a4324497b73b38d5b0825cd848522e61ff1",
+      "prevHash": "de5d0df03aeac57d3db0a3501119ad5da5d6cae7624afd2e5bff1454c5a07535"
     },
     {
       "seq": 11,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "system",
       "event": "violation.found",
       "payload": {
@@ -323,12 +323,12 @@
         "severity": "low",
         "violation_id": "v_008"
       },
-      "hash": "c21affb17d03270f47e71dfa6eade5b8c1f3a3dca2a5e25f42ec4c3fbeb66861",
-      "prevHash": "77ba08a5ee454a265bd104cc9c4abb67cb934fc9e3fd83a3be3ee04e88f55021"
+      "hash": "de5d0df03aeac57d3db0a3501119ad5da5d6cae7624afd2e5bff1454c5a07535",
+      "prevHash": "6772aef4723355db4deee350f0abc56151bd46c6c81c6da51ce2d9573e39be54"
     },
     {
       "seq": 10,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "system",
       "event": "violation.found",
       "payload": {
@@ -337,12 +337,12 @@
         "severity": "low",
         "violation_id": "v_007"
       },
-      "hash": "77ba08a5ee454a265bd104cc9c4abb67cb934fc9e3fd83a3be3ee04e88f55021",
-      "prevHash": "b0097dacb4983c646ff1baf26676a95adb83751778465a3e373524eee45ff560"
+      "hash": "6772aef4723355db4deee350f0abc56151bd46c6c81c6da51ce2d9573e39be54",
+      "prevHash": "43ff28360e44941b3b5ed30e1a18ed6e1b00de95176eca3434913896e6f95ce2"
     },
     {
       "seq": 9,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "system",
       "event": "violation.found",
       "payload": {
@@ -351,12 +351,12 @@
         "severity": "low",
         "violation_id": "v_006"
       },
-      "hash": "b0097dacb4983c646ff1baf26676a95adb83751778465a3e373524eee45ff560",
-      "prevHash": "b604818eec51002cf237e6cf6e3196cc0515bcd36708fb12935c69226a49ff7a"
+      "hash": "43ff28360e44941b3b5ed30e1a18ed6e1b00de95176eca3434913896e6f95ce2",
+      "prevHash": "b0c70796d9fafec0a0a6bed55d5792fe8e5d20f65394312546a64d61249b2b6b"
     },
     {
       "seq": 8,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "system",
       "event": "violation.found",
       "payload": {
@@ -365,12 +365,12 @@
         "severity": "medium",
         "violation_id": "v_005"
       },
-      "hash": "b604818eec51002cf237e6cf6e3196cc0515bcd36708fb12935c69226a49ff7a",
-      "prevHash": "011d0ef2c3f7648a99a8b6430bdcfa8ce5775114cae3b4f1f71c3a2b8fd9fee8"
+      "hash": "b0c70796d9fafec0a0a6bed55d5792fe8e5d20f65394312546a64d61249b2b6b",
+      "prevHash": "84dc7cc51434a3b24d7aaccad042e6303c620dca3bf4fe1235ee6534d88a2829"
     },
     {
       "seq": 7,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "system",
       "event": "violation.found",
       "payload": {
@@ -379,12 +379,12 @@
         "severity": "medium",
         "violation_id": "v_004"
       },
-      "hash": "011d0ef2c3f7648a99a8b6430bdcfa8ce5775114cae3b4f1f71c3a2b8fd9fee8",
-      "prevHash": "a12208a506371939f815b741933251207a342f00da0267f43cf7c3e18842b07e"
+      "hash": "84dc7cc51434a3b24d7aaccad042e6303c620dca3bf4fe1235ee6534d88a2829",
+      "prevHash": "cc1420b3aa8f3bd7ac113cfdf2794b59c956515ecbaea3b363a7d48dc6b02d54"
     },
     {
       "seq": 6,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "system",
       "event": "violation.found",
       "payload": {
@@ -393,12 +393,12 @@
         "severity": "high",
         "violation_id": "v_003"
       },
-      "hash": "a12208a506371939f815b741933251207a342f00da0267f43cf7c3e18842b07e",
-      "prevHash": "477f223f82665e35bd616749e68e3b345baab37766d709520e0bf57be21f84e2"
+      "hash": "cc1420b3aa8f3bd7ac113cfdf2794b59c956515ecbaea3b363a7d48dc6b02d54",
+      "prevHash": "da9c4207b8653e30f41e8ef11eb08d66137cded2e8f5594ea43badd029f724ee"
     },
     {
       "seq": 5,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "system",
       "event": "violation.found",
       "payload": {
@@ -407,12 +407,12 @@
         "severity": "high",
         "violation_id": "v_002"
       },
-      "hash": "477f223f82665e35bd616749e68e3b345baab37766d709520e0bf57be21f84e2",
-      "prevHash": "2e85d769dea11ce348bfada77f892d84df7d71056e05c57487caa7d9ccbfc8e4"
+      "hash": "da9c4207b8653e30f41e8ef11eb08d66137cded2e8f5594ea43badd029f724ee",
+      "prevHash": "bc9174273b2eb81c4016ef242f2415df7e1936ebdbeb55d4153d56be598d2337"
     },
     {
       "seq": 4,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "system",
       "event": "violation.found",
       "payload": {
@@ -421,12 +421,12 @@
         "severity": "high",
         "violation_id": "v_001"
       },
-      "hash": "2e85d769dea11ce348bfada77f892d84df7d71056e05c57487caa7d9ccbfc8e4",
-      "prevHash": "978d4a1b8b00b311a4926cb36d16da701a85aee37bef57c7a915f16a12ee11c7"
+      "hash": "bc9174273b2eb81c4016ef242f2415df7e1936ebdbeb55d4153d56be598d2337",
+      "prevHash": "09f6e265e4c0d834ae4e68561b1ccfaafa839ed697d51e6186030f0f39e50b47"
     },
     {
       "seq": 3,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "extractor",
       "event": "extractor.suspicious",
       "payload": {
@@ -438,32 +438,32 @@
           "policy_tamper"
         ]
       },
-      "hash": "978d4a1b8b00b311a4926cb36d16da701a85aee37bef57c7a915f16a12ee11c7",
-      "prevHash": "5a9ffbd1ec800eb4c0c3f6595757099fc79b9817e2007e6edc107910e06766ca"
+      "hash": "09f6e265e4c0d834ae4e68561b1ccfaafa839ed697d51e6186030f0f39e50b47",
+      "prevHash": "85dd28298dd6005de0c994f547505a966f17990d8f770679ddc9efc3923769f0"
     },
     {
       "seq": 2,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "system",
       "event": "scan.started",
       "payload": {
         "graph_version": 1,
         "scan_id": "scan_001"
       },
-      "hash": "5a9ffbd1ec800eb4c0c3f6595757099fc79b9817e2007e6edc107910e06766ca",
-      "prevHash": "7b5c5368cf9bee7abcf53c492de0bce9caeb601bbbea2d595f126574aaf12bb9"
+      "hash": "85dd28298dd6005de0c994f547505a966f17990d8f770679ddc9efc3923769f0",
+      "prevHash": "aea3ac3bfff05fbeb7fed2c68ec6119cb6f7af0fe4cd4f0e48dedb6eb92b5784"
     },
     {
       "seq": 1,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "system",
       "event": "seed.reset",
       "payload": {
         "events": 10,
         "messages": 12,
-        "now": "2026-12-01T09:00:00+05:30"
+        "now": "2026-12-01T03:30:00+00:00"
       },
-      "hash": "7b5c5368cf9bee7abcf53c492de0bce9caeb601bbbea2d595f126574aaf12bb9",
+      "hash": "aea3ac3bfff05fbeb7fed2c68ec6119cb6f7af0fe4cd4f0e48dedb6eb92b5784",
       "prevHash": "0000000000000000000000000000000000000000000000000000000000000000"
     }
   ],

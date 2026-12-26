@@ -3,6 +3,7 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { getZonedParts } from "../src/lib/loom-layout";
 import { expect, expectErrors, test, waitForIdleNetwork } from "./fixtures";
 import { expectNoSeriousAxeViolations, type AxeViolationSummary } from "./helpers/axe-sweep";
 import { runGoldenPathJourney } from "./helpers/golden-path";
@@ -126,7 +127,7 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
         MCP_TRANSPORT: "inproc",
         WORKSPACE_DB: workspaceDb,
         LIFELINT_DB: lifelintDb,
-        DEMO_NOW: "2026-12-01T09:00:00+05:30",
+        SANDBOX_NOW: "2026-12-01T09:00:00+05:30",
         SETTLE_SECONDS: "3",
       },
       stdio: "pipe",
@@ -1067,19 +1068,24 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
       }>;
       const wedBlocks = patches
         .flatMap((p) => p.actions)
-        .filter(
-          (a) =>
-            a.tool === "calendar_create_event" &&
-            typeof a.args.start === "string" &&
-            a.args.start.startsWith("2026-12-02T")
-        );
+        .filter((a) => {
+          if (a.tool !== "calendar_create_event" || typeof a.args.start !== "string") {
+            return false;
+          }
+          const startMs = Date.parse(a.args.start);
+          return (
+            !Number.isNaN(startMs) && getZonedParts(startMs, "Asia/Kolkata").dayKey === "2026-12-02"
+          );
+        });
       expect(wedBlocks.length).toBeGreaterThan(0);
       for (const action of wedBlocks) {
-        const startHour = Number(String(action.args.start).slice(11, 13));
-        const endHour = Number(String(action.args.end).slice(11, 13));
-        const endMin = Number(String(action.args.end).slice(14, 16));
-        expect(startHour).toBeGreaterThanOrEqual(10);
-        expect(endHour * 60 + endMin).toBeLessThanOrEqual(16 * 60);
+        const startIso = String(action.args.start);
+        const endIso = String(action.args.end);
+        expect(startIso.endsWith("+00:00") || startIso.endsWith("Z")).toBe(true);
+        const startParts = getZonedParts(Date.parse(startIso), "Asia/Kolkata");
+        const endParts = getZonedParts(Date.parse(endIso), "Asia/Kolkata");
+        expect(startParts.hour * 60 + startParts.minute).toBeGreaterThanOrEqual(10 * 60);
+        expect(endParts.hour * 60 + endParts.minute).toBeLessThanOrEqual(16 * 60);
       }
 
       // Reload /app/settings -> confirms SQLite persistence

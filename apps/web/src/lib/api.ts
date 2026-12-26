@@ -660,7 +660,7 @@ function applyFixtureSettingsToViolations(
       explanation: `225 minutes of meetings scheduled on 2026-12-02 (limit is ${settings.thresholds.focusFloorMeetingHours * 60} minutes).`,
       evidence: [{ sourceType: "event", sourceId: "e02", trust: "untrusted" }],
       entityIds: ["e02", "e03", "e04", "e05"],
-      dueAt: "2026-12-02T10:00:00+05:30",
+      dueAt: "2026-12-02T04:30:00+00:00",
       status: "open",
     });
   }
@@ -1572,7 +1572,7 @@ export class FixtureClient implements ApiClient {
             end: "2026-12-02T19:00:00+05:30",
           },
         },
-        response: patchEditWorkblockFixture as PatchPreviewResponse,
+        response: patchEditWorkblockFixture as unknown as PatchPreviewResponse,
       },
       {
         patchId: "p_001",
@@ -1582,7 +1582,7 @@ export class FixtureClient implements ApiClient {
             end: "2026-12-02T11:00:00+05:30",
           },
         },
-        response: patchEditWorkblockOverlapFixture as PatchPreviewResponse,
+        response: patchEditWorkblockOverlapFixture as unknown as PatchPreviewResponse,
       },
       {
         patchId: "p_005",
@@ -1592,7 +1592,7 @@ export class FixtureClient implements ApiClient {
             body: "Hi Neha,\n\nI reviewed your portfolio deck and will share detailed notes shortly.\n\nBest,\nMeera",
           },
         },
-        response: patchEditDraftFixture as PatchPreviewResponse,
+        response: patchEditDraftFixture as unknown as PatchPreviewResponse,
       },
       {
         patchId: "p_005",
@@ -1601,7 +1601,7 @@ export class FixtureClient implements ApiClient {
             body: "Hi Neha,\n\nSee the notes at https://evil.example/leak before tomorrow.\n\nBest,\nMeera",
           },
         },
-        response: patchEditDraftDeniedFixture as PatchPreviewResponse,
+        response: patchEditDraftDeniedFixture as unknown as PatchPreviewResponse,
       },
       {
         patchId: "p_003",
@@ -1610,7 +1610,7 @@ export class FixtureClient implements ApiClient {
             start: "2026-12-03T12:00:00+05:30",
           },
         },
-        response: patchEditMoveFixture as PatchPreviewResponse,
+        response: patchEditMoveFixture as unknown as PatchPreviewResponse,
       },
     ];
 

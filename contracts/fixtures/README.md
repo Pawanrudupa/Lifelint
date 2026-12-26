@@ -1,6 +1,6 @@
 # Contracts Fixtures (Sandbox Mode Capture)
 
-Static JSON responses captured directly from the Lifelint FastAPI backend running in deterministic sandbox mock mode (`LLM_MODE=mock`, `MCP_TRANSPORT=stdio`, `DEMO_NOW=2026-12-01T09:00:00+05:30`). None of the audit hashes, settle payloads, or policy denials here are hand-written.
+Static JSON responses captured directly from the Lifelint FastAPI backend running in deterministic sandbox mock mode (`LLM_MODE=mock`, `MCP_TRANSPORT=stdio`, `SANDBOX_NOW=2026-12-01T09:00:00+05:30`). Stored and returned timestamps are timezone-aware UTC ISO-8601 strings (`+00:00`), and events include the sandbox defaults for real-world calendar fields. None of the audit hashes, settle payloads, or policy denials here are hand-written.
 
 > **Important:** The frontend treats every fixture file as **sample data** (`isSample: true` in the web wrapper) and must never show `"Chain verified"` for fixture-backed audit trails.
 
@@ -31,7 +31,7 @@ Static JSON responses captured directly from the Lifelint FastAPI backend runnin
 - `patch-send-create.json` — `POST /api/patches/send` with `{"draftId": "d_129ab0ad3f"}` after merging `p_005` (`p_006`, `mail_schedule_send`, `policy.decision: "ask"`)
 - `patch-send-merge.json` — `POST /api/patches/p_006/merge` with `{"approvedActionIds": ["p_006_a_1"]}` (`status: "merged"`, `settle.scheduled` audit entry)
 - `settle-scheduled.json` — `GET /api/patches/p_006/settle` immediately after merge (`state: "scheduled"`, `windowSeconds: 20`, `remainingSeconds: 20`)
-- `settle-sent.json` — `GET /api/patches/p_006/settle` after advancing `LIFELINT_SETTLE_NOW` to `dueAt + 2s` (`state: "sent"`, `remainingSeconds: 0`)
+- `settle-sent.json` — `GET /api/patches/p_006/settle` after advancing `LIFELINT_FIXED_UTC_NOW` to `dueAt + 2s` (`state: "sent"`, `remainingSeconds: 0`)
 - `settle-cancel-conflict.json` — `POST /api/patches/p_006/revert` after settle expiry (`409` JSON `SETTLE_ALREADY_SENT`)
 - `settle-cancelled.json` — `GET /api/patches/p_006/settle` after merging and immediately reverting `p_006` inside the 20s settle window (`state: "cancelled"`, `remainingSeconds: 0`)
 
@@ -73,15 +73,15 @@ Execute these HTTP requests in order against `http://127.0.0.1:8019` and format 
    - `POST /api/patches/p_001/revert` -> `patch-revert.json`
    - `GET /api/audit` -> `audit.json`
    - `POST /api/dev/attack` -> `safety-check.json`
-11. Settle expiry & 409 conflict race (Flow A, fresh temporary `WORKSPACE_DB` and `LIFELINT_DB` with `DEMO_NOW=2026-12-01T09:00:00+05:30`, `SETTLE_SECONDS=20`, and `LIFELINT_SETTLE_NOW` unset initially):
+11. Settle expiry & 409 conflict race (Flow A, fresh temporary `WORKSPACE_DB` and `LIFELINT_DB` with `SANDBOX_NOW=2026-12-01T09:00:00+05:30`, `SETTLE_SECONDS=20`, and `LIFELINT_FIXED_UTC_NOW` unset initially):
    - Re-run `POST /api/seed/reset`, `POST /api/scan`, `POST /api/patches/plan`, and `POST /api/patches/p_005/merge` with `{"approvedActionIds": []}` (creates draft `d_129ab0ad3f`).
    - `POST /api/patches/send` with `{"draftId": "d_129ab0ad3f"}` -> `patch-send-create.json` (`p_006`).
    - `POST /api/patches/p_006/merge` with `{"approvedActionIds": ["p_006_a_1"]}` -> `patch-send-merge.json`.
    - Immediately `GET /api/patches/p_006/settle` -> `settle-scheduled.json` (`state: "scheduled"`, `windowSeconds: 20`).
-   - Stop uvicorn and start a fresh uvicorn process against the same temporary `WORKSPACE_DB` and `LIFELINT_DB` with `LIFELINT_SETTLE_NOW` set to `dueAt + 2s` (`2026-12-05T14:44:35.176348+00:00` in this capture):
+   - Stop uvicorn and start a fresh uvicorn process against the same temporary `WORKSPACE_DB` and `LIFELINT_DB` with `LIFELINT_FIXED_UTC_NOW` set to `dueAt + 2s` (`2026-12-05T14:44:35.176348+00:00` in this capture):
      - `GET /api/patches/p_006/settle` -> `settle-sent.json` (`state: "sent"`).
      - `POST /api/patches/p_006/revert` (`409`) -> `settle-cancel-conflict.json` (`SETTLE_ALREADY_SENT`).
-12. Settle cancel inside window (Flow B, fresh temporary `WORKSPACE_DB` and `LIFELINT_DB` with `DEMO_NOW=2026-12-01T09:00:00+05:30`, `SETTLE_SECONDS=20`, and `LIFELINT_SETTLE_NOW` unset):
+12. Settle cancel inside window (Flow B, fresh temporary `WORKSPACE_DB` and `LIFELINT_DB` with `SANDBOX_NOW=2026-12-01T09:00:00+05:30`, `SETTLE_SECONDS=20`, and `LIFELINT_FIXED_UTC_NOW` unset):
    - Re-run `POST /api/seed/reset`, `POST /api/scan`, `POST /api/patches/plan`, `POST /api/patches/p_005/merge` (`{"approvedActionIds": []}`), `POST /api/patches/send` (`{"draftId": "d_129ab0ad3f"}`), and `POST /api/patches/p_006/merge` (`{"approvedActionIds": ["p_006_a_1"]}`).
    - Inside the 20s settle window, run `POST /api/patches/p_006/revert` (`200`, `{"status": "reverted"}`), then:
      - `GET /api/patches/p_006/settle` -> `settle-cancelled.json` (`state: "cancelled"`).

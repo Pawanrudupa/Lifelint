@@ -127,7 +127,7 @@ Useful environment variables (see [`.env.example`](.env.example)):
 |---|---|---|
 | `LLM_MODE` | `mock` | `mock` (offline sandbox), `replay`, `record`, or `live` |
 | `MCP_TRANSPORT` | `stdio` | `stdio` (subprocess FastMCP servers) or `inproc` (faster local scans, same MCP protocol) |
-| `DEMO_NOW` | `2026-12-01T09:00:00+05:30` | Fixed sandbox clock for deterministic runs (renamed in Phase E) |
+| `SANDBOX_NOW` | `2026-12-01T09:00:00+05:30` | Fixed sandbox clock for deterministic runs (`DEMO_NOW` accepted as deprecated alias) |
 | `SETTLE_SECONDS` | `20` | Cancel window in seconds for outgoing mail |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | Backend base URL used by the web app |
 | `NEXT_PUBLIC_USE_FIXTURES` | `0` | Set `1` to run the web app purely against captured JSON fixtures |

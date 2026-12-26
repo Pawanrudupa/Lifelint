@@ -35,7 +35,8 @@ lifelint/
     app/
       main.py config.py deps.py clock.py
       models.py                  # pydantic mirrors of contracts/types.ts
-      db.py                      # sqlite helpers, migrations, snapshot/restore
+      db.py                      # sqlite helpers, snapshot/restore, delegates schema to migrations
+      migrations/                # versioned forward-only SQL/Python migrations (workspace + lifelint)
       seed/ seed.py demo_week.json extraction_fixtures.json
       llm/ provider.py mock.py claude.py cache.py prompts.py
       mcp_servers/ mail_server.py calendar_server.py
@@ -51,6 +52,25 @@ lifelint/
   apps/web/                      # Next.js app (see doc 04)
   evals/ run_evals.py naive_agent.py injection_suite.json extraction_set.json fault_injection_test.py
 ```
+
+## Clocks and time
+All application code reads time through the `Clock` protocol in `services/api/app/clock.py` (`SystemClock` and `FixedClock`), returning timezone-aware UTC datetimes. Direct wall-clock calls (`datetime.now`, `utcnow`, `date.today`, `time.time`) outside `clock.py` are forbidden by Ruff `DTZ` rules and an AST test guard.
+
+`deps.py` provides two named clocks:
+- **`system_clock`**: always real UTC time (`SystemClock`), used for settle windows, timeouts, migration timestamps/backups, and revert timestamps. Supports one test-only override env var: `LIFELINT_FIXED_UTC_NOW` (replaces `LIFELINT_SETTLE_NOW`).
+- **`scenario_clock`**: in sandbox mode, a `FixedClock` pinned to `SANDBOX_NOW` (default `2026-12-01T09:00:00+05:30`, normalized to UTC; `DEMO_NOW` is accepted as a deprecated alias that logs a warning once). In live mode (`LIFELINT_MODE=live`), uses `SystemClock`.
+
+| Audit events | Clock used |
+|---|---|
+| `seed.reset`, `scan.started`, `extractor.suspicious`, `extractor.rejected`, `violation.found`, `scan.finished`, `patches.planned`, `patches.replanned`, `patch.proposed`, `patch.verified`, `user.edit`, `user.approve`, `policy.allow`, `policy.ask`, `policy.deny` (including `/api/dev/attack`), `merge.started`, `merge.rejected`, `executor.start`, `executor.step`, `executor.fail` (merge), `executor.compensate` (merge rollback), `patch.merged`, `patch.failed`, `settings.changed` | `scenario_clock` |
+| `settle.scheduled`, `settle.sent`, `settle.cancelled`, `executor.compensate` (revert), `executor.fail` (revert), `patch.reverted` | `system_clock` |
+
+## Database migrations
+Schema and data changes live in `services/api/app/migrations/{workspace,lifelint}/` as numbered `.sql` or `.py` migrations tracked in a `schema_migrations(version, name, checksum, applied_at)` table per database:
+- Forward-only, one SQLite transaction per migration, verified at startup by SHA-256 checksum (an edited applied migration or a database newer than code refuses to start).
+- Before applying pending migrations to an existing database, the runner writes a consistent SQLite online backup (`<db>.pre-m<ver>-<ts>.bak`) and retains the last 3 backups.
+- Existing pre-runner databases without `schema_migrations` are stamped `001` only after their tables and columns match the expected baseline schema.
+- `audit_log` rows and payloads are never rewritten by migrations so the SHA-256 hash chain stays intact.
 
 ## Dependencies (ask before adding others)
 - API: fastapi, uvicorn[standard], pydantic>=2, python-dateutil, ortools, mcp (official Python SDK, FastMCP), anthropic, httpx, pytest, pytest-asyncio, ruff.

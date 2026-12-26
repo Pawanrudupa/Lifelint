@@ -1,5 +1,7 @@
 # Photo Credits
 
+The three landing photos are placeholders of unconfirmed origin. They will be replaced before v0.1.0 is tagged.
+
 Curated editorial craft photographs used on the Lifelint landing page. Source PNG/JPEG originals live in `apps/web/assets-src/photos/` and sized AVIF/WebP/JPEG variants are generated into `apps/web/public/images/` via `npm run photos`.
 
 | File name | Subject | Photographer / Source | URL | Licence |

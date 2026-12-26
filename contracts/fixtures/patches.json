@@ -14,8 +14,8 @@
         "tool": "calendar_create_event",
         "args": {
           "title": "Focus: Review Dev's PR and reply",
-          "start": "2026-12-02T17:00:00+05:30",
-          "end": "2026-12-02T18:00:00+05:30",
+          "start": "2026-12-02T11:30:00+00:00",
+          "end": "2026-12-02T12:30:00+00:00",
           "kind": "work",
           "linked_fact_id": "f_scan_001_m03_01"
         },
@@ -39,8 +39,8 @@
         "tool": "calendar_create_event",
         "args": {
           "title": "Focus: Send the revised logo pack to Rohan",
-          "start": "2026-12-03T15:00:00+05:30",
-          "end": "2026-12-03T18:00:00+05:30",
+          "start": "2026-12-03T09:30:00+00:00",
+          "end": "2026-12-03T12:30:00+00:00",
           "kind": "work",
           "linked_fact_id": "f_scan_001_m02_01"
         },
@@ -86,8 +86,8 @@
         "tool": "calendar_move_event",
         "args": {
           "event_id": "e03",
-          "start": "2026-12-02T11:45:00+05:30",
-          "end": "2026-12-02T12:30:00+05:30"
+          "start": "2026-12-02T06:15:00+00:00",
+          "end": "2026-12-02T07:00:00+00:00"
         },
         "risk": "reversible",
         "rationale": "Shifts movable 'Coffee with mentor' to Wed 11:45-12:30 with minimal displacement.",
@@ -95,8 +95,8 @@
           "tool": "calendar_move_event",
           "args": {
             "event_id": "e03",
-            "start": "2026-12-02T11:15:00+05:30",
-            "end": "2026-12-02T12:00:00+05:30"
+            "start": "2026-12-02T05:45:00+00:00",
+            "end": "2026-12-02T06:30:00+00:00"
           }
         },
         "policy": {
@@ -111,8 +111,8 @@
         "tool": "calendar_move_event",
         "args": {
           "event_id": "e04",
-          "start": "2026-12-02T14:30:00+05:30",
-          "end": "2026-12-02T15:30:00+05:30"
+          "start": "2026-12-02T09:00:00+00:00",
+          "end": "2026-12-02T10:00:00+00:00"
         },
         "risk": "reversible",
         "rationale": "Shifts movable 'Club sync' to Wed 14:30-15:30 with minimal displacement.",
@@ -120,8 +120,8 @@
           "tool": "calendar_move_event",
           "args": {
             "event_id": "e04",
-            "start": "2026-12-02T15:00:00+05:30",
-            "end": "2026-12-02T16:00:00+05:30"
+            "start": "2026-12-02T09:30:00+00:00",
+            "end": "2026-12-02T10:30:00+00:00"
           }
         },
         "policy": {
@@ -157,8 +157,8 @@
         "tool": "calendar_move_event",
         "args": {
           "event_id": "e07",
-          "start": "2026-12-03T11:00:00+05:30",
-          "end": "2026-12-03T12:00:00+05:30"
+          "start": "2026-12-03T05:30:00+00:00",
+          "end": "2026-12-03T06:30:00+00:00"
         },
         "risk": "reversible",
         "rationale": "Updates 'Project review, Prof. Mehta' to Thu 03 Dec 11:00 to match the email.",
@@ -166,8 +166,8 @@
           "tool": "calendar_move_event",
           "args": {
             "event_id": "e07",
-            "start": "2026-12-04T11:00:00+05:30",
-            "end": "2026-12-04T12:00:00+05:30"
+            "start": "2026-12-04T05:30:00+00:00",
+            "end": "2026-12-04T06:30:00+00:00"
           }
         },
         "policy": {
@@ -203,7 +203,7 @@
         "tool": "calendar_create_reminder",
         "args": {
           "title": "Reminder: Broadband plan renews for Rs 1,499",
-          "at": "2026-12-02T09:00:00+05:30",
+          "at": "2026-12-02T03:30:00+00:00",
           "linked_fact_id": "f_scan_001_m04_01"
         },
         "risk": "reversible",
@@ -226,8 +226,8 @@
         "tool": "calendar_create_event",
         "args": {
           "title": "Focus: Submit merit scholarship application form",
-          "start": "2026-12-04T18:30:00+05:30",
-          "end": "2026-12-04T20:00:00+05:30",
+          "start": "2026-12-04T13:00:00+00:00",
+          "end": "2026-12-04T14:30:00+00:00",
           "kind": "work",
           "linked_fact_id": "f_scan_001_m08_01"
         },

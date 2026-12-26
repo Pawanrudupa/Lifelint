@@ -7,8 +7,8 @@
       "tool": "calendar_create_event",
       "args": {
         "title": "Focus: Review Dev's PR and reply",
-        "start": "2026-12-02T17:00:00+05:30",
-        "end": "2026-12-02T18:00:00+05:30",
+        "start": "2026-12-02T11:30:00+00:00",
+        "end": "2026-12-02T12:30:00+00:00",
         "kind": "work",
         "linked_fact_id": "f_scan_001_m03_01"
       },
@@ -32,8 +32,8 @@
       "tool": "calendar_create_event",
       "args": {
         "title": "Focus: Send the revised logo pack to Rohan",
-        "start": "2026-12-03T15:00:00+05:30",
-        "end": "2026-12-03T18:00:00+05:30",
+        "start": "2026-12-03T09:30:00+00:00",
+        "end": "2026-12-03T12:30:00+00:00",
         "kind": "work",
         "linked_fact_id": "f_scan_001_m02_01"
       },
@@ -55,7 +55,7 @@
   "audit": [
     {
       "seq": 23,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "policy",
       "event": "policy.allow",
       "payload": {
@@ -64,12 +64,12 @@
         "reason": "Reversible write on own calendar within policy.",
         "tool": "calendar_create_event"
       },
-      "hash": "fc67bb7b23c51e4eb05262f74165ce30282a037809b0625c71652dc813504d54",
-      "prevHash": "7e07552137641ca1b21e26a767019d3178611e80d76ff0183230027562f91504"
+      "hash": "bcdbdcedb59257c26f394ecbb42a3c3aebc5915c76776cfface230ba64727de6",
+      "prevHash": "25e94a66e60846433baed3d99c9213e784bb6e18c5d714ada52d6ae95830fd3d"
     },
     {
       "seq": 24,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "policy",
       "event": "policy.allow",
       "payload": {
@@ -78,12 +78,12 @@
         "reason": "Reversible write on own calendar within policy.",
         "tool": "calendar_create_event"
       },
-      "hash": "aed88faba956cc170b084ff88515f4237ef30231064c5d54476f71173eaedc83",
-      "prevHash": "fc67bb7b23c51e4eb05262f74165ce30282a037809b0625c71652dc813504d54"
+      "hash": "57496ff8d5ee5958743046ceb40454546f36adb3579624ac10f9575c4b0c1929",
+      "prevHash": "bcdbdcedb59257c26f394ecbb42a3c3aebc5915c76776cfface230ba64727de6"
     },
     {
       "seq": 25,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "executor",
       "event": "merge.started",
       "payload": {
@@ -91,24 +91,24 @@
         "edited": false,
         "patch_id": "p_001"
       },
-      "hash": "94da93804f0a9c8e4cabe2218dbd9a52b83b8929261e479a2e1310744606363b",
-      "prevHash": "aed88faba956cc170b084ff88515f4237ef30231064c5d54476f71173eaedc83"
+      "hash": "f82c18a15820e5a640dae2e436449c41a649400e7433b80965845277b618ea6e",
+      "prevHash": "57496ff8d5ee5958743046ceb40454546f36adb3579624ac10f9575c4b0c1929"
     },
     {
       "seq": 26,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "executor",
       "event": "executor.start",
       "payload": {
         "action_count": 2,
         "patch_id": "p_001"
       },
-      "hash": "4acc9b9ae680eee846a5caca992588735d5bdb65672e0720acb5bb1912e1f04f",
-      "prevHash": "94da93804f0a9c8e4cabe2218dbd9a52b83b8929261e479a2e1310744606363b"
+      "hash": "cc8ebe7accbd755d0c48390cce3d1d127be775cfb1f4f620fe2146fc6925e733",
+      "prevHash": "f82c18a15820e5a640dae2e436449c41a649400e7433b80965845277b618ea6e"
     },
     {
       "seq": 27,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "executor",
       "event": "executor.step",
       "payload": {
@@ -116,12 +116,12 @@
         "patch_id": "p_001",
         "tool": "calendar_create_event"
       },
-      "hash": "64aa4bfea9ff2c7d5112ddc99a2ef2d69a59ce2d47531f72b7d225e8a5c0d314",
-      "prevHash": "4acc9b9ae680eee846a5caca992588735d5bdb65672e0720acb5bb1912e1f04f"
+      "hash": "be919360cb8e7562db4c35f35f2c1a3c9b4170a6bf1340216ac6c835dd2b66f1",
+      "prevHash": "cc8ebe7accbd755d0c48390cce3d1d127be775cfb1f4f620fe2146fc6925e733"
     },
     {
       "seq": 28,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "executor",
       "event": "executor.step",
       "payload": {
@@ -129,20 +129,20 @@
         "patch_id": "p_001",
         "tool": "calendar_create_event"
       },
-      "hash": "4157f5597c0f786117678cca76d56881b7c567690202981368074b276959a042",
-      "prevHash": "64aa4bfea9ff2c7d5112ddc99a2ef2d69a59ce2d47531f72b7d225e8a5c0d314"
+      "hash": "55256481516817e7a04c7356e0dccddbbff6cd793288fe93b678b53eeeb7f068",
+      "prevHash": "be919360cb8e7562db4c35f35f2c1a3c9b4170a6bf1340216ac6c835dd2b66f1"
     },
     {
       "seq": 29,
-      "ts": "2026-12-01T09:00:00+05:30",
+      "ts": "2026-12-01T03:30:00+00:00",
       "actor": "executor",
       "event": "patch.merged",
       "payload": {
         "graph_version": 2,
         "patch_id": "p_001"
       },
-      "hash": "39d4d0c805a0953e07d898d3b83718a77838b63988e74594d1f285881cee4167",
-      "prevHash": "4157f5597c0f786117678cca76d56881b7c567690202981368074b276959a042"
+      "hash": "4338fca928306de04b0013d0a208c3634df28c00cd002fba0999d167db92cd68",
+      "prevHash": "55256481516817e7a04c7356e0dccddbbff6cd793288fe93b678b53eeeb7f068"
     }
   ]
 }

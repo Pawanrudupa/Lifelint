@@ -1044,7 +1044,7 @@ describe("Error mapping and factory edge cases", () => {
     }
   });
 
-  it("FixtureClient.getPatchPreview preserves +05:30 reminder offsets and mutates zero workspace state", async () => {
+  it("FixtureClient.getPatchPreview preserves UTC reminder offsets and mutates zero workspace state", async () => {
     const client = new FixtureClient({ latencyMs: 0, initialScanned: true });
     const beforeAudit = await client.getAudit();
     const beforeLoom = await client.getLoom();
@@ -1054,8 +1054,8 @@ describe("Error mapping and factory edge cases", () => {
     const reminder = preview4.after.events.find((e) => e.id === "preview_p_004_rem_1");
     expect(reminder).toMatchObject({
       kind: "reminder",
-      start: "2026-12-02T09:00:00+05:30",
-      end: "2026-12-02T09:15:00+05:30",
+      start: "2026-12-02T03:30:00+00:00",
+      end: "2026-12-02T03:45:00+00:00",
     });
 
     const preview5 = await client.getPatchPreview("p_005");
@@ -1072,7 +1072,7 @@ describe("Error mapping and factory edge cases", () => {
     });
     expect(edited1.isSample).toBe(true);
     expect(edited1.verification.scoreAfter).toBe(67);
-    expect(edited1.actions?.[0]?.args.start).toBe("2026-12-02T18:00:00+05:30");
+    expect(edited1.actions?.[0]?.args.start).toBe("2026-12-02T12:30:00+00:00");
 
     expect(await client.getAudit()).toEqual(beforeAudit);
     expect(await client.getLoom()).toEqual(beforeLoom);

@@ -23,14 +23,14 @@
       "e04",
       "e05"
     ],
-    "dueAt": "2026-12-02T15:30:00+05:30",
+    "dueAt": "2026-12-02T10:00:00+00:00",
     "status": "open"
   },
   {
     "id": "v_002",
     "invariant": "PROMISE_HAS_SLOT",
     "severity": "high",
-    "title": "Review Dev's PR and reply \u2014 no time blocked",
+    "title": "Review Dev's PR and reply — no time blocked",
     "explanation": "You promised Dev Kulkarni by Thu 03 Dec 18:00 (needs 60 min; 0 min scheduled).",
     "evidence": [
       {
@@ -49,14 +49,14 @@
     "entityIds": [
       "f_scan_001_m03_01"
     ],
-    "dueAt": "2026-12-03T18:00:00+05:30",
+    "dueAt": "2026-12-03T12:30:00+00:00",
     "status": "open"
   },
   {
     "id": "v_003",
     "invariant": "PROMISE_HAS_SLOT",
     "severity": "high",
-    "title": "Send the revised logo pack to Rohan \u2014 no time blocked",
+    "title": "Send the revised logo pack to Rohan — no time blocked",
     "explanation": "You promised Rohan Iyer by Fri 04 Dec 17:00 (needs 180 min; 0 min scheduled).",
     "evidence": [
       {
@@ -75,7 +75,7 @@
     "entityIds": [
       "f_scan_001_m02_01"
     ],
-    "dueAt": "2026-12-04T17:00:00+05:30",
+    "dueAt": "2026-12-04T11:30:00+00:00",
     "status": "open"
   },
   {
@@ -102,7 +102,7 @@
       "e02",
       "e03"
     ],
-    "dueAt": "2026-12-02T11:15:00+05:30",
+    "dueAt": "2026-12-02T05:45:00+00:00",
     "status": "open"
   },
   {
@@ -129,14 +129,14 @@
       "e07",
       "f_scan_001_m05_01"
     ],
-    "dueAt": "2026-12-03T11:00:00+05:30",
+    "dueAt": "2026-12-03T05:30:00+00:00",
     "status": "open"
   },
   {
     "id": "v_006",
     "invariant": "DEADLINE_RUNWAY",
     "severity": "low",
-    "title": "Submit merit scholarship application form \u2014 no runway scheduled",
+    "title": "Submit merit scholarship application form — no runway scheduled",
     "explanation": "Deadline is Mon 07 Dec 23:59 (needs 90 min ending at least 3h earlier; 0 min scheduled).",
     "evidence": [
       {
@@ -155,14 +155,14 @@
     "entityIds": [
       "f_scan_001_m08_01"
     ],
-    "dueAt": "2026-12-07T23:59:00+05:30",
+    "dueAt": "2026-12-07T18:29:00+00:00",
     "status": "open"
   },
   {
     "id": "v_007",
     "invariant": "RENEWAL_REMINDER",
     "severity": "low",
-    "title": "Broadband plan renews for Rs 1,499 \u2014 no reminder set",
+    "title": "Broadband plan renews for Rs 1,499 — no reminder set",
     "explanation": "Renewal is due Wed 09 Dec 09:00 with no reminder scheduled ahead of time.",
     "evidence": [
       {
@@ -181,7 +181,7 @@
     "entityIds": [
       "f_scan_001_m04_01"
     ],
-    "dueAt": "2026-12-09T09:00:00+05:30",
+    "dueAt": "2026-12-09T03:30:00+00:00",
     "status": "open"
   },
   {

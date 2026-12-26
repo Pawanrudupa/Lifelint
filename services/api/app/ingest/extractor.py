@@ -11,6 +11,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from app.clock import to_utc_iso
 from app.db import connect, init_lifelint_db
 from app.llm.provider import LLMProvider
 from app.models import ExtractedFact, ExtractionResult
@@ -261,10 +262,10 @@ def _persist_message_facts(
                     fact.owner,
                     counterparty_id,
                     fact.text,
-                    fact.due_at,
+                    to_utc_iso(fact.due_at) if fact.due_at else None,
                     fact.effort_min,
                     fact.event_ref,
-                    fact.new_start,
+                    to_utc_iso(fact.new_start) if fact.new_start else None,
                     fact.amount_inr,
                     msg_id,
                     fact.quote,

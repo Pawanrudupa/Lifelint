@@ -288,9 +288,9 @@ def test_preview_endpoint_is_read_only_and_projects_independent_shadow_world(
     }
     before_e07 = next(ev for ev in p3["before"]["events"] if ev["id"] == "e07")
     after_e07 = next(ev for ev in p3["after"]["events"] if ev["id"] == "e07")
-    assert before_e07["start"] == "2026-12-04T11:00:00+05:30"
-    assert after_e07["start"] == "2026-12-03T11:00:00+05:30"
-    assert after_e07["end"] == "2026-12-03T12:00:00+05:30"
+    assert before_e07["start"] == "2026-12-04T05:30:00+00:00"
+    assert after_e07["start"] == "2026-12-03T05:30:00+00:00"
+    assert after_e07["end"] == "2026-12-03T06:30:00+00:00"
 
     # p_004 and p_005 projections
     p4 = previews["p_004"]

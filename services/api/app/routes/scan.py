@@ -7,6 +7,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
+from app.clock import Clock, get_scenario_clock
 from app.config import Settings, get_settings
 from app.db import bump_graph_version, connect, init_all_dbs
 from app.deps import get_llm_provider, get_mcp_gateway
@@ -20,6 +21,7 @@ from app.settings_store import get_user_settings
 
 router = APIRouter(prefix="/api", tags=["scan"])
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+ScenarioClockDep = Annotated[Clock, Depends(get_scenario_clock)]
 
 SANDBOX_EMPTY_MESSAGE = "The sandbox is empty. Load the sample week first."
 
@@ -33,18 +35,19 @@ class SandboxEmptyError(RuntimeError):
 
 
 @router.post("/seed/reset", response_model=SeedResetResponse)
-def seed_reset(settings: SettingsDep) -> SeedResetResponse:
-    """Reset workspace.db and lifelint.db to the deterministic demo week."""
-    now_iso = reset_seed(settings.workspace_db, settings.lifelint_db, settings.demo_now)
+def seed_reset(settings: SettingsDep, scenario_clock: ScenarioClockDep) -> SeedResetResponse:
+    """Reset workspace.db and lifelint.db to the deterministic sandbox week."""
+    now_iso = reset_seed(settings.workspace_db, settings.lifelint_db, scenario_clock.now_utc_iso())
     return SeedResetResponse(ok=True, now=now_iso)
 
 
 @router.post("/scan", response_model=ScanResponse)
-async def run_scan(settings: SettingsDep) -> ScanResponse:
+async def run_scan(settings: SettingsDep, scenario_clock: ScenarioClockDep) -> ScanResponse:
     """Read mail and calendar via MCP, extract facts, build graph, and run invariants."""
     init_all_dbs(settings.workspace_db, settings.lifelint_db)
+    now_iso = scenario_clock.now_utc_iso()
 
-    gateway = get_mcp_gateway(settings)
+    gateway = get_mcp_gateway(settings, scenario_clock=scenario_clock)
     messages = await gateway.list_messages(limit=200)
     events = await gateway.list_events()
     if not messages and not events:
@@ -61,23 +64,23 @@ async def run_scan(settings: SettingsDep) -> ScanResponse:
         actor="system",
         event="scan.started",
         payload={"scan_id": scan_id, "graph_version": next_gv},
-        ts=settings.demo_now,
+        ts=now_iso,
     )
 
-    llm = get_llm_provider(settings)
+    llm = get_llm_provider(settings, scenario_clock=scenario_clock)
 
     summary = ingest_messages(
         messages=messages,
         llm=llm,
         lifelint_db=settings.lifelint_db,
         scan_id=scan_id,
-        now_iso=settings.demo_now,
+        now_iso=now_iso,
     )
 
     with connect(settings.lifelint_db) as conn:
         conn.execute(
             "INSERT INTO scans (id, started_at, finished_at, graph_version) VALUES (?, ?, ?, ?)",
-            (scan_id, settings.demo_now, settings.demo_now, next_gv),
+            (scan_id, now_iso, now_iso, next_gv),
         )
 
     world = build_graph(
@@ -85,7 +88,7 @@ async def run_scan(settings: SettingsDep) -> ScanResponse:
         lifelint_db=settings.lifelint_db,
         scan_id=scan_id,
         graph_version=next_gv,
-        now_iso=settings.demo_now,
+        now_iso=now_iso,
         raw_events=events,
         raw_messages=messages,
     )
@@ -131,7 +134,7 @@ async def run_scan(settings: SettingsDep) -> ScanResponse:
                 "severity": v.severity,
                 "scan_id": scan_id,
             },
-            ts=settings.demo_now,
+            ts=now_iso,
         )
 
     audit.append(
@@ -147,7 +150,7 @@ async def run_scan(settings: SettingsDep) -> ScanResponse:
             "violations_count": len(violations),
             "score": score,
         },
-        ts=settings.demo_now,
+        ts=now_iso,
     )
 
     return ScanResponse(

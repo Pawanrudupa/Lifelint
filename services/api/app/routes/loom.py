@@ -7,6 +7,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
+from app.clock import Clock, get_scenario_clock
 from app.config import Settings, get_settings
 from app.deps import get_mcp_gateway
 from app.graph.queries import (
@@ -29,24 +30,27 @@ from app.settings_store import get_user_settings
 
 router = APIRouter(prefix="/api", tags=["loom"])
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+ScenarioClockDep = Annotated[Clock, Depends(get_scenario_clock)]
 
 
 @router.get("/loom", response_model=LoomResponse)
 async def get_loom(
     settings: SettingsDep,
+    scenario_clock: ScenarioClockDep,
     from_iso: str | None = Query(default=None, alias="from"),
     to_iso: str | None = Query(default=None, alias="to"),
 ) -> LoomResponse:
     """Return events, commitments, open/resolved violations, and live score."""
+    now_iso = scenario_clock.now_utc_iso()
     user_settings = get_user_settings(
         settings.lifelint_db,
         fallback_focus_floor=settings.focus_floor_enabled,
     )
-    gateway = get_mcp_gateway(settings)
+    gateway = get_mcp_gateway(settings, scenario_clock=scenario_clock)
     world = await load_world_snapshot(
         workspace_db=settings.workspace_db,
         lifelint_db=settings.lifelint_db,
-        now_iso=settings.demo_now,
+        now_iso=now_iso,
         gateway=gateway,
     )
 
@@ -65,12 +69,20 @@ async def get_loom(
                 movable=bool(ev.get("movable", False)),
                 kind=ev["kind"],
                 linked_fact_id=ev.get("linked_fact_id"),
+                calendar_id=str(ev.get("calendar_id") or "primary"),
+                status=ev.get("status") or "confirmed",
+                transparency=ev.get("transparency") or "opaque",
+                all_day=bool(ev.get("all_day", False)),
+                series_id=ev.get("series_id"),
+                organizer=ev.get("organizer"),
+                attendee_responses=dict(ev.get("attendee_responses") or {}),
+                etag=ev.get("etag"),
             )
             for ev in raw_events
         ]
         return LoomResponse(
-            now=settings.demo_now,
-            days=week_days_for(settings.demo_now, tz_name=user_settings.timezone),
+            now=now_iso,
+            days=week_days_for(now_iso, tz_name=user_settings.timezone),
             events=cal_events,
             commitments=[],
             violations=[],
@@ -89,8 +101,8 @@ async def get_loom(
     score = compute_score(violations, open_only=True)
 
     return LoomResponse(
-        now=settings.demo_now,
-        days=week_days_for(settings.demo_now, tz_name=user_settings.timezone),
+        now=now_iso,
+        days=week_days_for(now_iso, tz_name=user_settings.timezone),
         events=to_cal_events(events),
         commitments=to_commitments(world.facts),
         violations=violations,

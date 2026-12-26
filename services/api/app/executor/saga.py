@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, cast
 from weakref import WeakKeyDictionary
 
-from app.clock import Clock, get_settle_clock
+from app.clock import Clock, get_system_clock, to_utc_iso
 from app.db import bump_graph_version, connect, get_graph_version
 from app.executor.guard import issue_write_token
 from app.executor.settle import finalize_due_sends
@@ -203,8 +203,8 @@ class SagaExecutor:
         self._workspace_db = workspace_db
         self._lifelint_db = lifelint_db
         self._gateway = gateway
-        self._now_iso = now_iso
-        self._settle_clock = settle_clock if settle_clock is not None else get_settle_clock()
+        self._now_iso = to_utc_iso(now_iso)
+        self._settle_clock = settle_clock if settle_clock is not None else get_system_clock()
         self._daily_write_budget = daily_write_budget
         self._include_focus_floor = include_focus_floor
         self._token = issue_write_token("saga_executor")

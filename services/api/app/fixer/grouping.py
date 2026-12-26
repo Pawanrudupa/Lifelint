@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import copy
 import json
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from app.clock import to_utc_iso
 from app.db import connect, init_lifelint_db
 from app.fixer.drafts import build_structured_draft, draft_topic_from_fact
 from app.fixer.shadow import map_violations_to_persisted_ids, verify_actions
@@ -108,10 +109,11 @@ def _plan_commitments_group(
     )
 
     actions: list[PatchAction] = []
+    tz = user_settings.zone_info()
     if solved.feasible:
         for idx, block in enumerate(solved.new_blocks, start=1):
-            start_dt = datetime.fromisoformat(block.start)
-            end_dt = datetime.fromisoformat(block.end)
+            start_dt = datetime.fromisoformat(block.start).astimezone(tz)
+            end_dt = datetime.fromisoformat(block.end).astimezone(tz)
             dur_h = (end_dt - start_dt).total_seconds() / 3600.0
             actions.append(
                 _build_policy_action(
@@ -208,9 +210,10 @@ def _plan_calendar_collisions_group(
             user_settings=user_settings,
         )
         if solved.feasible:
+            tz = user_settings.zone_info()
             for mv in solved.moved_events:
-                new_s = datetime.fromisoformat(mv.new_start)
-                new_e = datetime.fromisoformat(mv.new_end)
+                new_s = datetime.fromisoformat(mv.new_start).astimezone(tz)
+                new_e = datetime.fromisoformat(mv.new_end).astimezone(tz)
                 actions.append(
                     _build_policy_action(
                         action_id=f"a_{seq}",
@@ -287,9 +290,11 @@ def _plan_date_disagreement_group(
     *,
     violations: list[Violation],
     world: WorldSnapshot,
+    user_settings: UserSettings,
 ) -> list[PatchAction]:
     ev_map = _event_by_id(world)
     fact_map = _fact_by_id(world)
+    tz = user_settings.zone_info()
     actions: list[PatchAction] = []
 
     for idx, v in enumerate(violations, start=1):
@@ -298,8 +303,9 @@ def _plan_date_disagreement_group(
         if ev is None or fact is None or not fact.new_start:
             continue
         dur = datetime.fromisoformat(ev.end) - datetime.fromisoformat(ev.start)
-        new_start_dt = datetime.fromisoformat(fact.new_start)
+        new_start_dt = datetime.fromisoformat(fact.new_start).astimezone(UTC)
         new_end_dt = new_start_dt + dur
+        new_start_local = new_start_dt.astimezone(tz)
         actions.append(
             _build_policy_action(
                 action_id=f"a_{idx}",
@@ -312,7 +318,7 @@ def _plan_date_disagreement_group(
                 },
                 risk="reversible",
                 rationale=(
-                    f"Updates '{ev.title}' to {new_start_dt.strftime('%a %d %b %H:%M')} "
+                    f"Updates '{ev.title}' to {new_start_local.strftime('%a %d %b %H:%M')} "
                     "to match the email."
                 ),
                 compensation=CompensationRef(
@@ -373,7 +379,7 @@ def _plan_renewal_and_deadline_group(
                 tool="calendar_create_reminder",
                 args={
                     "title": f"Reminder: {fact.text[:48]}",
-                    "at": target_dt.isoformat(),
+                    "at": target_dt.astimezone(UTC).isoformat(),
                     "linked_fact_id": fact.id,
                 },
                 risk="reversible",
@@ -460,7 +466,7 @@ def _reserved_date_changes(
         fact = next((fact_map[fid] for fid in v.entity_ids if fid in fact_map), None)
         if ev and fact and fact.new_start:
             dur = datetime.fromisoformat(ev.end) - datetime.fromisoformat(ev.start)
-            new_s = datetime.fromisoformat(fact.new_start)
+            new_s = datetime.fromisoformat(fact.new_start).astimezone(UTC)
             reserved.append(
                 ReservedInterval(
                     start=new_s.isoformat(),
@@ -583,6 +589,7 @@ def _plan_group(
         return _plan_date_disagreement_group(
             violations=group_violations,
             world=world,
+            user_settings=user_settings,
         )
     if kind == "runway":
         return _plan_renewal_and_deadline_group(
@@ -772,7 +779,7 @@ def _persist_patches(
                     cs.status,
                     cs.graph_version,
                     json.dumps(cs.verification.model_dump(by_alias=True)),
-                    now_iso,
+                    to_utc_iso(now_iso),
                 ),
             )
             for act in cs.actions:

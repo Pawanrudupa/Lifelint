@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import sqlite3
 
+from app.clock import Clock, get_scenario_clock
 from app.config import Settings
 from app.db import connect, init_lifelint_db
 from app.fixer.shadow import map_violations_to_persisted_ids, verify_actions_detailed
@@ -51,21 +52,24 @@ async def create_send_patch(
     settings: Settings,
     *,
     gateway: McpGateway | None = None,
+    scenario_clock: Clock | None = None,
 ) -> ChangeSet:
     """Validate draft/recipient/sends state and create a proposed mail_schedule_send ChangeSet."""
+    active_scenario_clock = scenario_clock or get_scenario_clock(settings)
+    now_iso = active_scenario_clock.now_utc_iso()
     active_gateway = (
         gateway
         if gateway is not None
         else McpGateway(
             workspace_db=settings.workspace_db,
-            now_iso=settings.demo_now,
+            now_iso=now_iso,
             transport=settings.mcp_transport,
         )
     )
     world = await load_world_snapshot(
         workspace_db=settings.workspace_db,
         lifelint_db=settings.lifelint_db,
-        now_iso=settings.demo_now,
+        now_iso=now_iso,
         gateway=active_gateway,
     )
     if world is None:

@@ -9,7 +9,7 @@ line-length = 100
 src = ["app", "tests"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "B", "UP"]
+select = ["E", "F", "I", "B", "UP", "DTZ"]
 
 [tool.ruff.format]
 quote-style = "double"

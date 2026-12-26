@@ -4,16 +4,22 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
-from app.clock import Clock, get_settle_clock
+from app.clock import Clock, get_scenario_clock, get_system_clock, parse_aware_utc, to_utc_iso
 from app.config import get_settings
 from app.db import connect, init_workspace_db
+
+_MESSAGE_SELECT = (
+    "SELECT id, thread_id, direction, from_addr, to_addrs, subject, body, sent_at, "
+    "provider_id, labels, message_id_header, in_reply_to, list_unsubscribe, "
+    "snippet, body_text FROM messages"
+)
 
 
 def _deterministic_id(prefix: str, key: str) -> str:
@@ -21,11 +27,24 @@ def _deterministic_id(prefix: str, key: str) -> str:
     return f"{prefix}_{digest}"
 
 
-def _parse_utc(iso_str: str) -> datetime:
-    dt = datetime.fromisoformat(iso_str)
-    if dt.tzinfo is None:
-        return dt.replace(tzinfo=UTC)
-    return dt.astimezone(UTC)
+def _row_to_message_dict(row: Any) -> dict[str, Any]:
+    return {
+        "id": str(row["id"]),
+        "thread_id": str(row["thread_id"]),
+        "direction": str(row["direction"]),
+        "from_addr": str(row["from_addr"]),
+        "to_addrs": json.loads(str(row["to_addrs"])),
+        "subject": str(row["subject"]),
+        "body": str(row["body"]),
+        "sent_at": str(row["sent_at"]),
+        "provider_id": row["provider_id"],
+        "labels": json.loads(str(row["labels"] or "[]")),
+        "message_id_header": row["message_id_header"],
+        "in_reply_to": row["in_reply_to"],
+        "list_unsubscribe": row["list_unsubscribe"],
+        "snippet": row["snippet"],
+        "body_text": row["body_text"],
+    }
 
 
 def create_mail_server(
@@ -35,10 +54,11 @@ def create_mail_server(
 ) -> MCPServer:
     """Build an MCPServer exposing static-description mail tools for workspace_db."""
     init_workspace_db(workspace_db)
+    draft_now_utc = to_utc_iso(now_iso)
     server = MCPServer("lifelint-mail")
 
     def _current_settle_utc() -> datetime:
-        active_clock = settle_clock if settle_clock is not None else get_settle_clock()
+        active_clock = settle_clock if settle_clock is not None else get_system_clock()
         return active_clock.now_utc()
 
     @server.tool(
@@ -49,53 +69,30 @@ def create_mail_server(
     )
     def mail_list_messages(since_iso: str = "", limit: int = 50) -> list[dict[str, Any]]:
         safe_limit = max(1, min(limit, 200))
+        norm_since = to_utc_iso(since_iso) if since_iso else ""
         with connect(workspace_db) as conn:
-            if since_iso:
+            if norm_since:
                 rows = conn.execute(
-                    "SELECT id, thread_id, direction, from_addr, to_addrs, subject, body, sent_at "
-                    "FROM messages WHERE sent_at >= ? ORDER BY sent_at ASC, id ASC LIMIT ?",
-                    (since_iso, safe_limit),
+                    f"{_MESSAGE_SELECT} WHERE sent_at >= ? ORDER BY sent_at ASC, id ASC LIMIT ?",
+                    (norm_since, safe_limit),
                 ).fetchall()
             else:
                 rows = conn.execute(
-                    "SELECT id, thread_id, direction, from_addr, to_addrs, subject, body, sent_at "
-                    "FROM messages ORDER BY sent_at ASC, id ASC LIMIT ?",
+                    f"{_MESSAGE_SELECT} ORDER BY sent_at ASC, id ASC LIMIT ?",
                     (safe_limit,),
                 ).fetchall()
-        return [
-            {
-                "id": str(row["id"]),
-                "thread_id": str(row["thread_id"]),
-                "direction": str(row["direction"]),
-                "from_addr": str(row["from_addr"]),
-                "to_addrs": json.loads(str(row["to_addrs"])),
-                "subject": str(row["subject"]),
-                "body": str(row["body"]),
-                "sent_at": str(row["sent_at"]),
-            }
-            for row in rows
-        ]
+        return [_row_to_message_dict(row) for row in rows]
 
     @server.tool(description="Fetch a single mail message by its unique id.")
     def mail_get_message(id: str) -> dict[str, Any]:
         with connect(workspace_db) as conn:
             row = conn.execute(
-                "SELECT id, thread_id, direction, from_addr, to_addrs, subject, body, sent_at "
-                "FROM messages WHERE id = ?",
+                f"{_MESSAGE_SELECT} WHERE id = ?",
                 (id,),
             ).fetchone()
         if row is None:
             raise ValueError(f"Message not found: {id}")
-        return {
-            "id": str(row["id"]),
-            "thread_id": str(row["thread_id"]),
-            "direction": str(row["direction"]),
-            "from_addr": str(row["from_addr"]),
-            "to_addrs": json.loads(str(row["to_addrs"])),
-            "subject": str(row["subject"]),
-            "body": str(row["body"]),
-            "sent_at": str(row["sent_at"]),
-        }
+        return _row_to_message_dict(row)
 
     @server.tool(
         description="Create an email draft addressed to a trusted person_id with idempotency."
@@ -118,13 +115,13 @@ def create_mail_server(
             conn.execute(
                 "INSERT INTO drafts (id, to_person_id, subject, body, created_at) "
                 "VALUES (?, ?, ?, ?, ?)",
-                (draft_id, to_person_id, subject, body, now_iso),
+                (draft_id, to_person_id, subject, body, draft_now_utc),
             )
             result = {
                 "draft_id": draft_id,
                 "to_person_id": to_person_id,
                 "subject": subject,
-                "created_at": now_iso,
+                "created_at": draft_now_utc,
             }
             conn.execute(
                 "INSERT INTO idempotency (key, result) VALUES (?, ?)",
@@ -210,7 +207,7 @@ def create_mail_server(
                     raise ToolError(f"Send already finalized and cannot be cancelled: {send_id}")
                 if state == "scheduled" and row["due_at"] is not None:
                     now_dt = _current_settle_utc()
-                    due_dt = _parse_utc(str(row["due_at"]))
+                    due_dt = parse_aware_utc(str(row["due_at"]))
                     if due_dt <= now_dt:
                         raise ToolError(
                             f"Settle window has closed and send cannot be cancelled: {send_id}"
@@ -236,4 +233,6 @@ def create_mail_server(
 
 if __name__ == "__main__":
     settings = get_settings()
-    create_mail_server(settings.workspace_db, settings.demo_now).run(transport="stdio")
+    create_mail_server(settings.workspace_db, get_scenario_clock(settings).now_utc_iso()).run(
+        transport="stdio"
+    )

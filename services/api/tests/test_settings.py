@@ -36,7 +36,7 @@ def _make_app_settings(tmp_path: Path) -> Settings:
         llm_model_drafter="claude-sonnet-5-5",
         llm_model_extractor="claude-haiku-5-5",
         mcp_transport="inproc",
-        demo_now="2026-12-01T09:00:00+05:30",
+        sandbox_now="2026-12-01T03:30:00+00:00",
         settle_seconds=20,
         daily_write_budget=12,
         workspace_db=tmp_path / "workspace.db",

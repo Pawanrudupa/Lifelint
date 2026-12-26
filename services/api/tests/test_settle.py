@@ -18,6 +18,7 @@ from app.mcp_gateway import McpGateway, UnauthorizedWriteError
 from app.safety import audit
 from fastapi.testclient import TestClient
 
+SANDBOX_NOW_UTC = "2026-12-01T03:30:00+00:00"
 DEMO_NOW = "2026-12-01T09:00:00+05:30"
 SETTLE_STATUS_KEYS = {
     "sendId",
@@ -97,8 +98,8 @@ def _attach_settle_clock(app: Any, initial: str) -> Callable[[str], None]:
 def test_utc_clock_abstraction_and_env_override(monkeypatch: pytest.MonkeyPatch) -> None:
     from app.clock import Clock, FixedClock, SystemClock, get_settle_clock, utc_now_iso
 
-    monkeypatch.setenv("DEMO_NOW", DEMO_NOW)
-    monkeypatch.delenv("LIFELINT_SETTLE_NOW", raising=False)
+    monkeypatch.setenv("SANDBOX_NOW", DEMO_NOW)
+    monkeypatch.delenv("LIFELINT_FIXED_UTC_NOW", raising=False)
 
     before_utc = datetime.now(UTC)
     sys_clock = SystemClock()
@@ -115,15 +116,15 @@ def test_utc_clock_abstraction_and_env_override(monkeypatch: pytest.MonkeyPatch)
     assert abs((_parse_utc(sys_clock.now_utc_iso()) - now_dt).total_seconds()) <= 2
 
     # Empty env value falls back to real wall UTC.
-    monkeypatch.setenv("LIFELINT_SETTLE_NOW", "")
+    monkeypatch.setenv("LIFELINT_FIXED_UTC_NOW", "")
     assert (
         before_utc - timedelta(seconds=5)
         <= SystemClock().now_utc()
         <= datetime.now(UTC) + timedelta(seconds=5)
     )
 
-    # Non-empty LIFELINT_SETTLE_NOW overrides SystemClock and utc_now_iso cleanly.
-    monkeypatch.setenv("LIFELINT_SETTLE_NOW", "2030-06-15T14:30:00Z")
+    # Non-empty LIFELINT_FIXED_UTC_NOW overrides SystemClock and utc_now_iso cleanly.
+    monkeypatch.setenv("LIFELINT_FIXED_UTC_NOW", "2030-06-15T14:30:00Z")
     expected_utc = datetime(2030, 6, 15, 14, 30, tzinfo=UTC)
     assert SystemClock().now_utc() == expected_utc
     assert _parse_utc(utc_now_iso()) == expected_utc
@@ -218,7 +219,7 @@ def test_create_send_patch_contract_and_rejections(
             assert workspace_state_hash(workspace_db) == hash_with_bad_drafts
 
     # Merge the valid send patch -> draft now has a 'scheduled' send -> duplicate /send returns 409.
-    monkeypatch.setenv("LIFELINT_SETTLE_NOW", "2030-05-01T10:00:00+00:00")
+    monkeypatch.setenv("LIFELINT_FIXED_UTC_NOW", "2030-05-01T10:00:00+00:00")
     merged = client.post(
         f"/api/patches/{send_patch_id}/merge",
         json={"approvedActionIds": [action["id"]]},
@@ -233,7 +234,7 @@ def test_create_send_patch_contract_and_rejections(
         assert workspace_state_hash(workspace_db) == scheduled_hash
 
         # Finalize send past settle window -> draft has a 'sent' send -> /send still returns 409.
-        monkeypatch.setenv("LIFELINT_SETTLE_NOW", "2030-05-01T10:01:00+00:00")
+        monkeypatch.setenv("LIFELINT_FIXED_UTC_NOW", "2030-05-01T10:01:00+00:00")
         settled = client.get(f"/api/patches/{send_patch_id}/settle")
         assert settled.status_code == 200
         assert settled.json()[0]["state"] == "sent"
@@ -250,13 +251,13 @@ def test_send_merge_requires_approval_and_uses_real_utc_clock_independent_of_dem
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     workspace_db, _ = isolated_env
-    monkeypatch.delenv("LIFELINT_SETTLE_NOW", raising=False)
+    monkeypatch.delenv("LIFELINT_FIXED_UTC_NOW", raising=False)
     monkeypatch.setenv("SETTLE_SECONDS", "30")
     get_settings.cache_clear()
 
     client = TestClient(create_app())
     draft_id = _create_neha_draft(client)
-    assert client.get("/api/loom").json()["now"] == DEMO_NOW
+    assert client.get("/api/loom").json()["now"] == SANDBOX_NOW_UTC
 
     send_patch = _create_send_patch(client, draft_id)
     send_patch_id = send_patch["id"]
@@ -303,7 +304,7 @@ def test_send_merge_requires_approval_and_uses_real_utc_clock_independent_of_dem
     assert before_utc - timedelta(seconds=5) <= scheduled_dt <= after_utc + timedelta(seconds=5)
     assert before_utc - timedelta(seconds=5) <= server_dt <= after_utc + timedelta(seconds=5)
     assert abs((scheduled_dt - datetime.fromisoformat(DEMO_NOW)).total_seconds()) > 60
-    assert client.get("/api/loom").json()["now"] == DEMO_NOW
+    assert client.get("/api/loom").json()["now"] == SANDBOX_NOW_UTC
 
     # Non-send merged patch still returns [] for /settle (replan after graphVersion bump).
     replan_res = client.post("/api/patches/replan")
@@ -321,7 +322,7 @@ def test_settle_countdown_and_finalization_via_dependency_override(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     workspace_db, lifelint_db = isolated_env
-    monkeypatch.delenv("LIFELINT_SETTLE_NOW", raising=False)
+    monkeypatch.delenv("LIFELINT_FIXED_UTC_NOW", raising=False)
     app = create_app()
     set_time = _attach_settle_clock(app, "2030-07-01T12:00:00+00:00")
     client = TestClient(app)
@@ -392,7 +393,7 @@ def test_cancel_inside_window_reverts_patch_preserves_draft_and_allows_reschedul
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     workspace_db, lifelint_db = isolated_env
-    monkeypatch.delenv("LIFELINT_SETTLE_NOW", raising=False)
+    monkeypatch.delenv("LIFELINT_FIXED_UTC_NOW", raising=False)
     app = create_app()
     set_time = _attach_settle_clock(app, "2030-08-01T09:00:00+00:00")
     client = TestClient(app)
@@ -484,7 +485,7 @@ def test_cancel_after_window_finalizes_returns_409_already_sent_and_double_cance
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     workspace_db, lifelint_db = isolated_env
-    monkeypatch.delenv("LIFELINT_SETTLE_NOW", raising=False)
+    monkeypatch.delenv("LIFELINT_FIXED_UTC_NOW", raising=False)
     app = create_app()
     set_time = _attach_settle_clock(app, "2030-09-01T10:00:00+00:00")
     client = TestClient(app)
@@ -564,7 +565,7 @@ def test_stdio_transport_honors_settle_clock_env_and_audit_chain(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("MCP_TRANSPORT", "stdio")
-    monkeypatch.setenv("LIFELINT_SETTLE_NOW", "2031-05-01T08:00:00+00:00")
+    monkeypatch.setenv("LIFELINT_FIXED_UTC_NOW", "2031-05-01T08:00:00+00:00")
     get_settings.cache_clear()
 
     client = TestClient(create_app())
@@ -584,7 +585,7 @@ def test_stdio_transport_honors_settle_clock_env_and_audit_chain(
     assert _parse_utc(s0["scheduledAt"]) == datetime(2031, 5, 1, 8, 0, 0, tzinfo=UTC)
     assert _parse_utc(s0["dueAt"]) == datetime(2031, 5, 1, 8, 0, 20, tzinfo=UTC)
 
-    monkeypatch.setenv("LIFELINT_SETTLE_NOW", "2031-05-01T08:00:20+00:00")
+    monkeypatch.setenv("LIFELINT_FIXED_UTC_NOW", "2031-05-01T08:00:20+00:00")
     s20 = client.get(f"/api/patches/{send_patch_id}/settle").json()[0]
     assert s20["state"] == "sent"
     assert s20["remainingSeconds"] == 0
@@ -596,7 +597,7 @@ async def test_mcp_write_guard_and_full_audit_chain_on_send_lifecycle(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     workspace_db, lifelint_db = isolated_env
-    monkeypatch.delenv("LIFELINT_SETTLE_NOW", raising=False)
+    monkeypatch.delenv("LIFELINT_FIXED_UTC_NOW", raising=False)
     app = create_app()
     set_time = _attach_settle_clock(app, "2030-10-01T14:00:00+00:00")
     client = TestClient(app)

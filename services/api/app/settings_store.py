@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from pydantic import ConfigDict, Field, field_validator, model_validator
 from pydantic.alias_generators import to_camel
 
+from app.clock import to_utc_iso
 from app.db import bump_graph_version, connect, get_graph_version, init_lifelint_db
 from app.models import CamelModel, InvariantId
 from app.safety import audit
@@ -618,6 +619,7 @@ def _apply_and_persist(
         )
 
     next_version = current_version + 1
+    now_utc = to_utc_iso(now_iso)
     payload_json = json.dumps(target.model_dump(by_alias=True), sort_keys=True)
 
     with connect(lifelint_db) as conn:
@@ -628,7 +630,7 @@ def _apply_and_persist(
             "settings_version = excluded.settings_version, "
             "payload = excluded.payload, "
             "updated_at = excluded.updated_at",
-            (next_version, payload_json, now_iso),
+            (next_version, payload_json, now_utc),
         )
         if rules_changed:
             rows = conn.execute(
@@ -654,7 +656,7 @@ def _apply_and_persist(
             "graph_version": gv,
             "superseded_patch_ids": superseded_ids,
         },
-        ts=now_iso,
+        ts=now_utc,
     )
 
     if rules_changed and superseded_ids:
@@ -667,7 +669,7 @@ def _apply_and_persist(
                 "superseded_ids": superseded_ids,
                 "patch_ids": [],
             },
-            ts=now_iso,
+            ts=now_utc,
         )
 
     return UserSettingsUpdateResponse(

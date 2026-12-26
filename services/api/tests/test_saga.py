@@ -381,7 +381,7 @@ def test_revert_draft_patch_blocked_while_send_scheduled_or_sent(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     workspace_db, lifelint_db = isolated_env
-    monkeypatch.setenv("LIFELINT_SETTLE_NOW", "2026-12-05T12:00:00+00:00")
+    monkeypatch.setenv("LIFELINT_FIXED_UTC_NOW", "2026-12-05T12:00:00+00:00")
     monkeypatch.setenv("SETTLE_SECONDS", "20")
     client = TestClient(create_app())
     patches = _seed_scan_plan(client)
@@ -407,7 +407,7 @@ def test_revert_draft_patch_blocked_while_send_scheduled_or_sent(
     assert "queued in a settle window" in rev_while_scheduled.json()["error"]["message"].lower()
 
     # Advance past settle expiry -> draft revert returns 409 SETTLE_ALREADY_SENT.
-    monkeypatch.setenv("LIFELINT_SETTLE_NOW", "2026-12-05T12:00:25+00:00")
+    monkeypatch.setenv("LIFELINT_FIXED_UTC_NOW", "2026-12-05T12:00:25+00:00")
     rev_after_sent = client.post(f"/api/patches/{p5_id}/revert")
     assert rev_after_sent.status_code == 409
     assert rev_after_sent.json()["error"]["code"] == "SETTLE_ALREADY_SENT"

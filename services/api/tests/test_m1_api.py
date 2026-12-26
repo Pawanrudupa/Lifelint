@@ -46,7 +46,7 @@ def test_seed_reset_and_scan_endpoints(isolated_env: tuple[Path, Path]) -> None:
 
     reset = client.post("/api/seed/reset")
     assert reset.status_code == 200
-    assert reset.json() == {"ok": True, "now": "2026-12-01T09:00:00+05:30"}
+    assert reset.json() == {"ok": True, "now": "2026-12-01T03:30:00+00:00"}
 
     scan = client.post("/api/scan")
     assert scan.status_code == 200

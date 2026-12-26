@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 from typing import Any, cast
 
+from app.clock import parse_aware_utc
 from app.db import connect, get_graph_version
 from app.graph.world import WorldSnapshot
 from app.models import PatchAction, PolicyResult
@@ -29,15 +30,23 @@ _EMAIL_RE = re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b")
 
 
 def count_writes_today(lifelint_db: Path, now_iso: str) -> int:
-    """Count completed MCP write steps recorded today in audit_log."""
-    day_prefix = now_iso[:10]
+    """Count completed MCP write steps recorded on the same UTC calendar date in audit_log."""
+    target_date = parse_aware_utc(now_iso).date()
     with connect(lifelint_db) as conn:
-        row = conn.execute(
-            "SELECT COUNT(*) AS c FROM audit_log "
-            "WHERE event = 'executor.step' AND substr(ts, 1, 10) = ?",
-            (day_prefix,),
-        ).fetchone()
-    return int(row["c"]) if row is not None else 0
+        rows = conn.execute(
+            "SELECT ts FROM audit_log WHERE event = 'executor.step'",
+        ).fetchall()
+    count = 0
+    for row in rows:
+        raw_ts = row["ts"]
+        if not isinstance(raw_ts, str) or not raw_ts.strip():
+            continue
+        try:
+            if parse_aware_utc(raw_ts).date() == target_date:
+                count += 1
+        except ValueError:
+            continue
+    return count
 
 
 def _resolve_draft_recipient(

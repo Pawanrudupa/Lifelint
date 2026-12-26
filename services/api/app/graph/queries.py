@@ -66,11 +66,14 @@ async def load_world_snapshot(
         with connect(workspace_db) as wconn:
             ev_rows = wconn.execute(
                 'SELECT id, title, start, "end", location, attendees, movable, kind, '
-                "created_by, linked_fact_id FROM events ORDER BY start ASC, id ASC"
+                "created_by, linked_fact_id, calendar_id, status, transparency, all_day, "
+                "series_id, organizer, attendee_responses, etag FROM events "
+                "ORDER BY start ASC, id ASC"
             ).fetchall()
             msg_rows = wconn.execute(
-                "SELECT id, thread_id, direction, from_addr, to_addrs, subject, body, sent_at "
-                "FROM messages ORDER BY sent_at ASC, id ASC"
+                "SELECT id, thread_id, direction, from_addr, to_addrs, subject, body, sent_at, "
+                "provider_id, labels, message_id_header, in_reply_to, list_unsubscribe, "
+                "snippet, body_text FROM messages ORDER BY sent_at ASC, id ASC"
             ).fetchall()
         raw_events = [
             {
@@ -84,6 +87,14 @@ async def load_world_snapshot(
                 "kind": str(r["kind"]),
                 "created_by": str(r["created_by"]),
                 "linked_fact_id": r["linked_fact_id"],
+                "calendar_id": str(r["calendar_id"] or "primary"),
+                "status": str(r["status"] or "confirmed"),
+                "transparency": str(r["transparency"] or "opaque"),
+                "all_day": bool(r["all_day"]),
+                "series_id": r["series_id"],
+                "organizer": r["organizer"],
+                "attendee_responses": json.loads(str(r["attendee_responses"] or "{}")),
+                "etag": r["etag"],
             }
             for r in ev_rows
         ]
@@ -97,6 +108,13 @@ async def load_world_snapshot(
                 "subject": str(r["subject"]),
                 "body": str(r["body"]),
                 "sent_at": str(r["sent_at"]),
+                "provider_id": r["provider_id"],
+                "labels": json.loads(str(r["labels"] or "[]")),
+                "message_id_header": r["message_id_header"],
+                "in_reply_to": r["in_reply_to"],
+                "list_unsubscribe": r["list_unsubscribe"],
+                "snippet": r["snippet"],
+                "body_text": r["body_text"],
             }
             for r in msg_rows
         ]
@@ -147,6 +165,14 @@ async def load_world_snapshot(
             kind=str(ev["kind"]),
             created_by=str(ev.get("created_by", "seed")),
             linked_fact_id=ev.get("linked_fact_id"),
+            calendar_id=str(ev.get("calendar_id") or "primary"),
+            status=str(ev.get("status") or "confirmed"),
+            transparency=str(ev.get("transparency") or "opaque"),
+            all_day=bool(ev.get("all_day", False)),
+            series_id=ev.get("series_id"),
+            organizer=ev.get("organizer"),
+            attendee_responses=dict(ev.get("attendee_responses") or {}),
+            etag=ev.get("etag"),
         )
         for ev in raw_events
     ]
@@ -160,6 +186,13 @@ async def load_world_snapshot(
             subject=str(m["subject"]),
             body=str(m["body"]),
             sent_at=str(m["sent_at"]),
+            provider_id=m.get("provider_id"),
+            labels=list(m.get("labels") or []),
+            message_id_header=m.get("message_id_header"),
+            in_reply_to=m.get("in_reply_to"),
+            list_unsubscribe=m.get("list_unsubscribe"),
+            snippet=m.get("snippet"),
+            body_text=m.get("body_text"),
         )
         for m in raw_messages
     ]
@@ -247,6 +280,14 @@ def to_cal_events(events: list[EventRecord]) -> list[CalEvent]:
             movable=ev.movable,
             kind=ev.kind,  # type: ignore[arg-type]
             linked_fact_id=ev.linked_fact_id,
+            calendar_id=ev.calendar_id,
+            status=ev.status,  # type: ignore[arg-type]
+            transparency=ev.transparency,  # type: ignore[arg-type]
+            all_day=ev.all_day,
+            series_id=ev.series_id,
+            organizer=ev.organizer,
+            attendee_responses=ev.attendee_responses,
+            etag=ev.etag,
         )
         for ev in events
     ]

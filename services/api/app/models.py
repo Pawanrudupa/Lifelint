@@ -23,6 +23,8 @@ Trust = Literal["trusted", "untrusted"]
 Risk = Literal["read", "draft", "reversible", "irreversible"]
 ViolationStatus = Literal["open", "patched", "merged", "dismissed"]
 CalEventKind = Literal["meeting", "work", "reminder", "personal"]
+CalEventStatus = Literal["confirmed", "tentative", "cancelled"]
+CalEventTransparency = Literal["opaque", "transparent"]
 CommitmentKind = Literal["promise", "request", "deadline", "renewal"]
 PolicyDecision = Literal["allow", "ask", "deny"]
 ActionStatus = Literal["pending", "done", "failed", "compensated"]
@@ -72,6 +74,32 @@ class CalEvent(CamelModel):
     movable: bool
     kind: CalEventKind
     linked_fact_id: str | None = None
+    calendar_id: str | None = None
+    status: CalEventStatus | None = None
+    transparency: CalEventTransparency | None = None
+    all_day: bool | None = None
+    series_id: str | None = None
+    organizer: str | None = None
+    attendee_responses: dict[str, str] | None = None
+    etag: str | None = None
+
+
+class MailMessage(CamelModel):
+    id: str
+    thread_id: str
+    direction: Literal["in", "out"]
+    from_addr: str
+    to_addrs: list[str]
+    subject: str
+    body: str
+    sent_at: str
+    provider_id: str | None = None
+    labels: list[str] | None = None
+    message_id_header: str | None = None
+    in_reply_to: str | None = None
+    list_unsubscribe: str | None = None
+    snippet: str | None = None
+    body_text: str | None = None
 
 
 class Commitment(CamelModel):

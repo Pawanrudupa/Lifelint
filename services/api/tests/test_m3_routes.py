@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from app.clock import SETTLE_NOW_ENV
+from app.clock import FIXED_UTC_NOW_ENV
 from app.db import connect, workspace_state_hash
 from app.main import create_app
 from app.safety import audit
@@ -157,7 +157,7 @@ def test_full_sandbox_session_audit_payloads_contain_no_emails(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("SETTLE_SECONDS", "5")
-    monkeypatch.delenv(SETTLE_NOW_ENV, raising=False)
+    monkeypatch.delenv(FIXED_UTC_NOW_ENV, raising=False)
     client = TestClient(create_app())
 
     assert client.post("/api/seed/reset").status_code == 200
@@ -225,7 +225,7 @@ def test_full_sandbox_session_audit_payloads_contain_no_emails(
     )
     settle_items = client.get(f"/api/patches/{send2['id']}/settle").json()
     due_at = datetime.fromisoformat(settle_items[0]["dueAt"]).astimezone(UTC)
-    monkeypatch.setenv(SETTLE_NOW_ENV, (due_at + timedelta(seconds=2)).isoformat())
+    monkeypatch.setenv(FIXED_UTC_NOW_ENV, (due_at + timedelta(seconds=2)).isoformat())
     assert client.get(f"/api/patches/{send2['id']}/settle").json()[0]["state"] == "sent"
     assert client.post(f"/api/patches/{send2['id']}/revert").status_code == 409
 

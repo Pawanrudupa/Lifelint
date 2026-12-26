@@ -4,19 +4,49 @@ from __future__ import annotations
 
 import hashlib
 import json
-from datetime import datetime, timedelta
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 
+from app.clock import get_scenario_clock, parse_aware_utc, to_utc_iso
 from app.config import get_settings
 from app.db import connect, init_workspace_db
+
+_EVENT_SELECT = (
+    'SELECT id, title, start, "end", location, attendees, movable, kind, '
+    "created_by, linked_fact_id, calendar_id, status, transparency, all_day, "
+    "series_id, organizer, attendee_responses, etag FROM events"
+)
 
 
 def _deterministic_id(prefix: str, key: str) -> str:
     digest = hashlib.sha256(key.encode("utf-8")).hexdigest()[:10]
     return f"{prefix}_{digest}"
+
+
+def _row_to_event_dict(row: Any) -> dict[str, Any]:
+    return {
+        "id": str(row["id"]),
+        "title": str(row["title"]),
+        "start": str(row["start"]),
+        "end": str(row["end"]),
+        "location": row["location"],
+        "attendees": json.loads(str(row["attendees"] or "[]")),
+        "movable": bool(row["movable"]),
+        "kind": str(row["kind"]),
+        "created_by": str(row["created_by"]),
+        "linked_fact_id": row["linked_fact_id"],
+        "calendar_id": str(row["calendar_id"] or "primary"),
+        "status": str(row["status"] or "confirmed"),
+        "transparency": str(row["transparency"] or "opaque"),
+        "all_day": bool(row["all_day"]),
+        "series_id": row["series_id"],
+        "organizer": row["organizer"],
+        "attendee_responses": json.loads(str(row["attendee_responses"] or "{}")),
+        "etag": row["etag"],
+    }
 
 
 def create_calendar_server(workspace_db: Path, now_iso: str) -> MCPServer:
@@ -28,41 +58,22 @@ def create_calendar_server(workspace_db: Path, now_iso: str) -> MCPServer:
         description="List calendar events ordered by start time, optionally filtered by window."
     )
     def calendar_list_events(start_iso: str = "", end_iso: str = "") -> list[dict[str, Any]]:
+        norm_start = to_utc_iso(start_iso) if start_iso else ""
+        norm_end = to_utc_iso(end_iso) if end_iso else ""
         with connect(workspace_db) as conn:
-            if start_iso and end_iso:
+            if norm_start and norm_end:
                 rows = conn.execute(
-                    'SELECT id, title, start, "end", location, attendees, movable, kind, '
-                    "created_by, linked_fact_id FROM events "
-                    'WHERE "end" >= ? AND start <= ? ORDER BY start ASC, id ASC',
-                    (start_iso, end_iso),
+                    f'{_EVENT_SELECT} WHERE "end" >= ? AND start <= ? ORDER BY start ASC, id ASC',
+                    (norm_start, norm_end),
                 ).fetchall()
-            elif start_iso:
+            elif norm_start:
                 rows = conn.execute(
-                    'SELECT id, title, start, "end", location, attendees, movable, kind, '
-                    "created_by, linked_fact_id FROM events "
-                    'WHERE "end" >= ? ORDER BY start ASC, id ASC',
-                    (start_iso,),
+                    f'{_EVENT_SELECT} WHERE "end" >= ? ORDER BY start ASC, id ASC',
+                    (norm_start,),
                 ).fetchall()
             else:
-                rows = conn.execute(
-                    'SELECT id, title, start, "end", location, attendees, movable, kind, '
-                    "created_by, linked_fact_id FROM events ORDER BY start ASC, id ASC"
-                ).fetchall()
-        return [
-            {
-                "id": str(row["id"]),
-                "title": str(row["title"]),
-                "start": str(row["start"]),
-                "end": str(row["end"]),
-                "location": row["location"],
-                "attendees": json.loads(str(row["attendees"] or "[]")),
-                "movable": bool(row["movable"]),
-                "kind": str(row["kind"]),
-                "created_by": str(row["created_by"]),
-                "linked_fact_id": row["linked_fact_id"],
-            }
-            for row in rows
-        ]
+                rows = conn.execute(f"{_EVENT_SELECT} ORDER BY start ASC, id ASC").fetchall()
+        return [_row_to_event_dict(row) for row in rows]
 
     @server.tool(description="Create a calendar event with idempotency.")
     def calendar_create_event(
@@ -74,6 +85,8 @@ def create_calendar_server(workspace_db: Path, now_iso: str) -> MCPServer:
         location: str | None = None,
         linked_fact_id: str | None = None,
     ) -> dict[str, Any]:
+        start_utc = to_utc_iso(start)
+        end_utc = to_utc_iso(end)
         with connect(workspace_db) as conn:
             cached = conn.execute(
                 "SELECT result FROM idempotency WHERE key = ?",
@@ -87,13 +100,13 @@ def create_calendar_server(workspace_db: Path, now_iso: str) -> MCPServer:
                 'INSERT INTO events (id, title, start, "end", location, attendees, movable, '
                 "kind, created_by, linked_fact_id) "
                 "VALUES (?, ?, ?, ?, ?, '[]', 1, ?, 'lifelint', ?)",
-                (event_id, title, start, end, location, kind, linked_fact_id),
+                (event_id, title, start_utc, end_utc, location, kind, linked_fact_id),
             )
             result = {
                 "event_id": event_id,
                 "title": title,
-                "start": start,
-                "end": end,
+                "start": start_utc,
+                "end": end_utc,
                 "kind": kind,
                 "location": location,
                 "linked_fact_id": linked_fact_id,
@@ -111,6 +124,8 @@ def create_calendar_server(workspace_db: Path, now_iso: str) -> MCPServer:
         end: str,
         idempotency_key: str,
     ) -> dict[str, Any]:
+        start_utc = to_utc_iso(start)
+        end_utc = to_utc_iso(end)
         with connect(workspace_db) as conn:
             cached = conn.execute(
                 "SELECT result FROM idempotency WHERE key = ?",
@@ -130,12 +145,12 @@ def create_calendar_server(workspace_db: Path, now_iso: str) -> MCPServer:
             prev_end = str(row["end"])
             conn.execute(
                 'UPDATE events SET start = ?, "end" = ? WHERE id = ?',
-                (start, end, event_id),
+                (start_utc, end_utc, event_id),
             )
             result = {
                 "event_id": event_id,
-                "start": start,
-                "end": end,
+                "start": start_utc,
+                "end": end_utc,
                 "previous_start": prev_start,
                 "previous_end": prev_end,
             }
@@ -152,6 +167,9 @@ def create_calendar_server(workspace_db: Path, now_iso: str) -> MCPServer:
         idempotency_key: str,
         linked_fact_id: str | None = None,
     ) -> dict[str, Any]:
+        at_dt = parse_aware_utc(at)
+        at_utc = at_dt.isoformat()
+        end_utc = (at_dt + timedelta(minutes=15)).isoformat()
         with connect(workspace_db) as conn:
             cached = conn.execute(
                 "SELECT result FROM idempotency WHERE key = ?",
@@ -161,19 +179,18 @@ def create_calendar_server(workspace_db: Path, now_iso: str) -> MCPServer:
                 return json.loads(str(cached["result"]))
 
             event_id = _deterministic_id("rem", idempotency_key)
-            end_iso = (datetime.fromisoformat(at) + timedelta(minutes=15)).isoformat()
             conn.execute(
                 'INSERT INTO events (id, title, start, "end", location, attendees, movable, '
                 "kind, created_by, linked_fact_id) "
                 "VALUES (?, ?, ?, ?, NULL, '[]', 1, 'reminder', 'lifelint', ?)",
-                (event_id, title, at, end_iso, linked_fact_id),
+                (event_id, title, at_utc, end_utc, linked_fact_id),
             )
             result = {
                 "event_id": event_id,
                 "title": title,
-                "at": at,
-                "start": at,
-                "end": end_iso,
+                "at": at_utc,
+                "start": at_utc,
+                "end": end_utc,
                 "kind": "reminder",
                 "linked_fact_id": linked_fact_id,
             }
@@ -206,4 +223,6 @@ def create_calendar_server(workspace_db: Path, now_iso: str) -> MCPServer:
 
 if __name__ == "__main__":
     settings = get_settings()
-    create_calendar_server(settings.workspace_db, settings.demo_now).run(transport="stdio")
+    create_calendar_server(settings.workspace_db, get_scenario_clock(settings).now_utc_iso()).run(
+        transport="stdio"
+    )

@@ -90,8 +90,8 @@ def test_edit_preview_valid_for_every_editable_tool_is_read_only_and_repeatable(
     assert body_p1["actionPolicies"]["p_001_a_1"]["decision"] == "allow"
     ev_p1 = next(e for e in body_p1["after"]["events"] if e["id"] == "preview_p_001_ev_1")
     assert ev_p1["title"] == "Deep focus: Review Dev PR"
-    assert ev_p1["start"] == "2026-12-02T18:00:00+05:30"
-    assert ev_p1["end"] == "2026-12-02T19:30:00+05:30"
+    assert ev_p1["start"] == "2026-12-02T12:30:00+00:00"
+    assert ev_p1["end"] == "2026-12-02T14:00:00+00:00"
     # Repeatability
     assert client.post("/api/patches/p_001/preview", json=edit_p1).json() == body_p1
 
@@ -103,9 +103,9 @@ def test_edit_preview_valid_for_every_editable_tool_is_read_only_and_repeatable(
     assert res_p2.status_code == 200
     body_p2 = res_p2.json()
     moved_e03 = next(e for e in body_p2["after"]["events"] if e["id"] == "e03")
-    assert moved_e03["start"] == "2026-12-02T12:15:00+05:30"
-    assert moved_e03["end"] == "2026-12-02T13:00:00+05:30"
-    assert body_p2["actions"][0]["args"]["end"] == "2026-12-02T13:00:00+05:30"
+    assert moved_e03["start"] == "2026-12-02T06:45:00+00:00"
+    assert moved_e03["end"] == "2026-12-02T07:30:00+00:00"
+    assert body_p2["actions"][0]["args"]["end"] == "2026-12-02T07:30:00+00:00"
     assert body_p2["actionPolicies"]["p_002_a_1"]["decision"] == "allow"
     assert body_p2["verification"] == {
         "resolves": ["v_001", "v_004"],
@@ -121,8 +121,8 @@ def test_edit_preview_valid_for_every_editable_tool_is_read_only_and_repeatable(
     assert res_p3.status_code == 200
     body_p3 = res_p3.json()
     moved_e07 = next(e for e in body_p3["after"]["events"] if e["id"] == "e07")
-    assert moved_e07["start"] == "2026-12-03T12:00:00+05:30"
-    assert moved_e07["end"] == "2026-12-03T13:00:00+05:30"
+    assert moved_e07["start"] == "2026-12-03T06:30:00+00:00"
+    assert moved_e07["end"] == "2026-12-03T07:30:00+00:00"
     assert body_p3["actionPolicies"]["p_003_a_1"]["decision"] == "ask"
     # Moving e07 to 12:00 instead of 11:00 still disagrees with Prof. Mehta's email
     assert body_p3["verification"] == {
@@ -140,8 +140,8 @@ def test_edit_preview_valid_for_every_editable_tool_is_read_only_and_repeatable(
     assert res_p4.status_code == 200
     body_p4 = res_p4.json()
     rem = next(e for e in body_p4["after"]["events"] if e["id"] == "preview_p_004_rem_1")
-    assert rem["start"] == "2026-12-02T10:30:00+05:30"
-    assert rem["end"] == "2026-12-02T10:45:00+05:30"
+    assert rem["start"] == "2026-12-02T05:00:00+00:00"
+    assert rem["end"] == "2026-12-02T05:15:00+00:00"
     assert body_p4["actionPolicies"]["p_004_a_1"]["decision"] == "allow"
 
     # 4. mail_create_draft (p_005_a_1: subject + multiline body allowed)

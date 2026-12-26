@@ -1,4 +1,4 @@
-"""SQLite schema management, snapshots, SQLite backup API restore, and state hashing."""
+"""SQLite connection management, migrations, snapshots, online backup restore, and state hashing."""
 
 from __future__ import annotations
 
@@ -9,161 +9,8 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
-WORKSPACE_SCHEMA = """
-CREATE TABLE IF NOT EXISTS messages (
-    id TEXT PRIMARY KEY,
-    thread_id TEXT,
-    direction TEXT CHECK(direction IN ('in', 'out')),
-    from_addr TEXT,
-    to_addrs TEXT,
-    subject TEXT,
-    body TEXT,
-    sent_at TEXT
-);
-
-CREATE TABLE IF NOT EXISTS events (
-    id TEXT PRIMARY KEY,
-    title TEXT,
-    start TEXT,
-    "end" TEXT,
-    location TEXT,
-    attendees TEXT,
-    movable INTEGER DEFAULT 0,
-    kind TEXT,
-    created_by TEXT DEFAULT 'seed',
-    linked_fact_id TEXT
-);
-
-CREATE TABLE IF NOT EXISTS drafts (
-    id TEXT PRIMARY KEY,
-    to_person_id TEXT,
-    subject TEXT,
-    body TEXT,
-    created_at TEXT
-);
-
-CREATE TABLE IF NOT EXISTS sends (
-    id TEXT PRIMARY KEY,
-    draft_id TEXT,
-    scheduled_at TEXT,
-    due_at TEXT,
-    state TEXT CHECK(state IN ('scheduled', 'sent', 'cancelled'))
-);
-
-CREATE TABLE IF NOT EXISTS idempotency (
-    key TEXT PRIMARY KEY,
-    result TEXT
-);
-"""
-
-LIFELINT_SCHEMA = """
-CREATE TABLE IF NOT EXISTS people (
-    id TEXT PRIMARY KEY,
-    name TEXT,
-    email TEXT UNIQUE,
-    trusted INTEGER,
-    trust_source TEXT
-);
-
-CREATE TABLE IF NOT EXISTS facts (
-    id TEXT PRIMARY KEY,
-    kind TEXT,
-    owner TEXT,
-    counterparty_id TEXT,
-    text TEXT,
-    due_at TEXT,
-    effort_min INTEGER,
-    event_ref TEXT,
-    new_start TEXT,
-    amount_inr INTEGER,
-    source_message_id TEXT,
-    source_quote TEXT,
-    confidence REAL,
-    scan_id TEXT
-);
-
-CREATE TABLE IF NOT EXISTS edges (
-    id INTEGER PRIMARY KEY,
-    src_type TEXT,
-    src_id TEXT,
-    dst_type TEXT,
-    dst_id TEXT,
-    rel TEXT,
-    valid_from TEXT,
-    valid_to TEXT,
-    meta TEXT,
-    scan_id TEXT
-);
-
-CREATE TABLE IF NOT EXISTS scans (
-    id TEXT PRIMARY KEY,
-    started_at TEXT,
-    finished_at TEXT,
-    graph_version INTEGER
-);
-
-CREATE TABLE IF NOT EXISTS violations (
-    id TEXT PRIMARY KEY,
-    invariant TEXT,
-    severity TEXT,
-    title TEXT,
-    explanation TEXT,
-    evidence TEXT,
-    entity_ids TEXT,
-    due_at TEXT,
-    status TEXT,
-    scan_id TEXT
-);
-
-CREATE TABLE IF NOT EXISTS patches (
-    id TEXT PRIMARY KEY,
-    violation_ids TEXT,
-    title TEXT,
-    summary TEXT,
-    status TEXT,
-    graph_version INTEGER,
-    verification TEXT,
-    created_at TEXT,
-    merged_at TEXT,
-    reverted_at TEXT
-);
-
-CREATE TABLE IF NOT EXISTS patch_actions (
-    id TEXT PRIMARY KEY,
-    patch_id TEXT,
-    seq INTEGER,
-    tool TEXT,
-    args TEXT,
-    risk TEXT,
-    rationale TEXT,
-    compensation TEXT,
-    policy TEXT,
-    status TEXT,
-    result TEXT
-);
-
-CREATE TABLE IF NOT EXISTS audit_log (
-    seq INTEGER PRIMARY KEY AUTOINCREMENT,
-    ts TEXT,
-    actor TEXT,
-    event TEXT,
-    payload TEXT,
-    prev_hash TEXT,
-    hash TEXT
-);
-
-CREATE TABLE IF NOT EXISTS graph_state (
-    id INTEGER PRIMARY KEY CHECK(id = 1),
-    graph_version INTEGER NOT NULL DEFAULT 0
-);
-
-CREATE TABLE IF NOT EXISTS settings (
-    id INTEGER PRIMARY KEY CHECK(id = 1),
-    settings_version INTEGER NOT NULL DEFAULT 1,
-    payload TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-);
-"""
+from app.clock import Clock
+from app.migrations import MigrationReport, migrate_database
 
 
 @contextmanager
@@ -182,97 +29,14 @@ def connect(db_path: Path) -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
-_WORKSPACE_TABLES = frozenset({"messages", "events", "drafts", "sends", "idempotency"})
-_LIFELINT_TABLES = frozenset(
-    {
-        "people",
-        "facts",
-        "edges",
-        "scans",
-        "violations",
-        "patches",
-        "patch_actions",
-        "audit_log",
-        "graph_state",
-        "settings",
-    }
-)
+def init_workspace_db(db_path: Path, *, clock: Clock | None = None) -> MigrationReport:
+    """Ensure workspace.db is migrated to the latest version and checksums match."""
+    return migrate_database(db_path, "workspace", clock=clock)
 
 
-def _workspace_schema_ready(db_path: Path) -> bool:
-    if not db_path.exists():
-        return False
-    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=30.0)
-    conn.row_factory = sqlite3.Row
-    try:
-        tables = {
-            str(row["name"])
-            for row in conn.execute(
-                "SELECT name FROM sqlite_master WHERE type = 'table'"
-            ).fetchall()
-        }
-        if not _WORKSPACE_TABLES.issubset(tables):
-            return False
-        event_cols = {
-            str(row["name"]) for row in conn.execute("PRAGMA table_info(events)").fetchall()
-        }
-        if "linked_fact_id" not in event_cols:
-            return False
-        send_cols = {
-            str(row["name"]) for row in conn.execute("PRAGMA table_info(sends)").fetchall()
-        }
-        return "scheduled_at" in send_cols
-    except sqlite3.Error:
-        return False
-    finally:
-        conn.close()
-
-
-def _lifelint_schema_ready(db_path: Path) -> bool:
-    if not db_path.exists():
-        return False
-    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=30.0)
-    conn.row_factory = sqlite3.Row
-    try:
-        tables = {
-            str(row["name"])
-            for row in conn.execute(
-                "SELECT name FROM sqlite_master WHERE type = 'table'"
-            ).fetchall()
-        }
-        if not _LIFELINT_TABLES.issubset(tables):
-            return False
-        row = conn.execute("SELECT 1 FROM graph_state WHERE id = 1").fetchone()
-        return row is not None
-    except sqlite3.Error:
-        return False
-    finally:
-        conn.close()
-
-
-def init_workspace_db(db_path: Path) -> None:
-    """Create workspace.db tables if they do not exist and apply light column migrations."""
-    if _workspace_schema_ready(db_path):
-        return
-    with connect(db_path) as conn:
-        conn.executescript(WORKSPACE_SCHEMA)
-        cols = {str(row["name"]) for row in conn.execute("PRAGMA table_info(events)").fetchall()}
-        if "linked_fact_id" not in cols:
-            conn.execute("ALTER TABLE events ADD COLUMN linked_fact_id TEXT")
-        send_cols = {
-            str(row["name"]) for row in conn.execute("PRAGMA table_info(sends)").fetchall()
-        }
-        if "scheduled_at" not in send_cols:
-            conn.execute("ALTER TABLE sends ADD COLUMN scheduled_at TEXT")
-
-
-def init_lifelint_db(db_path: Path) -> None:
-    """Create lifelint.db tables if they do not exist."""
-    if _lifelint_schema_ready(db_path):
-        return
-    with connect(db_path) as conn:
-        conn.executescript(LIFELINT_SCHEMA)
-        conn.execute("INSERT OR IGNORE INTO graph_state (id, graph_version) VALUES (1, 0)")
+def init_lifelint_db(db_path: Path, *, clock: Clock | None = None) -> MigrationReport:
+    """Ensure lifelint.db is migrated to the latest version and checksums match."""
+    return migrate_database(db_path, "lifelint", clock=clock)
 
 
 def get_graph_version(lifelint_db: Path) -> int:
@@ -292,10 +56,16 @@ def bump_graph_version(lifelint_db: Path) -> int:
         return int(row["graph_version"]) if row is not None else 1
 
 
-def init_all_dbs(workspace_db: Path, lifelint_db: Path) -> None:
-    """Initialize schemas for both workspace.db and lifelint.db."""
-    init_workspace_db(workspace_db)
-    init_lifelint_db(lifelint_db)
+def init_all_dbs(
+    workspace_db: Path,
+    lifelint_db: Path,
+    *,
+    clock: Clock | None = None,
+) -> tuple[MigrationReport, MigrationReport]:
+    """Verify and migrate both workspace.db and lifelint.db."""
+    ws_report = init_workspace_db(workspace_db, clock=clock)
+    ll_report = init_lifelint_db(lifelint_db, clock=clock)
+    return ws_report, ll_report
 
 
 def snapshot(src_db: Path, dst_backup: Path) -> Path:
@@ -337,7 +107,7 @@ def workspace_state_hash(workspace_db: Path) -> str:
     """Compute a deterministic hash over user-visible workspace state only.
 
     Includes: events, drafts, and active/scheduled sends (excluding cancelled sends).
-    Excludes: idempotency, cancelled sends, and audit tables.
+    Excludes: idempotency, cancelled sends, schema_migrations, and audit tables.
     """
     init_workspace_db(workspace_db)
     with connect(workspace_db) as conn:

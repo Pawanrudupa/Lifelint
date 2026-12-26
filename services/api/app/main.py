@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 import tomllib
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
@@ -11,6 +13,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.config import get_settings
+from app.db import init_all_dbs
 from app.executor.saga import IrreversibleSettledError
 from app.models import ErrorDetail, ErrorResponse
 from app.routes.audit import router as audit_router
@@ -42,9 +46,18 @@ def _load_api_version() -> str:
 API_VERSION = _load_api_version()
 
 
+@asynccontextmanager
+async def _lifespan(_: FastAPI) -> AsyncIterator[None]:
+    """Verify migration checksums and apply pending migrations on startup."""
+    cfg = get_settings()
+    if cfg.workspace_db.exists() or cfg.lifelint_db.exists():
+        init_all_dbs(cfg.workspace_db, cfg.lifelint_db)
+    yield
+
+
 def create_app() -> FastAPI:
     """Construct and configure the FastAPI application."""
-    application = FastAPI(title="Lifelint API", version=API_VERSION)
+    application = FastAPI(title="Lifelint API", version=API_VERSION, lifespan=_lifespan)
     application.add_middleware(
         CORSMiddleware,
         allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],

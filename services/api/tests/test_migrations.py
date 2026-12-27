@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from app.clock import FixedClock
+from app.config import get_settings
 from app.db import init_all_dbs, restore
 from app.main import create_app
 from app.migrations import (
@@ -26,6 +27,11 @@ LEGACY_WORKSPACE_SQL = FIXTURES_DIR / "legacy_v010_workspace.sql"
 LEGACY_LIFELINT_SQL = FIXTURES_DIR / "legacy_v010_lifelint.sql"
 
 
+@pytest.fixture(autouse=True)
+def _clear_settings_cache() -> None:
+    get_settings.cache_clear()
+
+
 def _assert_utc_iso(value: str) -> None:
     dt = datetime.fromisoformat(value)
     assert dt.tzinfo is not None, f"Timestamp is naive: {value}"
@@ -35,6 +41,7 @@ def _assert_utc_iso(value: str) -> None:
 
 def _build_legacy_v010_dbs(tmp_path: Path) -> tuple[Path, Path]:
     """Build v0.1.0 databases from the committed main schema SQL with +05:30 data and audit rows."""
+    tmp_path.mkdir(parents=True, exist_ok=True)
     ws_db = tmp_path / "workspace.db"
     ll_db = tmp_path / "lifelint.db"
 
@@ -279,6 +286,7 @@ def test_empty_databases_migrate_to_latest(tmp_path: Path) -> None:
 
 def test_legacy_v010_database_migrates_without_data_loss_and_preserves_audit_chain(
     tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     ws_db, ll_db = _build_legacy_v010_dbs(tmp_path)
 
@@ -365,6 +373,20 @@ def test_legacy_v010_database_migrates_without_data_loss_and_preserves_audit_cha
     assert chain_valid is True
     assert first_broken is None
 
+    # Verify GET /api/audit reports chainValid=true and firstBrokenSeq=null after migration.
+    monkeypatch.setenv("WORKSPACE_DB", str(ws_db))
+    monkeypatch.setenv("LIFELINT_DB", str(ll_db))
+    monkeypatch.setenv("LLM_MODE", "mock")
+    monkeypatch.setenv("MCP_TRANSPORT", "inproc")
+    get_settings.cache_clear()
+    with TestClient(create_app()) as client:
+        resp = client.get("/api/audit")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["chainValid"] is True
+        assert body["firstBrokenSeq"] is None
+        assert len(body["entries"]) == 3
+
 
 def test_idempotent_rerun_and_read_only_fast_path(tmp_path: Path) -> None:
     ws_db = tmp_path / "workspace.db"
@@ -419,6 +441,7 @@ def test_checksum_mismatch_refuses_startup(tmp_path: Path, monkeypatch: pytest.M
     conn.close()
     monkeypatch.setenv("WORKSPACE_DB", str(tmp_path / "clean_ws.db"))
     monkeypatch.setenv("LIFELINT_DB", str(ll_db))
+    get_settings.cache_clear()
     with pytest.raises(MigrationChecksumError):
         with TestClient(create_app()):
             pass
@@ -507,3 +530,194 @@ def test_failed_migration_rolls_back_atomically(tmp_path: Path) -> None:
     conn.close()
     assert "should_rollback" not in tables
     assert versions == [1, 2, 3, 4]
+
+
+def test_v010_pre_migration_backup_restores_and_app_remigrates_cleanly(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ws_db, ll_db = _build_legacy_v010_dbs(tmp_path / "orig")
+    clock = FixedClock("2026-12-26T12:00:00+00:00")
+    ws_report, ll_report = init_all_dbs(ws_db, ll_db, clock=clock)
+
+    assert ws_report.backup_path is not None and ws_report.backup_path.exists()
+    assert ll_report.backup_path is not None and ll_report.backup_path.exists()
+
+    # Restore both pre-migration backups into a fresh directory.
+    restored_dir = tmp_path / "restored"
+    restored_dir.mkdir()
+    restored_ws = restored_dir / "workspace.db"
+    restored_ll = restored_dir / "lifelint.db"
+    restore(ws_report.backup_path, restored_ws)
+    restore(ll_report.backup_path, restored_ll)
+
+    # Confirm restored DBs are genuine pre-migration v0.1.0 snapshots.
+    r_ws = sqlite3.connect(str(restored_ws))
+    ws_tables = {
+        str(r[0]) for r in r_ws.execute("SELECT name FROM sqlite_master WHERE type='table'")
+    }
+    pre_sent_at = str(r_ws.execute("SELECT sent_at FROM messages WHERE id = 'm_001'").fetchone()[0])
+    r_ws.close()
+    assert "schema_migrations" not in ws_tables
+    assert pre_sent_at == "2026-11-30T11:30:00+05:30"
+
+    r_ll = sqlite3.connect(str(restored_ll))
+    ll_tables = {
+        str(r[0]) for r in r_ll.execute("SELECT name FROM sqlite_master WHERE type='table'")
+    }
+    audit_before = r_ll.execute(
+        "SELECT seq, ts, actor, event, payload, prev_hash, hash FROM audit_log ORDER BY seq ASC"
+    ).fetchall()
+    r_ll.close()
+    assert "schema_migrations" not in ll_tables
+
+    # Start the FastAPI app against the restored v0.1.0 DBs; it must migrate cleanly again.
+    monkeypatch.setenv("WORKSPACE_DB", str(restored_ws))
+    monkeypatch.setenv("LIFELINT_DB", str(restored_ll))
+    monkeypatch.setenv("LLM_MODE", "mock")
+    monkeypatch.setenv("MCP_TRANSPORT", "inproc")
+    get_settings.cache_clear()
+    with TestClient(create_app()) as client:
+        resp = client.get("/api/audit")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["chainValid"] is True
+        assert body["firstBrokenSeq"] is None
+        assert len(body["entries"]) == 3
+
+    post_ws = sqlite3.connect(str(restored_ws))
+    assert [
+        int(r[0]) for r in post_ws.execute("SELECT version FROM schema_migrations ORDER BY version")
+    ] == [1, 2, 3, 4]
+    assert (
+        str(post_ws.execute("SELECT sent_at FROM messages WHERE id = 'm_001'").fetchone()[0])
+        == "2026-11-30T06:00:00+00:00"
+    )
+    post_ws.close()
+
+    post_ll = sqlite3.connect(str(restored_ll))
+    assert [
+        int(r[0]) for r in post_ll.execute("SELECT version FROM schema_migrations ORDER BY version")
+    ] == [1, 3, 4]
+    audit_after = post_ll.execute(
+        "SELECT seq, ts, actor, event, payload, prev_hash, hash FROM audit_log ORDER BY seq ASC"
+    ).fetchall()
+    post_ll.close()
+    assert audit_after == audit_before
+
+
+def test_migration_004_halfway_failure_rolls_back_and_next_start_succeeds(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ws_db, ll_db = _build_legacy_v010_dbs(tmp_path)
+
+    # Add a second row to events and messages so migration 004 processes multiple rows.
+    wconn = sqlite3.connect(str(ws_db))
+    wconn.execute(
+        "INSERT INTO messages (id, thread_id, direction, from_addr, to_addrs, "
+        "subject, body, sent_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            "m_002",
+            "th_002",
+            "in",
+            "dev@client.example",
+            json.dumps(["me@lifelint.example"]),
+            "PR",
+            "Please review PR",
+            "2026-11-30T15:00:00+05:30",
+        ),
+    )
+    wconn.execute(
+        'INSERT INTO events (id, title, start, "end", location, attendees, movable, kind, '
+        "created_by, linked_fact_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (
+            "e_002",
+            "Design review",
+            "2026-12-02T10:00:00+05:30",
+            "2026-12-02T11:00:00+05:30",
+            "Studio",
+            "[]",
+            0,
+            "meeting",
+            "seed",
+            None,
+        ),
+    )
+    wconn.commit()
+    wconn.close()
+
+    # Copy migrations and inject a failure in workspace/004_utc_timestamps.py after updating
+    # all messages and the first of two events (halfway through the data migration).
+    mig_copy = tmp_path / "migrations"
+    src_migs = Path(__file__).resolve().parents[1] / "app" / "migrations"
+    shutil.copytree(src_migs / "workspace", mig_copy / "workspace")
+    ws_004 = mig_copy / "workspace" / "004_utc_timestamps.py"
+    orig_004_src = ws_004.read_text(encoding="utf-8")
+    anchor = "            updated += 1\n"
+    assert anchor in orig_004_src
+    broken_004_src = orig_004_src.replace(
+        anchor,
+        anchor
+        + '            if table == "events" and updated == 1:\n'
+        + '                raise RuntimeError("injected halfway failure in migration 004")\n',
+        1,
+    )
+    ws_004.write_text(broken_004_src, encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match="injected halfway failure in migration 004"):
+        migrate_database(ws_db, "workspace", migrations_dir=mig_copy)
+
+    # Confirm migration 004 rolled back completely: messages stay +05:30 and v4 is unrecorded.
+    check_conn = sqlite3.connect(str(ws_db))
+    versions_after_fail = [
+        int(r[0])
+        for r in check_conn.execute("SELECT version FROM schema_migrations ORDER BY version")
+    ]
+    msg_rows_after_fail = check_conn.execute(
+        "SELECT id, sent_at FROM messages ORDER BY id"
+    ).fetchall()
+    ev_rows_after_fail = check_conn.execute(
+        'SELECT id, start, "end" FROM events ORDER BY id'
+    ).fetchall()
+    check_conn.close()
+
+    assert versions_after_fail == [1, 2, 3]
+    assert msg_rows_after_fail == [
+        ("m_001", "2026-11-30T11:30:00+05:30"),
+        ("m_002", "2026-11-30T15:00:00+05:30"),
+    ]
+    assert ev_rows_after_fail == [
+        ("e_001", "2026-12-01T10:00:00+05:30", "2026-12-01T10:30:00+05:30"),
+        ("e_002", "2026-12-02T10:00:00+05:30", "2026-12-02T11:00:00+05:30"),
+    ]
+
+    # Next start with the real codebase succeeds cleanly and completes migration 004.
+    monkeypatch.setenv("WORKSPACE_DB", str(ws_db))
+    monkeypatch.setenv("LIFELINT_DB", str(ll_db))
+    monkeypatch.setenv("LLM_MODE", "mock")
+    monkeypatch.setenv("MCP_TRANSPORT", "inproc")
+    get_settings.cache_clear()
+    with TestClient(create_app()) as client:
+        resp = client.get("/api/audit")
+        assert resp.status_code == 200
+        assert resp.json()["chainValid"] is True
+
+    final_conn = sqlite3.connect(str(ws_db))
+    versions_final = [
+        int(r[0])
+        for r in final_conn.execute("SELECT version FROM schema_migrations ORDER BY version")
+    ]
+    msg_rows_final = final_conn.execute("SELECT id, sent_at FROM messages ORDER BY id").fetchall()
+    ev_rows_final = final_conn.execute('SELECT id, start, "end" FROM events ORDER BY id').fetchall()
+    final_conn.close()
+
+    assert versions_final == [1, 2, 3, 4]
+    assert msg_rows_final == [
+        ("m_001", "2026-11-30T06:00:00+00:00"),
+        ("m_002", "2026-11-30T09:30:00+00:00"),
+    ]
+    assert ev_rows_final == [
+        ("e_001", "2026-12-01T04:30:00+00:00", "2026-12-01T05:00:00+00:00"),
+        ("e_002", "2026-12-02T04:30:00+00:00", "2026-12-02T05:30:00+00:00"),
+    ]

@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 LLMMode = Literal["mock", "replay", "record", "live"]
 MCPTransport = Literal["inproc", "stdio"]
 AppMode = Literal["sandbox", "live"]
+LogFormat = Literal["json", "text"]
 
 DEFAULT_SANDBOX_NOW = "2026-12-01T09:00:00+05:30"
 
@@ -82,6 +83,8 @@ class Settings:
     lifelint_db: Path
     focus_floor_enabled: bool = False
     app_mode: AppMode = "sandbox"
+    log_level: str = "INFO"
+    log_format: LogFormat = "json"
 
 
 @lru_cache(maxsize=1)
@@ -100,6 +103,12 @@ def get_settings() -> Settings:
     if app_mode not in ("sandbox", "live"):
         raise ValueError(f"Unsupported LIFELINT_MODE: {app_mode}")
 
+    log_format = env.get("LOG_FORMAT", "json").strip().lower()
+    if log_format not in ("json", "text"):
+        raise ValueError(f"Unsupported LOG_FORMAT: {log_format}")
+
+    log_level = env.get("LOG_LEVEL", "INFO").strip().upper()
+
     return Settings(
         llm_mode=llm_mode,  # type: ignore[arg-type]
         anthropic_api_key=env.get("ANTHROPIC_API_KEY", ""),
@@ -113,4 +122,6 @@ def get_settings() -> Settings:
         lifelint_db=_resolve_path(env.get("LIFELINT_DB", "services/api/data/lifelint.db")),
         focus_floor_enabled=env.get("FOCUS_FLOOR_ENABLED", "0") == "1",
         app_mode=app_mode,  # type: ignore[arg-type]
+        log_level=log_level,
+        log_format=log_format,  # type: ignore[arg-type]
     )

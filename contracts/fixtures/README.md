@@ -17,8 +17,8 @@ Static JSON responses captured directly from the Lifelint FastAPI backend runnin
 - `patch.json` — first planned patch (`p_001`)
 - `patch-merge.json` — `POST /api/patches/p_001/merge` (`{"approvedActionIds": []}`)
 - `patches-replan.json` — `POST /api/patches/replan` immediately after merging `p_001` (`p_006` through `p_009`, scores `67 -> 100`)
-- `patch-merge-rejected-409.json` — `POST /api/patches/p_001/merge` with overlapping edited work block (`409` shadow verification rejection)
-- `patch-merge-approval-400.json` — `POST /api/patches/p_003/merge` with `{"approvedActionIds": []}` (`400` missing approval)
+- `patch-merge-rejected-409.json` — `POST /api/patches/p_001/merge` with overlapping edited work block (`409` `EDIT_CONFLICT` with `requestId`)
+- `patch-merge-approval-400.json` — `POST /api/patches/p_003/merge` with `{"approvedActionIds": []}` (`400` `APPROVAL_REQUIRED` with `requestId`)
 - `settle.json` — `GET /api/patches/p_001/settle` (`[]` because `p_001` has no `mail_schedule_send` actions)
 - `patch-revert.json` — `POST /api/patches/p_001/revert`
 - `audit.json` — `GET /api/audit` (32 entries from `reset` -> `scan` -> `plan` -> `merge` -> `revert`, with `chainValid` and `firstBrokenSeq`)
@@ -32,7 +32,7 @@ Static JSON responses captured directly from the Lifelint FastAPI backend runnin
 - `patch-send-merge.json` — `POST /api/patches/p_006/merge` with `{"approvedActionIds": ["p_006_a_1"]}` (`status: "merged"`, `settle.scheduled` audit entry)
 - `settle-scheduled.json` — `GET /api/patches/p_006/settle` immediately after merge (`state: "scheduled"`, `windowSeconds: 20`, `remainingSeconds: 20`)
 - `settle-sent.json` — `GET /api/patches/p_006/settle` after advancing `LIFELINT_FIXED_UTC_NOW` to `dueAt + 2s` (`state: "sent"`, `remainingSeconds: 0`)
-- `settle-cancel-conflict.json` — `POST /api/patches/p_006/revert` after settle expiry (`409` JSON `SETTLE_ALREADY_SENT`)
+- `settle-cancel-conflict.json` — `POST /api/patches/p_006/revert` after settle expiry (`409` `SETTLE_ALREADY_SENT` with `requestId`)
 - `settle-cancelled.json` — `GET /api/patches/p_006/settle` after merging and immediately reverting `p_006` inside the 20s settle window (`state: "cancelled"`, `remainingSeconds: 0`)
 
 ## Capture steps

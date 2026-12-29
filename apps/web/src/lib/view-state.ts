@@ -51,6 +51,7 @@ function buildDeveloperDetail(error: unknown): string | null {
   if (error === null || error === undefined) return null;
   if (error instanceof ApiError) {
     const parts = [`status=${error.status}`, `code=${error.code}`];
+    if (error.requestId) parts.push(`requestId=${error.requestId}`);
     if (error.message) parts.push(error.message);
     return parts.join(" · ").slice(0, 320);
   }
@@ -101,7 +102,12 @@ export function isSandboxEmptyError(error: unknown): boolean {
 export function isStaleError(error: unknown): boolean {
   if (error instanceof ApiError) {
     if (error.code === "SANDBOX_EMPTY") return false;
-    return error.status === 409 || error.code === "STALE_PATCH" || error.code === "CONFLICT";
+    return (
+      error.status === 409 ||
+      error.code === "STALE_PLAN" ||
+      error.code === "STALE_PATCH" ||
+      error.code === "CONFLICT"
+    );
   }
   return false;
 }
@@ -130,10 +136,26 @@ export function describePlainError(error: unknown): PlainErrorDetails {
   }
 
   if (error instanceof ApiError) {
-    if (error.status >= 500 || error.code === "SERVER_ERROR") {
+    if (error.status >= 500 || error.code === "SERVER_ERROR" || error.code === "INTERNAL_ERROR") {
       return {
         kind: "server",
         message: PLAIN_SERVER_ERROR_MESSAGE,
+        developerDetail,
+      };
+    }
+
+    if (error.code === "UPSTREAM_UNAVAILABLE") {
+      return {
+        kind: "server",
+        message: "The service is temporarily unavailable. Nothing was changed. Try again.",
+        developerDetail,
+      };
+    }
+
+    if (error.code === "RATE_LIMITED" || error.status === 429) {
+      return {
+        kind: "generic",
+        message: "Too many requests right now. Wait a moment and try again.",
         developerDetail,
       };
     }
@@ -156,7 +178,12 @@ export function describePlainError(error: unknown): PlainErrorDetails {
       };
     }
 
-    if (error.status === 409) {
+    if (
+      error.status === 409 ||
+      error.code === "STALE_PLAN" ||
+      error.code === "STALE_PATCH" ||
+      error.code === "EDIT_CONFLICT"
+    ) {
       const safeConflict = scrubPlainUserText(error.message) ?? PLAIN_STALE_PLAN_MESSAGE;
       return {
         kind: "stale",
@@ -165,7 +192,7 @@ export function describePlainError(error: unknown): PlainErrorDetails {
       };
     }
 
-    if (error.status === 400 && error.code === "APPROVAL_REQUIRED") {
+    if (error.code === "APPROVAL_REQUIRED") {
       return {
         kind: "approval",
         message:

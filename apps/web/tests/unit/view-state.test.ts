@@ -186,6 +186,9 @@ describe("plainMessage and describePlainError", () => {
     );
 
     expect(
+      plainMessage(new ApiError(409, "STALE_PLAN", "This plan is out of date. Review it again."))
+    ).toBe(PLAIN_STALE_PLAN_MESSAGE);
+    expect(
       plainMessage(new ApiError(409, "STALE_PATCH", "This plan is out of date. Review it again."))
     ).toBe(PLAIN_STALE_PLAN_MESSAGE);
 
@@ -473,5 +476,132 @@ describe("shared state components and error boundaries (SSR)", () => {
     expect(details.message).toBe(PLAIN_SANDBOX_EMPTY_MESSAGE);
     assertNoForbiddenUserCopy([emptyErr.message, details.message]);
     expect(deriveViewState({ loading: false, error: emptyErr, data: null })).toBe("error");
+  });
+
+  it("maps API errors by server code first, falls back to status, and keeps requestId in dev details only", () => {
+    const reqId = "01JF9M8K2N3P4Q5R6S7T8V9W0X";
+    const cases: Array<{
+      code: string;
+      status: number;
+      endpoint: ApiEndpointKind;
+      expectedCode: string;
+      expectedMessage: string;
+    }> = [
+      {
+        code: "VALIDATION_ERROR",
+        status: 400, // mismatched status proves code wins first
+        endpoint: "settings",
+        expectedCode: "VALIDATION_ERROR",
+        expectedMessage: "Please check the fields you entered and try again.",
+      },
+      {
+        code: "NOT_FOUND",
+        status: 400,
+        endpoint: "patch-get",
+        expectedCode: "NOT_FOUND",
+        expectedMessage: PLAIN_NOT_FOUND_MESSAGE,
+      },
+      {
+        code: "STALE_PLAN",
+        status: 400,
+        endpoint: "merge",
+        expectedCode: "STALE_PLAN",
+        expectedMessage: PLAIN_STALE_PLAN_MESSAGE,
+      },
+      {
+        code: "POLICY_DENIED",
+        status: 400,
+        endpoint: "merge",
+        expectedCode: "POLICY_DENIED",
+        expectedMessage: "Blocked by safety rules. Nothing was changed.",
+      },
+      {
+        code: "APPROVAL_REQUIRED",
+        status: 409,
+        endpoint: "merge",
+        expectedCode: "APPROVAL_REQUIRED",
+        expectedMessage:
+          "Approval required before stitching this step. Confirm each required check and try again.",
+      },
+      {
+        code: "SANDBOX_EMPTY",
+        status: 400,
+        endpoint: "scan",
+        expectedCode: "SANDBOX_EMPTY",
+        expectedMessage: PLAIN_SANDBOX_EMPTY_MESSAGE,
+      },
+      {
+        code: "SETTLE_ALREADY_SENT",
+        status: 400,
+        endpoint: "revert",
+        expectedCode: "SETTLE_ALREADY_SENT",
+        expectedMessage: "It was already sent. This can no longer be undone.",
+      },
+      {
+        code: "UPSTREAM_UNAVAILABLE",
+        status: 500,
+        endpoint: "scan",
+        expectedCode: "UPSTREAM_UNAVAILABLE",
+        expectedMessage: "The service is temporarily unavailable. Nothing was changed. Try again.",
+      },
+      {
+        code: "RATE_LIMITED",
+        status: 500,
+        endpoint: "scan",
+        expectedCode: "RATE_LIMITED",
+        expectedMessage: "Too many requests right now. Wait a moment and try again.",
+      },
+      {
+        code: "INTERNAL_ERROR",
+        status: 500,
+        endpoint: "loom",
+        expectedCode: "INTERNAL_ERROR",
+        expectedMessage: PLAIN_SERVER_ERROR_MESSAGE,
+      },
+    ];
+
+    const visibleMessages: string[] = [];
+    for (const item of cases) {
+      const err = mapHttpError(
+        item.status,
+        item.endpoint,
+        JSON.stringify({ error: { code: item.code, message: "", requestId: reqId } })
+      );
+      expect(err.code).toBe(item.expectedCode);
+      expect(err.message).toBe(item.expectedMessage);
+      expect(err.requestId).toBe(reqId);
+      const plain = describePlainError(err);
+      expect(plain.developerDetail).toContain(`requestId=${reqId}`);
+      visibleMessages.push(err.message, plain.message);
+    }
+    assertNoForbiddenUserCopy(visibleMessages);
+
+    // Header X-Request-ID fallback works when body is non-JSON or omits requestId
+    const headerFallback = mapHttpError(500, "loom", "Bad Gateway", reqId);
+    expect(headerFallback.code).toBe("INTERNAL_ERROR");
+    expect(headerFallback.requestId).toBe(reqId);
+    expect(describePlainError(headerFallback).developerDetail).toContain(`requestId=${reqId}`);
+
+    // Developer details stay hidden when NEXT_PUBLIC_DEV_TOOLS=0, shown collapsed when =1
+    vi.stubEnv("NEXT_PUBLIC_DEV_TOOLS", "0");
+    const htmlOff = renderToStaticMarkup(
+      React.createElement(ErrorState, {
+        message: PLAIN_SERVER_ERROR_MESSAGE,
+        developerDetail: describePlainError(headerFallback).developerDetail,
+      })
+    );
+    expect(htmlOff).not.toContain(reqId);
+    expect(htmlOff).not.toContain("Developer details");
+
+    vi.stubEnv("NEXT_PUBLIC_DEV_TOOLS", "1");
+    const htmlOn = renderToStaticMarkup(
+      React.createElement(ErrorState, {
+        message: PLAIN_SERVER_ERROR_MESSAGE,
+        developerDetail: describePlainError(headerFallback).developerDetail,
+      })
+    );
+    expect(htmlOn).toContain("Developer details");
+    expect(htmlOn).toContain('aria-expanded="false"');
+    expect(htmlOn).not.toContain(reqId);
   });
 });

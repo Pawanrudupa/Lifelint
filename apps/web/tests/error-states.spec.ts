@@ -395,12 +395,23 @@ test.describe("Plain-language empty, loading, stale, and error states (route-moc
     page,
   }) => {
     expectErrors(["500 (Internal Server Error)"]);
+    const forcedReqId = "01JF9M8K2N3P4Q5R6S7T8V9W0X";
     await page.route(`${MOCK_API_BASE}/api/loom*`, async (route) => {
       await route.fulfill({
         status: 500,
-        headers: CORS_HEADERS,
+        headers: {
+          ...CORS_HEADERS,
+          "X-Request-ID": forcedReqId,
+          "Access-Control-Expose-Headers": "X-Request-ID",
+        },
         contentType: "application/json",
-        body: JSON.stringify({ error: { code: "HTTP_500", message: "Traceback: boom" } }),
+        body: JSON.stringify({
+          error: {
+            code: "INTERNAL_ERROR",
+            message: "Traceback: boom",
+            requestId: forcedReqId,
+          },
+        }),
       });
     });
 
@@ -411,6 +422,9 @@ test.describe("Plain-language empty, loading, stale, and error states (route-moc
     await expect(loomErr).toContainText(
       "Something went wrong on our side. Nothing was changed. Try again."
     );
+    // With NEXT_PUBLIC_DEV_TOOLS=0, neither developer details nor requestId appear.
+    await expect(loomErr.getByTestId("developer-details-toggle")).toHaveCount(0);
+    await expect(loomErr).not.toContainText(forcedReqId);
     await expect(loomErr).toBeFocused();
     await assertNoLeakyPageText(page);
     await expectNoSeriousAxeViolations(page, "app-error-500 @1440");

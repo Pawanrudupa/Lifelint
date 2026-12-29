@@ -1,7 +1,8 @@
 {
   "error": {
-    "code": "HTTP_409",
+    "code": "EDIT_CONFLICT",
     "message": "Edited fix creates 1 new schedule problem: Design review overlaps Focus: Review Dev's PR and reply. Adjust and test again before merging.",
+    "requestId": "01MAZRR7KJ1P6QJJNKRFXDZAVC",
     "fieldErrors": null
   }
 }

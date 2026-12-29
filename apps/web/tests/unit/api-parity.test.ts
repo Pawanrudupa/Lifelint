@@ -664,7 +664,7 @@ function runParitySuite(modeLabel: string, expectedIsSample: boolean, makeClient
 
       await expect(client.mergePatch("p_002", { approvedActionIds: [] })).rejects.toMatchObject({
         status: 409,
-        code: "STALE_PATCH",
+        code: "STALE_PLAN",
         message: "This plan is out of date. Review it again.",
       });
 
@@ -686,7 +686,7 @@ function runParitySuite(modeLabel: string, expectedIsSample: boolean, makeClient
 
       await expect(client.getPatchPreview("p_002")).rejects.toMatchObject({
         status: 409,
-        code: "STALE_PATCH",
+        code: "STALE_PLAN",
         message: "This plan is out of date. Review it again.",
       });
     });
@@ -763,7 +763,7 @@ function runParitySuite(modeLabel: string, expectedIsSample: boolean, makeClient
 
       await expect(client.mergePatch("p_002", { approvedActionIds: [] })).rejects.toMatchObject({
         status: 409,
-        code: "STALE_PATCH",
+        code: "STALE_PLAN",
         message: "This fix was replaced by a new plan. Open the new plan instead.",
       });
     });
@@ -964,7 +964,7 @@ describe("Error mapping and factory edge cases", () => {
       'Traceback (most recent call last):\n  File "app/main.py", line 42\n{"raw":"json"}'
     );
     expect(rawServerCrash.status).toBe(500);
-    expect(rawServerCrash.code).toBe("SERVER_ERROR");
+    expect(rawServerCrash.code).toBe("INTERNAL_ERROR");
     expect(rawServerCrash.message).toBe(
       "Something went wrong on our side. Nothing was changed. Try again."
     );
@@ -1106,7 +1106,7 @@ describe("Error mapping and factory edge cases", () => {
     });
     expect(classifyMergeError(err409Stale)).toEqual({
       status: 409,
-      code: "STALE_PATCH",
+      code: "STALE_PLAN",
       message: "This plan is out of date. Review it again.",
       recovery: "plan-again",
     });

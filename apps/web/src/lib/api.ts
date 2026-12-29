@@ -337,13 +337,18 @@ export class HttpClient implements ApiClient {
 
     if (!response.ok) {
       const rawBody = await response.text().catch(() => null);
-      throw mapHttpError(response.status, endpoint, rawBody);
+      throw mapHttpError(response.status, endpoint, rawBody, response.headers.get("x-request-id"));
     }
 
     try {
       return (await response.json()) as T;
     } catch {
-      throw mapHttpError(response.status >= 500 ? response.status : 502, endpoint, null);
+      throw mapHttpError(
+        response.status >= 500 ? response.status : 502,
+        endpoint,
+        null,
+        response.headers.get("x-request-id")
+      );
     }
   }
 
@@ -588,7 +593,7 @@ export class HttpClient implements ApiClient {
 
     if (!response.ok) {
       const rawBody = await response.text().catch(() => null);
-      throw mapHttpError(response.status, "evals", rawBody);
+      throw mapHttpError(response.status, "evals", rawBody, response.headers.get("x-request-id"));
     }
 
     try {

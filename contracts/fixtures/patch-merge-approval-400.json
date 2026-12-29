@@ -1,7 +1,8 @@
 {
   "error": {
-    "code": "HTTP_400",
+    "code": "APPROVAL_REQUIRED",
     "message": "Approval required for step 1 (p_003_a_1): Needs approval: 'Project review, Prof. Mehta' is marked immovable on your calendar.",
+    "requestId": "01MAZRR7QX5R4Q3J5T4QZPSCXD",
     "fieldErrors": null
   }
 }

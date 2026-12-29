@@ -1099,4 +1099,52 @@ test.describe("Live sandbox backend (mock mode) merge & replan e2e", () => {
       await context.close();
     }
   });
+
+  test("forced 500 with dev tools on shows plain message and reveals requestId only inside Developer details", async ({
+    page,
+  }) => {
+    expectErrors(["500 (Internal Server Error)"]);
+    const forcedRequestId = "01JF9M8K2N3P4Q5R6S7T8V9W0X";
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.route(`${apiBaseUrl}/api/loom*`, async (route) => {
+      await route.fulfill({
+        status: 500,
+        headers: {
+          "Access-Control-Allow-Origin": webBaseUrl,
+          "Access-Control-Allow-Credentials": "true",
+          "Access-Control-Expose-Headers": "X-Request-ID",
+          "X-Request-ID": forcedRequestId,
+        },
+        contentType: "application/json",
+        body: JSON.stringify({
+          error: {
+            code: "INTERNAL_ERROR",
+            message: "Something went wrong on our side. Nothing was changed. Try again.",
+            requestId: forcedRequestId,
+          },
+        }),
+      });
+    });
+
+    await page.goto(`${webBaseUrl}/app`, { waitUntil: "domcontentloaded" });
+    const loomErr = page.getByTestId("loom-error-state");
+    await expect(loomErr).toBeVisible({ timeout: 10_000 });
+    await expect(loomErr).toContainText(
+      "Something went wrong on our side. Nothing was changed. Try again."
+    );
+    await expect(loomErr).not.toContainText(forcedRequestId);
+
+    const toggle = loomErr.getByTestId("developer-details-toggle");
+    await expect(toggle).toBeVisible();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await toggle.click();
+
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const panel = loomErr.getByTestId("developer-details-panel");
+    await expect(panel).toBeVisible();
+    await expect(panel).toContainText(`requestId=${forcedRequestId}`);
+    await expect(panel).toContainText("code=INTERNAL_ERROR");
+
+    await page.unroute(`${apiBaseUrl}/api/loom*`);
+  });
 });

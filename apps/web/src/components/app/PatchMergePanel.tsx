@@ -68,6 +68,7 @@ function rejectionHeadingLabel(code: string | null): string {
     case "EDIT_CONFLICT":
     case "VALIDATION_ERROR":
       return "Edit blocked";
+    case "STALE_PLAN":
     case "STALE_PATCH":
       return "Plan changed";
     case "POLICY_DENIED":

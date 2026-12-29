@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends
 
 from app.clock import Clock, get_scenario_clock, get_system_clock
 from app.config import Settings, get_settings
 from app.deps import get_llm_provider, get_mcp_gateway, get_saga_executor
+from app.errors import ApiAppError
 from app.executor.saga import (
     ApprovalRequiredError,
     InvalidPatchStateError,
@@ -72,7 +73,11 @@ async def plan_all_patches(
         gateway=gateway,
     )
     if world is None:
-        raise HTTPException(status_code=400, detail="Run POST /api/scan before planning patches.")
+        raise ApiAppError(
+            status_code=400,
+            code="SCAN_REQUIRED",
+            message="Scan your week first before planning fixes.",
+        )
 
     llm = get_llm_provider(settings, scenario_clock=scenario_clock)
     user_settings = get_user_settings(
@@ -105,8 +110,10 @@ async def replan_patches(
         gateway=gateway,
     )
     if world is None:
-        raise HTTPException(
-            status_code=400, detail="Run POST /api/scan before re-planning patches."
+        raise ApiAppError(
+            status_code=400,
+            code="SCAN_REQUIRED",
+            message="Scan your week first before planning fixes.",
         )
 
     llm = get_llm_provider(settings, scenario_clock=scenario_clock)
@@ -134,7 +141,11 @@ async def create_patch(
 ) -> ChangeSet:
     """Plan and verify a single ChangeSet for the specified violationIds."""
     if not req.violation_ids:
-        raise HTTPException(status_code=400, detail="violationIds must not be empty.")
+        raise ApiAppError(
+            status_code=400,
+            code="BAD_REQUEST",
+            message="Select at least one snag before creating a fix.",
+        )
 
     gateway = get_mcp_gateway(settings, scenario_clock=scenario_clock)
     world = await load_world_snapshot(
@@ -144,7 +155,11 @@ async def create_patch(
         gateway=gateway,
     )
     if world is None:
-        raise HTTPException(status_code=400, detail="Run POST /api/scan before creating a patch.")
+        raise ApiAppError(
+            status_code=400,
+            code="SCAN_REQUIRED",
+            message="Scan your week first before planning fixes.",
+        )
 
     llm = get_llm_provider(settings, scenario_clock=scenario_clock)
     user_settings = get_user_settings(
@@ -160,9 +175,10 @@ async def create_patch(
         replace_proposed=False,
     )
     if not created:
-        raise HTTPException(
+        raise ApiAppError(
             status_code=404,
-            detail="No verified patch could be generated for the requested violationIds.",
+            code="NOT_FOUND",
+            message="No verified fix could be generated for the requested snags.",
         )
     return created[0]
 
@@ -183,13 +199,17 @@ async def create_send_patch_route(
             scenario_clock=scenario_clock,
         )
     except PreScanRequiredError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise ApiAppError(
+            status_code=400,
+            code="SCAN_REQUIRED",
+            message="Scan your week first before planning fixes.",
+        ) from exc
     except DraftNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise ApiAppError(status_code=404, code="NOT_FOUND", message=str(exc)) from exc
     except DraftPolicyDeniedError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+        raise ApiAppError(status_code=403, code="POLICY_DENIED", message=str(exc)) from exc
     except DraftAlreadyScheduledError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        raise ApiAppError(status_code=409, code="CONFLICT", message=str(exc)) from exc
 
 
 @router.get("/patches", response_model=list[ChangeSet])
@@ -203,7 +223,11 @@ def get_patch(patch_id: str, settings: SettingsDep) -> ChangeSet:
     """Fetch a single persisted ChangeSet by id."""
     patch = load_patch(settings.lifelint_db, patch_id)
     if patch is None:
-        raise HTTPException(status_code=404, detail=f"Patch not found: {patch_id}")
+        raise ApiAppError(
+            status_code=404,
+            code="NOT_FOUND",
+            message="That fix no longer exists.",
+        )
     return patch
 
 
@@ -214,7 +238,11 @@ async def _load_proposed_preview_context(
 ) -> tuple[ChangeSet, WorldSnapshot, list[ChangeSet], list[Violation], int]:
     patch = load_patch(settings.lifelint_db, patch_id)
     if patch is None:
-        raise HTTPException(status_code=404, detail=f"Patch not found: {patch_id}")
+        raise ApiAppError(
+            status_code=404,
+            code="NOT_FOUND",
+            message="That fix no longer exists.",
+        )
 
     gateway = get_mcp_gateway(settings, scenario_clock=scenario_clock)
     world = await load_world_snapshot(
@@ -224,16 +252,22 @@ async def _load_proposed_preview_context(
         gateway=gateway,
     )
     if world is None:
-        raise HTTPException(status_code=400, detail="Run POST /api/scan before previewing a patch.")
+        raise ApiAppError(
+            status_code=400,
+            code="SCAN_REQUIRED",
+            message="Scan your week first before previewing a fix.",
+        )
     if patch.status == "superseded":
-        raise HTTPException(
+        raise ApiAppError(
             status_code=409,
-            detail="This fix was replaced by a new plan; preview a fix from the new plan instead.",
+            code="STALE_PLAN",
+            message="This fix was replaced by a new plan. Open the new plan instead.",
         )
     if patch.status != "proposed" or patch.graph_version != world.graph_version:
-        raise HTTPException(
+        raise ApiAppError(
             status_code=409,
-            detail=f"Patch {patch_id} is stale or no longer proposed; re-plan before previewing.",
+            code="STALE_PLAN",
+            message="This plan is out of date. Review it again.",
         )
 
     all_patches = list_patches(settings.lifelint_db)
@@ -289,7 +323,7 @@ async def preview_patch_with_edits(
     try:
         edited_actions, provenance_by_action = validate_and_apply_patch_edits(patch, req.edits)
     except EditValidationError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        raise ApiAppError(status_code=422, code="VALIDATION_ERROR", message=str(exc)) from exc
 
     user_settings = get_user_settings(
         settings.lifelint_db,
@@ -331,15 +365,21 @@ async def merge_patch(
             edits=edits,
         )
     except PatchNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise ApiAppError(
+            status_code=404,
+            code="NOT_FOUND",
+            message="That fix no longer exists.",
+        ) from exc
     except EditValidationError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except (StaleGraphError, InvalidPatchStateError, MergeVerificationError) as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        raise ApiAppError(status_code=422, code="VALIDATION_ERROR", message=str(exc)) from exc
+    except MergeVerificationError as exc:
+        raise ApiAppError(status_code=409, code="EDIT_CONFLICT", message=str(exc)) from exc
+    except (StaleGraphError, InvalidPatchStateError) as exc:
+        raise ApiAppError(status_code=409, code="STALE_PLAN", message=str(exc)) from exc
     except PolicyBlockedError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
+        raise ApiAppError(status_code=403, code="POLICY_DENIED", message=str(exc)) from exc
     except ApprovalRequiredError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
+        raise ApiAppError(status_code=400, code="APPROVAL_REQUIRED", message=str(exc)) from exc
 
     return MergePatchResponse(
         status=status,  # type: ignore[arg-type]
@@ -367,9 +407,13 @@ async def revert_patch(
             current_time_iso=system_clock.now_utc_iso(),
         )
     except PatchNotFoundError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+        raise ApiAppError(
+            status_code=404,
+            code="NOT_FOUND",
+            message="That fix no longer exists.",
+        ) from exc
     except InvalidPatchStateError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        raise ApiAppError(status_code=409, code="CONFLICT", message=str(exc)) from exc
 
     return RevertPatchResponse(status=status)  # type: ignore[arg-type]
 

@@ -340,6 +340,7 @@ class DevAttackResponse(CamelModel):
 class ErrorDetail(CamelModel):
     code: str
     message: str
+    request_id: str | None = None
     field_errors: dict[str, str] | None = None
 
 

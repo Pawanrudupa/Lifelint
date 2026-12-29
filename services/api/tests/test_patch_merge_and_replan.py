@@ -137,7 +137,7 @@ def test_overlapping_and_unresolved_edits_rejected_409_with_zero_writes(
     )
     assert overlap_res.status_code == 409
     err = overlap_res.json()["error"]
-    assert err["code"] == "HTTP_409"
+    assert err["code"] == "EDIT_CONFLICT"
     assert "design review" in err["message"].lower() or "problem" in err["message"].lower()
 
     assert write_calls == []
@@ -223,7 +223,7 @@ def test_disallowed_fields_and_unknown_action_ids_rejected_422_at_merge(
         res = client.post(f"/api/patches/{patch_id}/merge", json=payload)
         assert res.status_code == 422
         err = res.json()["error"]
-        assert err["code"] == "HTTP_422"
+        assert err["code"] == "VALIDATION_ERROR"
         assert isinstance(err["message"], str) and len(err["message"]) > 3
         after_entries = client.get("/api/audit").json()["entries"]
         assert len(after_entries) == before_cnt + 1

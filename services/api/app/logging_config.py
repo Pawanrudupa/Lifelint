@@ -148,7 +148,10 @@ def _format_redacted_exception(exc_info: Any) -> str | None:
         lines = traceback.format_exception(*exc_info)
     else:
         return None
-    return redact_text("".join(lines).strip(), max_len=2000)
+    redacted = redact_text("".join(lines).strip(), max_len=0)
+    if len(redacted) > 2000:
+        return "...[truncated]\n" + redacted[-1980:]
+    return redacted
 
 
 class RedactionFilter(logging.Filter):

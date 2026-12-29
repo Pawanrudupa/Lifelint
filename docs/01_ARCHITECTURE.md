@@ -33,7 +33,7 @@ lifelint/
   services/api/
     requirements.txt
     app/
-      main.py config.py deps.py clock.py
+      main.py config.py deps.py clock.py ids.py logging_config.py errors.py retry.py
       models.py                  # pydantic mirrors of contracts/types.ts
       db.py                      # sqlite helpers, snapshot/restore, delegates schema to migrations
       migrations/                # versioned forward-only SQL/Python migrations (workspace + lifelint)
@@ -71,6 +71,13 @@ Schema and data changes live in `services/api/app/migrations/{workspace,lifelint
 - Before applying pending migrations to an existing database, the runner writes a consistent SQLite online backup (`<db>.pre-m<ver>-<ts>.bak`) and retains the last 3 backups.
 - Existing pre-runner databases without `schema_migrations` are stamped `001` only after their tables and columns match the expected baseline schema.
 - `audit_log` rows and payloads are never rewritten by migrations so the SHA-256 hash chain stays intact.
+
+## Observability, IDs, and retries
+- **Structured logging (`logging_config.py`)**: standard-library JSON formatter (`LOG_FORMAT=json` default; `text` for local development) and `LOG_LEVEL` (default `INFO`). Every line includes UTC `ts`, `level`, `logger`, `event`, `request_id`, `route`, `status`, `duration_ms`, and `context`.
+- **Mandatory redaction**: `RedactionFilter` runs on every log record and exception traceback, scrubbing email addresses, bearer/API tokens, `Authorization`/`Cookie`/`Set-Cookie` headers, long digit runs (cards/phones), OTP codes, and sensitive field names (`body`, `subject`, `text`, `quote`, `content`, `token`, `secret`, `password`), plus truncating long strings (preserving exception tails).
+- **Request ID middleware (`RequestContextMiddleware`)**: accepts an incoming `X-Request-ID` header if it is a valid ULID or UUID, otherwise generates a ULID; echoes `X-Request-ID` on every response (exposed via CORS), binds it to logs via `ContextVar`, includes `requestId` in every error body, and emits one query-string-free access log (`event="http.request"`) per request.
+- **ID rule (`ids.py`)**: human-readable/deterministic sandbox IDs (`p_001`, `v_001`, `scan_001`, `d_*`, `s_*`, `ev_*`, `f_*`) remain unchanged for UI, fixture, and audit-chain compatibility. Monotonic Crockford Base32 **ULIDs** (`new_ulid(clock=...)`) are used for `X-Request-ID` and all new internal records (background jobs, sync runs, LLM call logs, crash-recovery journal entries).
+- **Retry helper (`retry.py`)**: exponential backoff with full jitter, `max_elapsed_s`, retryable-exception predicate, and injected `clock`/`sleeper` (tests never sleep). Documented for safe/idempotent operations only; currently applied to SQLite short writes (`PRAGMA busy_timeout = 5000` + lock retry via `db.run_sqlite_write`) and ready for Google API calls in F7.
 
 ## Dependencies (ask before adding others)
 - API: fastapi, uvicorn[standard], pydantic>=2, python-dateutil, ortools, mcp (official Python SDK, FastMCP), anthropic, httpx, pytest, pytest-asyncio, ruff.
@@ -125,7 +132,24 @@ Roles: **extractor** (model `LLM_MODEL_EXTRACTOR`, no tools, JSON-schema output)
 - `PUT /api/settings` body `UserSettingsPatch` -> `UserSettingsUpdateResponse` (partial update; rejects unknown keys or invalid bounds with `422` and per-field `fieldErrors`; records `settings.changed` audit entry; bumps `graphVersion` and marks proposed patches `superseded` whenever timezone, working hours, horizon, rule toggles, or thresholds change)
 - `POST /api/settings/reset` -> `UserSettingsUpdateResponse` (restores defaults, audits `settings.changed`, and supersedes proposed patches if rules/planning values changed)
 - `GET /api/evals/latest` -> eval summary for the proof section (`EvalSummary`; planned in Phase J, currently returns 404)
-- Errors: `{error: {code, message, fieldErrors?}}`, human-readable, never stack traces. FastAPI `HTTPException` responses emit `code: "HTTP_<status>"` (such as `HTTP_400`, `HTTP_403`, `HTTP_404`, `HTTP_409`, `HTTP_422`), domain codes like `SETTLE_ALREADY_SENT` (`409`) are emitted where documented, and unhandled exceptions emit `INTERNAL_ERROR`.
+- Errors: uniform `{error: {code, message, requestId, fieldErrors?}}` envelope plus `X-Request-ID` response header; never stack traces or raw exception text. The web client maps errors by `code` first and HTTP status second, surfacing `requestId` only inside the collapsed Developer details panel when `NEXT_PUBLIC_DEV_TOOLS=1`.
+
+| Code | HTTP status | Meaning |
+|---|---|---|
+| `VALIDATION_ERROR` | 422 | Invalid request body, edit fields, or settings bounds (`fieldErrors` included for settings) |
+| `NOT_FOUND` | 404 | Requested fix, draft, or resource does not exist |
+| `STALE_PLAN` | 409 | Fix is superseded, already merged, or based on an outdated `graphVersion` |
+| `EDIT_CONFLICT` | 409 | Edited fix introduces new schedule problems or fails to resolve its target snags |
+| `CONFLICT` | 409 | Conflicting resource state (e.g. draft already scheduled/sent or revert blocked) |
+| `SANDBOX_EMPTY` | 409 | Scan requested against an empty sandbox before loading the sample week |
+| `SETTLE_ALREADY_SENT` | 409 | Settle window closed; outgoing mail can no longer be cancelled |
+| `POLICY_DENIED` | 403 | Action blocked by PolicyGate safety rules |
+| `APPROVAL_REQUIRED` | 400 | Explicit user approval missing for an `ask` action |
+| `SCAN_REQUIRED` | 400 | Planning or previewing attempted before running a scan |
+| `BAD_REQUEST` | 400 | Invalid selection or empty required list |
+| `RATE_LIMITED` | 429 | Upstream or API rate limit reached |
+| `UPSTREAM_UNAVAILABLE` | 503 | Downstream provider temporarily unavailable |
+| `INTERNAL_ERROR` | 500 | Unhandled server error (generic message + `requestId`; redacted detail logged) |
 
 ## Key sequences
 **Scan:** reset-safe read via gateway -> extractor (per message, parallel, schema validated) -> upsert people/facts -> build graph (increment `graph_version`) -> run invariants -> persist violations -> emit SSE events.

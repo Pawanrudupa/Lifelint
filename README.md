@@ -129,6 +129,8 @@ Useful environment variables (see [`.env.example`](.env.example)):
 | `MCP_TRANSPORT` | `stdio` | `stdio` (subprocess FastMCP servers) or `inproc` (faster local scans, same MCP protocol) |
 | `SANDBOX_NOW` | `2026-12-01T09:00:00+05:30` | Fixed sandbox clock for deterministic runs (`DEMO_NOW` accepted as deprecated alias) |
 | `SETTLE_SECONDS` | `20` | Cancel window in seconds for outgoing mail |
+| `LOG_LEVEL` | `INFO` | Backend logging level (`DEBUG`, `INFO`, `WARNING`, `ERROR`) |
+| `LOG_FORMAT` | `json` | Structured JSON logs (`json`, default) or local dev text (`text`), always redacted |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | Backend base URL used by the web app |
 | `NEXT_PUBLIC_USE_FIXTURES` | `0` | Set `1` to run the web app purely against captured JSON fixtures |
 | `NEXT_PUBLIC_DEV_TOOLS` | `0` | Set `1` to show the sandbox safety-check trigger and developer details |

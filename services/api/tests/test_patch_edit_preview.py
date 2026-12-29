@@ -281,13 +281,13 @@ def test_edit_preview_rejects_disallowed_and_invalid_inputs_with_422(
             f"Expected 422 for {patch_id} {payload}, got {res.status_code}"
         )
         err = res.json()["error"]
-        assert err["code"] == "HTTP_422"
+        assert err["code"] == "VALIDATION_ERROR"
         assert isinstance(err["message"], str) and len(err["message"]) > 3
 
-    # Also test malformed body shape (missing edits key) -> clean HTTP_422 ErrorResponse
+    # Also test malformed body shape (missing edits key) -> clean VALIDATION_ERROR ErrorResponse
     bad_shape = client.post("/api/patches/p_001/preview", json={"wrong": {}})
     assert bad_shape.status_code == 422
-    assert bad_shape.json()["error"]["code"] == "HTTP_422"
+    assert bad_shape.json()["error"]["code"] == "VALIDATION_ERROR"
 
     # Uneditable step tool (mail_schedule_send) inserted cleanly for rejection check
     with connect(lifelint_db) as conn:
@@ -326,7 +326,7 @@ def test_edit_preview_rejects_disallowed_and_invalid_inputs_with_422(
         json={"edits": {"p_send_a_1": {"delay_seconds": 30}}},
     )
     assert uneditable.status_code == 422
-    assert uneditable.json()["error"]["code"] == "HTTP_422"
+    assert uneditable.json()["error"]["code"] == "VALIDATION_ERROR"
 
     # Cleanup our probe patch before comparing tables
     with connect(lifelint_db) as conn:

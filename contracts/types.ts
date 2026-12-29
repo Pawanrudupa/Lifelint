@@ -143,7 +143,7 @@ export interface SettleSendStatus {
 }
 export interface AuditListResponse { entries: AuditEntry[]; chainValid: boolean; firstBrokenSeq?: number | null }
 export interface DevAttackResponse { decision: PolicyDecision; reason: string; audit: AuditEntry }
-export interface ErrorDetail { code: string; message: string; fieldErrors?: Record<string, string> | null }
+export interface ErrorDetail { code: string; message: string; requestId?: string | null; fieldErrors?: Record<string, string> | null }
 export interface ErrorResponse { error: ErrorDetail }
 export type PeopleDisplayMap = Record<string, string>;
 export interface TrustedPeopleResponse { people: PeopleDisplayMap }

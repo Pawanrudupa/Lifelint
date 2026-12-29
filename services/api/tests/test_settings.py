@@ -164,7 +164,7 @@ def test_settings_validation_rejects_bad_inputs_with_field_errors(
         f"Expected 422 for {payload}, got {resp.status_code}: {resp.text}"
     )
     err = resp.json()["error"]
-    assert err["code"] == "HTTP_422"
+    assert err["code"] == "VALIDATION_ERROR"
     assert isinstance(err["message"], str) and err["message"]
     field_errors = err.get("fieldErrors") or {}
     assert any(

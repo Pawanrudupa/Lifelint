@@ -5,20 +5,24 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
 from app.clock import Clock
 from app.migrations import MigrationReport, migrate_database
+from app.retry import is_sqlite_busy_error, retry_call
+
+SQLITE_BUSY_TIMEOUT_MS = 5000
 
 
 @contextmanager
 def connect(db_path: Path) -> Iterator[sqlite3.Connection]:
-    """Open a configured SQLite connection with row_factory and guaranteed close."""
+    """Open a configured SQLite connection with busy_timeout, row_factory, and guaranteed close."""
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(db_path), timeout=30.0)
     conn.row_factory = sqlite3.Row
+    conn.execute(f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}")
     try:
         yield conn
         conn.commit()
@@ -27,6 +31,33 @@ def connect(db_path: Path) -> Iterator[sqlite3.Connection]:
         raise
     finally:
         conn.close()
+
+
+def run_sqlite_write[T](
+    db_path: Path,
+    fn: Callable[[sqlite3.Connection], T],
+    *,
+    operation: str = "sqlite.write",
+    clock: Clock | None = None,
+    sleeper: Callable[[float], None] | None = None,
+) -> T:
+    """Execute a short SQLite write transaction with busy-timeout + lock retry."""
+
+    def _attempt() -> T:
+        with connect(db_path) as conn:
+            return fn(conn)
+
+    return retry_call(
+        _attempt,
+        is_retryable=is_sqlite_busy_error,
+        max_attempts=5,
+        base_delay_s=0.05,
+        max_delay_s=0.5,
+        max_elapsed_s=3.0,
+        clock=clock,
+        sleeper=sleeper,
+        operation=operation,
+    )
 
 
 def init_workspace_db(db_path: Path, *, clock: Clock | None = None) -> MigrationReport:
@@ -50,10 +81,13 @@ def get_graph_version(lifelint_db: Path) -> int:
 def bump_graph_version(lifelint_db: Path) -> int:
     """Atomically increment and return the persisted graph_version."""
     init_lifelint_db(lifelint_db)
-    with connect(lifelint_db) as conn:
+
+    def _bump(conn: sqlite3.Connection) -> int:
         conn.execute("UPDATE graph_state SET graph_version = graph_version + 1 WHERE id = 1")
         row = conn.execute("SELECT graph_version FROM graph_state WHERE id = 1").fetchone()
         return int(row["graph_version"]) if row is not None else 1
+
+    return run_sqlite_write(lifelint_db, _bump, operation="sqlite.bump_graph_version")
 
 
 def init_all_dbs(

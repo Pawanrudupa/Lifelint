@@ -8,7 +8,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
-from app.db import connect, init_lifelint_db
+from app.db import init_lifelint_db, run_sqlite_write
 from app.models import AuditActor, AuditEntry
 
 GENESIS_HASH = "0" * 64
@@ -48,7 +48,7 @@ def append(
     init_lifelint_db(db_path)
     payload_json = _canonical_json(payload)
 
-    with connect(db_path) as conn:
+    def _insert(conn: sqlite3.Connection) -> AuditEntry:
         last = conn.execute("SELECT hash FROM audit_log ORDER BY seq DESC LIMIT 1").fetchone()
         prev_hash = str(last["hash"]) if last is not None else GENESIS_HASH
         entry_hash = compute_entry_hash(prev_hash, ts, actor, event, payload)
@@ -58,16 +58,17 @@ def append(
             (ts, actor, event, payload_json, prev_hash, entry_hash),
         )
         seq = int(cursor.lastrowid or 0)
+        return AuditEntry(
+            seq=seq,
+            ts=ts,
+            actor=actor,
+            event=event,
+            payload=payload,
+            hash=entry_hash,
+            prev_hash=prev_hash,
+        )
 
-    return AuditEntry(
-        seq=seq,
-        ts=ts,
-        actor=actor,
-        event=event,
-        payload=payload,
-        hash=entry_hash,
-        prev_hash=prev_hash,
-    )
+    return run_sqlite_write(db_path, _insert, operation="sqlite.audit_append")
 
 
 def _read_audit_rows(db_path: Path) -> list[sqlite3.Row]:

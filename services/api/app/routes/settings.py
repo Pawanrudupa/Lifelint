@@ -6,8 +6,10 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Body, Depends
 
-from app.clock import Clock, get_scenario_clock
+from app.clock import Clock, get_scenario_clock, get_system_clock
 from app.config import Settings, get_settings
+from app.deps import get_mcp_gateway
+from app.executor.recovery import recover_incomplete_work
 from app.settings_store import (
     SANDBOX_TIMEZONE,
     UserSettingsResponse,
@@ -19,6 +21,7 @@ from app.settings_store import (
 
 router = APIRouter(prefix="/api", tags=["settings"])
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+SystemClockDep = Annotated[Clock, Depends(get_system_clock)]
 ScenarioClockDep = Annotated[Clock, Depends(get_scenario_clock)]
 
 
@@ -37,12 +40,24 @@ def read_settings(settings: SettingsDep) -> UserSettingsResponse:
 
 
 @router.put("/settings", response_model=UserSettingsUpdateResponse)
-def write_settings(
+async def write_settings(
     settings: SettingsDep,
+    system_clock: SystemClockDep,
     scenario_clock: ScenarioClockDep,
     payload: Annotated[dict[str, Any], Body()],
 ) -> UserSettingsUpdateResponse:
     """Validate and apply a partial update to user settings."""
+    gateway = get_mcp_gateway(settings, system_clock=system_clock, scenario_clock=scenario_clock)
+    await recover_incomplete_work(
+        settings.workspace_db,
+        settings.lifelint_db,
+        gateway=gateway,
+        system_clock=system_clock,
+        scenario_clock=scenario_clock,
+        app_mode=settings.app_mode,
+        skip_if_busy=False,
+        recover_sending=False,
+    )
     return update_user_settings(
         settings.lifelint_db,
         payload,
@@ -52,11 +67,23 @@ def write_settings(
 
 
 @router.post("/settings/reset", response_model=UserSettingsUpdateResponse)
-def reset_settings_route(
+async def reset_settings_route(
     settings: SettingsDep,
+    system_clock: SystemClockDep,
     scenario_clock: ScenarioClockDep,
 ) -> UserSettingsUpdateResponse:
     """Reset user settings to defaults."""
+    gateway = get_mcp_gateway(settings, system_clock=system_clock, scenario_clock=scenario_clock)
+    await recover_incomplete_work(
+        settings.workspace_db,
+        settings.lifelint_db,
+        gateway=gateway,
+        system_clock=system_clock,
+        scenario_clock=scenario_clock,
+        app_mode=settings.app_mode,
+        skip_if_busy=False,
+        recover_sending=False,
+    )
     return reset_user_settings(
         settings.lifelint_db,
         now_iso=scenario_clock.now_utc_iso(),

@@ -7,10 +7,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends
 
-from app.clock import Clock, get_scenario_clock
+from app.clock import Clock, get_scenario_clock, get_system_clock
 from app.config import Settings, get_settings
 from app.db import bump_graph_version, connect, init_all_dbs
 from app.deps import get_llm_provider, get_mcp_gateway
+from app.executor.recovery import recover_incomplete_work
 from app.graph.builder import build_graph
 from app.ingest.extractor import ingest_messages
 from app.invariants.registry import run_invariants
@@ -21,6 +22,7 @@ from app.settings_store import get_user_settings
 
 router = APIRouter(prefix="/api", tags=["scan"])
 SettingsDep = Annotated[Settings, Depends(get_settings)]
+SystemClockDep = Annotated[Clock, Depends(get_system_clock)]
 ScenarioClockDep = Annotated[Clock, Depends(get_scenario_clock)]
 
 SANDBOX_EMPTY_MESSAGE = "The sandbox is empty. Load the sample week first."
@@ -35,19 +37,42 @@ class SandboxEmptyError(RuntimeError):
 
 
 @router.post("/seed/reset", response_model=SeedResetResponse)
-def seed_reset(settings: SettingsDep, scenario_clock: ScenarioClockDep) -> SeedResetResponse:
+def seed_reset(
+    settings: SettingsDep,
+    system_clock: SystemClockDep,
+    scenario_clock: ScenarioClockDep,
+) -> SeedResetResponse:
     """Reset workspace.db and lifelint.db to the deterministic sandbox week."""
-    now_iso = reset_seed(settings.workspace_db, settings.lifelint_db, scenario_clock.now_utc_iso())
+    now_iso = reset_seed(
+        settings.workspace_db,
+        settings.lifelint_db,
+        scenario_clock.now_utc_iso(),
+        system_clock=system_clock,
+    )
     return SeedResetResponse(ok=True, now=now_iso)
 
 
 @router.post("/scan", response_model=ScanResponse)
-async def run_scan(settings: SettingsDep, scenario_clock: ScenarioClockDep) -> ScanResponse:
+async def run_scan(
+    settings: SettingsDep,
+    system_clock: SystemClockDep,
+    scenario_clock: ScenarioClockDep,
+) -> ScanResponse:
     """Read mail and calendar via MCP, extract facts, build graph, and run invariants."""
     init_all_dbs(settings.workspace_db, settings.lifelint_db)
     now_iso = scenario_clock.now_utc_iso()
 
-    gateway = get_mcp_gateway(settings, scenario_clock=scenario_clock)
+    gateway = get_mcp_gateway(settings, system_clock=system_clock, scenario_clock=scenario_clock)
+    await recover_incomplete_work(
+        settings.workspace_db,
+        settings.lifelint_db,
+        gateway=gateway,
+        system_clock=system_clock,
+        scenario_clock=scenario_clock,
+        app_mode=settings.app_mode,
+        skip_if_busy=False,
+        recover_sending=False,
+    )
     messages = await gateway.list_messages(limit=200)
     events = await gateway.list_events()
     if not messages and not events:

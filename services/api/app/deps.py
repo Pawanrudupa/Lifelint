@@ -68,6 +68,8 @@ def get_saga_executor(
         settle_clock=active_system_clock,
         daily_write_budget=cfg.daily_write_budget,
         include_focus_floor=cfg.focus_floor_enabled,
+        app_mode=cfg.app_mode,
+        send_late_tolerance_seconds=cfg.send_late_tolerance_seconds,
     )
 
 

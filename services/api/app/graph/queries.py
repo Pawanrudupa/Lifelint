@@ -317,8 +317,8 @@ def load_patch(lifelint_db: Path, patch_id: str) -> ChangeSet | None:
     """Load a ChangeSet and its ordered actions from lifelint.db."""
     with connect(lifelint_db) as conn:
         row = conn.execute(
-            "SELECT id, violation_ids, title, summary, status, graph_version, verification "
-            "FROM patches WHERE id = ?",
+            "SELECT id, violation_ids, title, summary, status, graph_version, verification, "
+            "interrupted_reason FROM patches WHERE id = ?",
             (patch_id,),
         ).fetchone()
         if row is None:
@@ -358,6 +358,7 @@ def load_patch(lifelint_db: Path, patch_id: str) -> ChangeSet | None:
         verification=VerificationResult.model_validate(json.loads(str(row["verification"]))),
         graph_version=int(row["graph_version"]),
         status=row["status"],
+        interrupted_reason=str(row["interrupted_reason"]) if row["interrupted_reason"] else None,
     )
 
 

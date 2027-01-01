@@ -16,11 +16,21 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.clock import get_system_clock
+from app.clock import get_scenario_clock, get_system_clock
 from app.config import get_settings
 from app.db import init_all_dbs
+from app.deps import get_mcp_gateway
 from app.errors import GENERIC_INTERNAL_MESSAGE, ApiAppError, code_for_http_status
-from app.executor.saga import IrreversibleSettledError
+from app.executor.finalizer import BackgroundSendFinalizer
+from app.executor.hooks import validate_test_hooks_startup
+from app.executor.leases import ExecutorBusyError
+from app.executor.recovery import recover_incomplete_work
+from app.executor.saga import (
+    IrreversibleSettledError,
+    NeedsAttentionLockError,
+    SendInProgressError,
+    SendUncertainError,
+)
 from app.ids import is_valid_request_id, new_ulid
 from app.logging_config import (
     configure_logging,
@@ -152,18 +162,48 @@ class RequestContextMiddleware:
 
 @asynccontextmanager
 async def _lifespan(_: FastAPI) -> AsyncIterator[None]:
-    """Configure structured logging, verify migration checksums, and migrate on startup."""
+    """Validate hooks, migrate DBs, recover incomplete work, and run send finalizer."""
     cfg = get_settings()
     configure_logging(level=cfg.log_level, log_format=cfg.log_format)
+    validate_test_hooks_startup(cfg.app_mode)
+
+    sys_clock = get_system_clock()
+    scen_clock = get_scenario_clock(cfg)
     if cfg.workspace_db.exists() or cfg.lifelint_db.exists():
         init_all_dbs(cfg.workspace_db, cfg.lifelint_db)
-    yield
+        gateway = get_mcp_gateway(cfg, system_clock=sys_clock, scenario_clock=scen_clock)
+        await recover_incomplete_work(
+            cfg.workspace_db,
+            cfg.lifelint_db,
+            gateway=gateway,
+            system_clock=sys_clock,
+            scenario_clock=scen_clock,
+            app_mode=cfg.app_mode,
+            skip_if_busy=True,
+        )
+
+    finalizer: BackgroundSendFinalizer | None = None
+    if cfg.background_finalizer_enabled:
+        finalizer = BackgroundSendFinalizer(
+            workspace_db=cfg.workspace_db,
+            lifelint_db=cfg.lifelint_db,
+            poll_interval_seconds=cfg.settle_poll_interval_seconds,
+            late_tolerance_seconds=cfg.send_late_tolerance_seconds,
+            app_mode=cfg.app_mode,
+        )
+        finalizer.start()
+    try:
+        yield
+    finally:
+        if finalizer is not None:
+            await finalizer.stop()
 
 
 def create_app() -> FastAPI:
     """Construct and configure the FastAPI application."""
     cfg = get_settings()
     configure_logging(level=cfg.log_level, log_format=cfg.log_format)
+    validate_test_hooks_startup(cfg.app_mode)
 
     application = FastAPI(title="Lifelint API", version=API_VERSION, lifespan=_lifespan)
     application.add_middleware(
@@ -205,6 +245,44 @@ def create_app() -> FastAPI:
                 "It was already sent. The settle window has closed and this message "
                 "can no longer be undone."
             ),
+        )
+
+    @application.exception_handler(ExecutorBusyError)
+    async def executor_busy_handler(request: Request, exc: ExecutorBusyError) -> JSONResponse:
+        return _error_response(
+            request=request,
+            status_code=409,
+            code="EXECUTOR_BUSY",
+            message=str(exc),
+        )
+
+    @application.exception_handler(NeedsAttentionLockError)
+    async def needs_attention_handler(
+        request: Request, exc: NeedsAttentionLockError
+    ) -> JSONResponse:
+        return _error_response(
+            request=request,
+            status_code=409,
+            code="NEEDS_ATTENTION_LOCK",
+            message=str(exc),
+        )
+
+    @application.exception_handler(SendInProgressError)
+    async def send_in_progress_handler(request: Request, exc: SendInProgressError) -> JSONResponse:
+        return _error_response(
+            request=request,
+            status_code=409,
+            code="SEND_IN_PROGRESS",
+            message=str(exc),
+        )
+
+    @application.exception_handler(SendUncertainError)
+    async def send_uncertain_handler(request: Request, exc: SendUncertainError) -> JSONResponse:
+        return _error_response(
+            request=request,
+            status_code=409,
+            code="SEND_UNCERTAIN",
+            message=str(exc),
         )
 
     @application.exception_handler(HTTPException)

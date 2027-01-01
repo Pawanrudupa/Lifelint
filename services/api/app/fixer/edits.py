@@ -39,6 +39,9 @@ _FORBIDDEN_KEY_MESSAGES: dict[str, str] = {
     "compensation": "Undo action cannot be edited.",
     "idempotency_key": "Idempotency key cannot be edited.",
     "idempotencyKey": "Idempotency key cannot be edited.",
+    "lease_epoch": "Lease epoch cannot be edited.",
+    "expected_start": "Precondition cannot be edited.",
+    "expected_end": "Precondition cannot be edited.",
 }
 
 

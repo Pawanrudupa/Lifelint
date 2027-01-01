@@ -1,12 +1,14 @@
 param(
     [switch]$Quick,
+    [switch]$Full,
     [switch]$Lighthouse,
     [switch]$Help
 )
 
 if ($Help) {
-    Write-Host "Usage: .\scripts\check.ps1 [-Quick] [-Lighthouse] [-Help]"
+    Write-Host "Usage: .\scripts\check.ps1 [-Quick] [-Full] [-Lighthouse] [-Help]"
     Write-Host "  -Quick       Skip pytest and web production build (unless -Lighthouse is set)."
+    Write-Host "  -Full        Include slow pytest tests (default local run skips tests marked 'slow'; CI always runs them)."
     Write-Host "  -Lighthouse  Clear .lighthouseci, build if needed (NEXT_PUBLIC_USE_FIXTURES=1), and run npx lhci autorun."
     exit 0
 }
@@ -67,13 +69,20 @@ Invoke-Step -Label "API: pyright" -WorkDir $ApiDir -Action {
 }
 
 if (-not $Quick) {
-    Invoke-Step -Label "API: pytest -q (LLM_MODE=mock, MCP_TRANSPORT=inproc)" -WorkDir $ApiDir -Action {
+    if ($Full) {
+        $PytestLabel = "API: pytest -q (full, including slow; LLM_MODE=mock, MCP_TRANSPORT=inproc)"
+        $PytestArgs = @("-m", "pytest", "-q")
+    } else {
+        $PytestLabel = "API: pytest -m 'not slow' -q (LLM_MODE=mock, MCP_TRANSPORT=inproc; pass -Full for slow tests)"
+        $PytestArgs = @("-m", "pytest", "-m", "not slow", "-q")
+    }
+    Invoke-Step -Label $PytestLabel -WorkDir $ApiDir -Action {
         $prevLlm = $env:LLM_MODE
         $prevMcp = $env:MCP_TRANSPORT
         $env:LLM_MODE = "mock"
         $env:MCP_TRANSPORT = "inproc"
         try {
-            & $Python -m pytest -q
+            & $Python @PytestArgs
         } finally {
             if ($null -eq $prevLlm) { Remove-Item Env:LLM_MODE -ErrorAction SilentlyContinue } else { $env:LLM_MODE = $prevLlm }
             if ($null -eq $prevMcp) { Remove-Item Env:MCP_TRANSPORT -ErrorAction SilentlyContinue } else { $env:MCP_TRANSPORT = $prevMcp }

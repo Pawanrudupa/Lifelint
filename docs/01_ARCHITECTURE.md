@@ -63,7 +63,7 @@ All application code reads time through the `Clock` protocol in `services/api/ap
 | Audit events | Clock used |
 |---|---|
 | `seed.reset`, `scan.started`, `extractor.suspicious`, `extractor.rejected`, `violation.found`, `scan.finished`, `patches.planned`, `patches.replanned`, `patch.proposed`, `patch.verified`, `user.edit`, `user.approve`, `policy.allow`, `policy.ask`, `policy.deny` (including `/api/dev/attack`), `merge.started`, `merge.rejected`, `executor.start`, `executor.step`, `executor.fail` (merge), `executor.compensate` (merge rollback), `patch.merged`, `patch.failed`, `settings.changed` | `scenario_clock` |
-| `settle.scheduled`, `settle.sent`, `settle.cancelled`, `executor.compensate` (revert), `executor.fail` (revert), `patch.reverted` | `system_clock` |
+| `settle.scheduled`, `settle.sent`, `settle.cancelled`, `settle.expired`, `settle.uncertain`, `recovery.started`, `recovery.interrupted`, `recovery.completed`, `recovery.failed`, `executor.compensate` (revert), `executor.fail` (revert), `patch.reverted` | `system_clock` |
 
 ## Database migrations
 Schema and data changes live in `services/api/app/migrations/{workspace,lifelint}/` as numbered `.sql` or `.py` migrations tracked in a `schema_migrations(version, name, checksum, applied_at)` table per database:
@@ -71,6 +71,7 @@ Schema and data changes live in `services/api/app/migrations/{workspace,lifelint
 - Before applying pending migrations to an existing database, the runner writes a consistent SQLite online backup (`<db>.pre-m<ver>-<ts>.bak`) and retains the last 3 backups.
 - Existing pre-runner databases without `schema_migrations` are stamped `001` only after their tables and columns match the expected baseline schema.
 - `audit_log` rows and payloads are never rewritten by migrations so the SHA-256 hash chain stays intact.
+- Migration `005` adds crash-safety schema: in `lifelint.db`, `merge_journal`, monotonic-epoch `executor_locks`, and `patches.{interrupted_reason, lease_epoch, locked_entity_ids}`; in `workspace.db`, extended `sends` states (`scheduled|sending|sent|cancelled|expired|uncertain`) with `claimed_at`, `claimed_by`, `finalized_at`, `last_error`, plus `workspace_fence` and `idempotency.status` (`committed|aborted`).
 
 ## Observability, IDs, and retries
 - **Structured logging (`logging_config.py`)**: standard-library JSON formatter (`LOG_FORMAT=json` default; `text` for local development) and `LOG_LEVEL` (default `INFO`). Every line includes UTC `ts`, `level`, `logger`, `event`, `request_id`, `route`, `status`, `duration_ms`, and `context`.
@@ -143,6 +144,10 @@ Roles: **extractor** (model `LLM_MODEL_EXTRACTOR`, no tools, JSON-schema output)
 | `CONFLICT` | 409 | Conflicting resource state (e.g. draft already scheduled/sent or revert blocked) |
 | `SANDBOX_EMPTY` | 409 | Scan requested against an empty sandbox before loading the sample week |
 | `SETTLE_ALREADY_SENT` | 409 | Settle window closed; outgoing mail can no longer be cancelled |
+| `EXECUTOR_BUSY` | 409 | Another merge, undo, or recovery holds a live lease (also blocks sandbox reset) |
+| `NEEDS_ATTENTION_LOCK` | 409 | Target entities are locked by a patch whose undo failed (`needs_attention`) |
+| `SEND_IN_PROGRESS` | 409 | Outgoing message is currently being sent; undo is locked |
+| `SEND_UNCERTAIN` | 409 | Send outcome could not be confirmed; undo is locked until checked manually |
 | `POLICY_DENIED` | 403 | Action blocked by PolicyGate safety rules |
 | `APPROVAL_REQUIRED` | 400 | Explicit user approval missing for an `ask` action |
 | `SCAN_REQUIRED` | 400 | Planning or previewing attempted before running a scan |

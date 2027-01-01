@@ -237,10 +237,10 @@ def test_empty_databases_migrate_to_latest(tmp_path: Path) -> None:
 
     ws_report, ll_report = init_all_dbs(ws_db, ll_db, clock=clock)
     assert ws_report.stamped_baseline is False
-    assert ws_report.applied_versions == [1, 2, 3, 4]
+    assert ws_report.applied_versions == [1, 2, 3, 4, 5]
     assert ws_report.backup_path is None
     assert ll_report.stamped_baseline is False
-    assert ll_report.applied_versions == [1, 3, 4]
+    assert ll_report.applied_versions == [1, 3, 4, 5]
     assert ll_report.backup_path is None
 
     wconn = sqlite3.connect(str(ws_db))
@@ -270,7 +270,7 @@ def test_empty_databases_migrate_to_latest(tmp_path: Path) -> None:
     ws_migs = wconn.execute(
         "SELECT version, applied_at FROM schema_migrations ORDER BY version"
     ).fetchall()
-    assert [int(r[0]) for r in ws_migs] == [1, 2, 3, 4]
+    assert [int(r[0]) for r in ws_migs] == [1, 2, 3, 4, 5]
     for _, applied_at in ws_migs:
         _assert_utc_iso(str(applied_at))
     wconn.close()
@@ -302,12 +302,12 @@ def test_legacy_v010_database_migrates_without_data_loss_and_preserves_audit_cha
     ws_report, ll_report = init_all_dbs(ws_db, ll_db, clock=clock)
 
     assert ws_report.stamped_baseline is True
-    assert ws_report.applied_versions == [2, 3, 4]
+    assert ws_report.applied_versions == [2, 3, 4, 5]
     assert ws_report.backup_path is not None and ws_report.backup_path.exists()
     assert ws_report.row_counts[4] == {"messages": 1, "events": 1, "drafts": 1, "sends": 1}
 
     assert ll_report.stamped_baseline is True
-    assert ll_report.applied_versions == [3, 4]
+    assert ll_report.applied_versions == [3, 4, 5]
     assert ll_report.backup_path is not None and ll_report.backup_path.exists()
     assert ll_report.row_counts[4] == {
         "facts": 1,
@@ -378,6 +378,7 @@ def test_legacy_v010_database_migrates_without_data_loss_and_preserves_audit_cha
     monkeypatch.setenv("LIFELINT_DB", str(ll_db))
     monkeypatch.setenv("LLM_MODE", "mock")
     monkeypatch.setenv("MCP_TRANSPORT", "inproc")
+    monkeypatch.setenv("LIFELINT_BACKGROUND_FINALIZER", "0")
     get_settings.cache_clear()
     with TestClient(create_app()) as client:
         resp = client.get("/api/audit")
@@ -473,7 +474,7 @@ def test_backup_is_restorable_and_retains_last_three(tmp_path: Path) -> None:
 
     # Add 5 sequential migrations to verify backup rotation keeps only the last 3.
     last_backup: Path | None = None
-    for idx in range(5, 10):
+    for idx in range(6, 11):
         mig_file = mig_copy / "workspace" / f"{idx:03d}_extra_{idx}.sql"
         mig_file.write_text(
             f"CREATE TABLE extra_{idx} (id TEXT PRIMARY KEY);\n",
@@ -483,7 +484,7 @@ def test_backup_is_restorable_and_retains_last_three(tmp_path: Path) -> None:
             ws_db,
             "workspace",
             migrations_dir=mig_copy,
-            clock=FixedClock(f"2026-12-26T12:00:0{idx - 4}+00:00"),
+            clock=FixedClock(f"2026-12-26T12:00:0{idx - 5}+00:00"),
             max_backups=3,
         )
         assert rep.backup_path is not None and rep.backup_path.exists()
@@ -493,14 +494,14 @@ def test_backup_is_restorable_and_retains_last_three(tmp_path: Path) -> None:
     assert len(backups) == 3
     assert last_backup is not None and last_backup in backups
 
-    # Restore from the latest backup (taken right before migration 009) and verify extra_9 is gone.
+    # Restore from the latest backup (taken right before migration 010) and verify extra_10 is gone.
     restored_db = tmp_path / "restored.db"
     restore(last_backup, restored_db)
     rconn = sqlite3.connect(str(restored_db))
     tables = {str(r[0]) for r in rconn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     rconn.close()
-    assert "extra_8" in tables
-    assert "extra_9" not in tables
+    assert "extra_9" in tables
+    assert "extra_10" not in tables
 
 
 def test_failed_migration_rolls_back_atomically(tmp_path: Path) -> None:
@@ -511,7 +512,7 @@ def test_failed_migration_rolls_back_atomically(tmp_path: Path) -> None:
     ws_db = tmp_path / "workspace.db"
     migrate_database(ws_db, "workspace", migrations_dir=mig_copy)
 
-    bad_mig = mig_copy / "workspace" / "005_broken.sql"
+    bad_mig = mig_copy / "workspace" / "006_broken.sql"
     bad_mig.write_text(
         "CREATE TABLE should_rollback (id TEXT PRIMARY KEY);\n"
         "ALTER TABLE nonexistent_table ADD COLUMN oops TEXT;\n",
@@ -529,7 +530,7 @@ def test_failed_migration_rolls_back_atomically(tmp_path: Path) -> None:
     ]
     conn.close()
     assert "should_rollback" not in tables
-    assert versions == [1, 2, 3, 4]
+    assert versions == [1, 2, 3, 4, 5]
 
 
 def test_v010_pre_migration_backup_restores_and_app_remigrates_cleanly(
@@ -576,6 +577,7 @@ def test_v010_pre_migration_backup_restores_and_app_remigrates_cleanly(
     monkeypatch.setenv("LIFELINT_DB", str(restored_ll))
     monkeypatch.setenv("LLM_MODE", "mock")
     monkeypatch.setenv("MCP_TRANSPORT", "inproc")
+    monkeypatch.setenv("LIFELINT_BACKGROUND_FINALIZER", "0")
     get_settings.cache_clear()
     with TestClient(create_app()) as client:
         resp = client.get("/api/audit")
@@ -588,7 +590,7 @@ def test_v010_pre_migration_backup_restores_and_app_remigrates_cleanly(
     post_ws = sqlite3.connect(str(restored_ws))
     assert [
         int(r[0]) for r in post_ws.execute("SELECT version FROM schema_migrations ORDER BY version")
-    ] == [1, 2, 3, 4]
+    ] == [1, 2, 3, 4, 5]
     assert (
         str(post_ws.execute("SELECT sent_at FROM messages WHERE id = 'm_001'").fetchone()[0])
         == "2026-11-30T06:00:00+00:00"
@@ -598,7 +600,7 @@ def test_v010_pre_migration_backup_restores_and_app_remigrates_cleanly(
     post_ll = sqlite3.connect(str(restored_ll))
     assert [
         int(r[0]) for r in post_ll.execute("SELECT version FROM schema_migrations ORDER BY version")
-    ] == [1, 3, 4]
+    ] == [1, 3, 4, 5]
     audit_after = post_ll.execute(
         "SELECT seq, ts, actor, event, payload, prev_hash, hash FROM audit_log ORDER BY seq ASC"
     ).fetchall()
@@ -697,6 +699,7 @@ def test_migration_004_halfway_failure_rolls_back_and_next_start_succeeds(
     monkeypatch.setenv("LIFELINT_DB", str(ll_db))
     monkeypatch.setenv("LLM_MODE", "mock")
     monkeypatch.setenv("MCP_TRANSPORT", "inproc")
+    monkeypatch.setenv("LIFELINT_BACKGROUND_FINALIZER", "0")
     get_settings.cache_clear()
     with TestClient(create_app()) as client:
         resp = client.get("/api/audit")
@@ -712,7 +715,7 @@ def test_migration_004_halfway_failure_rolls_back_and_next_start_succeeds(
     ev_rows_final = final_conn.execute('SELECT id, start, "end" FROM events ORDER BY id').fetchall()
     final_conn.close()
 
-    assert versions_final == [1, 2, 3, 4]
+    assert versions_final == [1, 2, 3, 4, 5]
     assert msg_rows_final == [
         ("m_001", "2026-11-30T06:00:00+00:00"),
         ("m_002", "2026-11-30T09:30:00+00:00"),

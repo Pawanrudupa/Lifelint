@@ -108,6 +108,12 @@ function makeSyntheticEntryForEvent(
     "settle.scheduled": "system",
     "settle.cancelled": "system",
     "settle.sent": "system",
+    "settle.expired": "system",
+    "settle.uncertain": "system",
+    "recovery.started": "executor",
+    "recovery.interrupted": "executor",
+    "recovery.completed": "executor",
+    "recovery.failed": "executor",
     "settings.changed": "user",
   };
 
@@ -210,6 +216,19 @@ function makeSyntheticEntryForEvent(
     },
     "settle.cancelled": { patch_id: "p_010", send_id: "send_010" },
     "settle.sent": { send_id: "send_010" },
+    "settle.expired": { send_id: "send_010" },
+    "settle.uncertain": { send_id: "send_010" },
+    "recovery.started": { patch_id: "p_001", operation: "merge" },
+    "recovery.interrupted": {
+      patch_id: "p_001",
+      reason: "This fix stopped partway through. Nothing was changed. Plan again to retry.",
+    },
+    "recovery.completed": { patch_id: "p_001", operation: "revert", graph_version: 3 },
+    "recovery.failed": {
+      patch_id: "p_001",
+      reason:
+        "We couldn't finish undoing this fix. Check your calendar before doing anything else.",
+    },
     "settings.changed": {
       settings_version: 2,
       changes: { horizonDays: { old: 14, new: 21 } },
@@ -221,9 +240,10 @@ function makeSyntheticEntryForEvent(
 
   return {
     seq,
-    ts: event.startsWith("settle.")
-      ? "2026-12-07T14:44:35.176348+00:00"
-      : "2026-12-01T09:00:00+05:30",
+    ts:
+      event.startsWith("settle.") || event.startsWith("recovery.")
+        ? "2026-12-07T14:44:35.176348+00:00"
+        : "2026-12-01T09:00:00+05:30",
     actor: actorMap[event],
     event,
     payload: payloads[event],
@@ -233,8 +253,8 @@ function makeSyntheticEntryForEvent(
 }
 
 describe("audit-text: descriptions, safety rules, and clock labels", () => {
-  it("maps every single one of the 27 backend events without unmapped gaps or leaks", () => {
-    expect(AUDIT_KNOWN_EVENTS).toHaveLength(27);
+  it("maps every single one of the 33 backend events without unmapped gaps or leaks", () => {
+    expect(AUDIT_KNOWN_EVENTS).toHaveLength(33);
 
     for (const [idx, eventName] of AUDIT_KNOWN_EVENTS.entries()) {
       const entry = makeSyntheticEntryForEvent(eventName, idx + 1);
@@ -250,7 +270,7 @@ describe("audit-text: descriptions, safety rules, and clock labels", () => {
       expect(desc.title.toLowerCase()).not.toContain("recorded at");
       expect(desc.title).not.toContain(entry.ts);
       expect(desc.title).not.toMatch(/\b\d{2}:\d{2}\b/);
-      if (eventName.startsWith("settle.")) {
+      if (eventName.startsWith("settle.") || eventName.startsWith("recovery.")) {
         expect(desc.timeSource).toBe("settle");
         expect(desc.detail).toContain("recorded at ");
         expect(desc.detail).not.toContain("sandbox clock");

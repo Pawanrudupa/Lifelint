@@ -2,10 +2,12 @@
 set -euo pipefail
 
 QUICK=0
+FULL=0
 LIGHTHOUSE=0
 usage() {
-  echo "Usage: ./scripts/check.sh [--quick] [--lighthouse]"
+  echo "Usage: ./scripts/check.sh [--quick] [--full] [--lighthouse]"
   echo "  --quick       Skip pytest and web production build (unless --lighthouse is set)."
+  echo "  --full        Include slow pytest tests (default local run skips tests marked 'slow'; CI always runs them)."
   echo "  --lighthouse  Clear .lighthouseci, build if needed (NEXT_PUBLIC_USE_FIXTURES=1), and run npx lhci autorun."
 }
 
@@ -13,6 +15,9 @@ for arg in "$@"; do
   case "$arg" in
     --quick)
       QUICK=1
+      ;;
+    --full)
+      FULL=1
       ;;
     --lighthouse)
       LIGHTHOUSE=1
@@ -65,8 +70,13 @@ run_step "API: ruff format --check" "$API_DIR" "$PYTHON" -m ruff format --check 
 run_step "API: pyright" "$API_DIR" "$PYTHON" -m pyright
 
 if [[ "$QUICK" -eq 0 ]]; then
-  run_step "API: pytest -q (LLM_MODE=mock, MCP_TRANSPORT=inproc)" "$API_DIR" \
-    env LLM_MODE=mock MCP_TRANSPORT=inproc "$PYTHON" -m pytest -q
+  if [[ "$FULL" -eq 1 ]]; then
+    run_step "API: pytest -q (full, including slow; LLM_MODE=mock, MCP_TRANSPORT=inproc)" "$API_DIR" \
+      env LLM_MODE=mock MCP_TRANSPORT=inproc "$PYTHON" -m pytest -q
+  else
+    run_step "API: pytest -m 'not slow' -q (LLM_MODE=mock, MCP_TRANSPORT=inproc; pass --full for slow tests)" "$API_DIR" \
+      env LLM_MODE=mock MCP_TRANSPORT=inproc "$PYTHON" -m pytest -m "not slow" -q
+  fi
 fi
 
 run_step "Web: npm run lint" "$WEB_DIR" npm run lint

@@ -102,14 +102,16 @@ Windows (PowerShell, from repo root):
 
 ```powershell
 .\scripts\check.ps1 -Quick     # ruff, pyright, eslint, prettier, tsc, Vitest
-.\scripts\check.ps1            # full check including pytest and Next.js fixture build
+.\scripts\check.ps1            # default check (skips @pytest.mark.slow tests; includes Next.js fixture build)
+.\scripts\check.ps1 -Full      # full check including slow pytest tests (what CI runs)
 ```
 
 macOS / Linux (from repo root):
 
 ```bash
 ./scripts/check.sh --quick     # ruff, pyright, eslint, prettier, tsc, Vitest
-./scripts/check.sh             # full check including pytest and Next.js fixture build
+./scripts/check.sh             # default check (skips @pytest.mark.slow tests; includes Next.js fixture build)
+./scripts/check.sh --full      # full check including slow pytest tests (what CI runs)
 ```
 
 Optional browser and preview checks (from `apps/web`, after installing Chromium once with `npx playwright install chromium`):

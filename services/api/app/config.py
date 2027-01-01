@@ -85,6 +85,11 @@ class Settings:
     app_mode: AppMode = "sandbox"
     log_level: str = "INFO"
     log_format: LogFormat = "json"
+    send_late_tolerance_seconds: int = 300
+    settle_poll_interval_seconds: float = 1.0
+    lease_ttl_seconds: float = 30.0
+    background_finalizer_enabled: bool = True
+    test_hooks_enabled: bool = False
 
 
 @lru_cache(maxsize=1)
@@ -124,4 +129,11 @@ def get_settings() -> Settings:
         app_mode=app_mode,  # type: ignore[arg-type]
         log_level=log_level,
         log_format=log_format,  # type: ignore[arg-type]
+        send_late_tolerance_seconds=max(0, int(env.get("SEND_LATE_TOLERANCE_SECONDS", "300"))),
+        settle_poll_interval_seconds=max(
+            0.05, float(env.get("SETTLE_POLL_INTERVAL_SECONDS", "1.0"))
+        ),
+        lease_ttl_seconds=max(1.0, float(env.get("LIFELINT_LEASE_TTL_SECONDS", "30.0"))),
+        background_finalizer_enabled=env.get("LIFELINT_BACKGROUND_FINALIZER", "1") != "0",
+        test_hooks_enabled=env.get("LIFELINT_TEST_HOOKS", "0") == "1",
     )

@@ -28,10 +28,20 @@ CalEventTransparency = Literal["opaque", "transparent"]
 CommitmentKind = Literal["promise", "request", "deadline", "renewal"]
 PolicyDecision = Literal["allow", "ask", "deny"]
 ActionStatus = Literal["pending", "done", "failed", "compensated"]
-PatchStatus = Literal["proposed", "merging", "merged", "reverted", "failed", "superseded"]
+PatchStatus = Literal[
+    "proposed",
+    "merging",
+    "merged",
+    "reverted",
+    "failed",
+    "superseded",
+    "interrupted",
+    "reverting",
+    "needs_attention",
+]
 AuditActor = Literal["user", "system", "extractor", "policy", "executor"]
 ScanEventType = Literal["ingest", "extract", "graph", "lint", "done"]
-SettleSendState = Literal["scheduled", "sent", "cancelled"]
+SettleSendState = Literal["scheduled", "sending", "sent", "cancelled", "expired", "uncertain"]
 FactKind = Literal["promise", "request", "deadline", "renewal", "date_change", "none"]
 FactOwner = Literal["me", "other"]
 
@@ -151,6 +161,7 @@ class ChangeSet(CamelModel):
     verification: VerificationResult
     graph_version: int
     status: PatchStatus
+    interrupted_reason: str | None = None
 
 
 class AuditEntry(CamelModel):

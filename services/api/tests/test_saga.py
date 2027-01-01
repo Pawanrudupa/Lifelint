@@ -76,9 +76,11 @@ async def test_fault_injection_at_every_k_restores_pre_merge_snapshot(
             patch_id = next(p["id"] for p in patches_fresh if p["id"] == target_patch["id"])
             pre_hash = workspace_state_hash(workspace_db)
 
+            monkeypatch.setenv("LIFELINT_TEST_HOOKS", "1")
             monkeypatch.setenv("FAIL_AT_ACTION", str(k))
             res = client.post(f"/api/patches/{patch_id}/merge", json={"approvedActionIds": []})
             monkeypatch.delenv("FAIL_AT_ACTION", raising=False)
+            monkeypatch.delenv("LIFELINT_TEST_HOOKS", raising=False)
 
             assert res.status_code == 200
             body = res.json()
@@ -157,9 +159,11 @@ async def test_fault_injection_at_every_k_restores_pre_merge_snapshot(
             gateway=McpGateway(workspace_db, NOW, transport="inproc"),
             now_iso=NOW,
         )
+        monkeypatch.setenv("LIFELINT_TEST_HOOKS", "1")
         monkeypatch.setenv("FAIL_AT_ACTION", str(k))
         status, act_states, _ = await executor.merge_patch("p_three", approved_action_ids=["p3_a3"])
         monkeypatch.delenv("FAIL_AT_ACTION", raising=False)
+        monkeypatch.delenv("LIFELINT_TEST_HOOKS", raising=False)
 
         assert status == "failed"
         assert workspace_state_hash(workspace_db) == pre_hash

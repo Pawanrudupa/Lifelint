@@ -8,8 +8,9 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from app.clock import parse_aware_utc, to_utc_iso
+from app.clock import Clock, get_system_clock, parse_aware_utc, to_utc_iso
 from app.db import connect, init_all_dbs
+from app.executor.leases import ExecutorBusyError, check_live_lease_in_tx
 from app.safety import audit
 
 SEED_DIR = Path(__file__).resolve().parent
@@ -79,16 +80,74 @@ def load_extraction_fixtures(now_iso: str) -> dict[str, dict[str, Any]]:
     return resolved
 
 
-def reset_seed(workspace_db: Path, lifelint_db: Path, now_iso: str) -> str:
-    """Restore workspace.db and clear/seed lifelint.db deterministically with UTC timestamps."""
+def reset_seed(
+    workspace_db: Path,
+    lifelint_db: Path,
+    now_iso: str,
+    *,
+    system_clock: Clock | None = None,
+) -> str:
+    """Restore workspace.db and clear/seed lifelint.db deterministically with UTC timestamps.
+
+    Refuses with ExecutorBusyError while a live executor lease is held.
+    Clears merge_journal, executor_locks, and resets workspace_fence.min_epoch to 0.
+    """
     init_all_dbs(workspace_db, lifelint_db)
+    active_clock = system_clock if system_clock is not None else get_system_clock()
     base_now = parse_aware_utc(now_iso)
     now_utc_iso = to_utc_iso(base_now)
     spec = load_demo_week()
 
-    with connect(workspace_db) as wconn:
+    # Check live lease atomically inside BEGIN IMMEDIATE before touching either database.
+    with connect(lifelint_db, immediate=True) as lconn:
+        if check_live_lease_in_tx(lconn, clock=active_clock):
+            raise ExecutorBusyError(
+                "Cannot reset sandbox while another change is still running. Wait and try again."
+            )
+        for table in (
+            "merge_journal",
+            "executor_locks",
+            "patch_actions",
+            "patches",
+            "violations",
+            "edges",
+            "facts",
+            "scans",
+            "people",
+            "audit_log",
+        ):
+            lconn.execute(f"DELETE FROM {table}")
+        lconn.execute("DELETE FROM sqlite_sequence WHERE name = 'audit_log'")
+        lconn.execute("UPDATE graph_state SET graph_version = 0 WHERE id = 1")
+
+        for person in spec["people"]:
+            lconn.execute(
+                "INSERT INTO people (id, name, email, trusted, trust_source) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (
+                    person["id"],
+                    person["name"],
+                    person["email"],
+                    int(person["trusted"]),
+                    person["trust_source"],
+                ),
+            )
+        audit.append_in_tx(
+            lconn,
+            actor="system",
+            event="seed.reset",
+            payload={
+                "now": now_utc_iso,
+                "events": len(spec["events"]),
+                "messages": len(spec["messages"]),
+            },
+            ts=now_utc_iso,
+        )
+
+    with connect(workspace_db, immediate=True) as wconn:
         for table in ("messages", "events", "drafts", "sends", "idempotency"):
             wconn.execute(f"DELETE FROM {table}")
+        wconn.execute("UPDATE workspace_fence SET min_epoch = 0 WHERE id = 1")
 
         for ev in spec["events"]:
             start_iso = _resolve_iso(base_now, int(ev["day_offset"]), ev["start_time"])
@@ -149,43 +208,4 @@ def reset_seed(workspace_db: Path, lifelint_db: Path, now_iso: str) -> str:
                 ),
             )
 
-    with connect(lifelint_db) as lconn:
-        for table in (
-            "patch_actions",
-            "patches",
-            "violations",
-            "edges",
-            "facts",
-            "scans",
-            "people",
-            "audit_log",
-        ):
-            lconn.execute(f"DELETE FROM {table}")
-        lconn.execute("DELETE FROM sqlite_sequence WHERE name = 'audit_log'")
-        lconn.execute("UPDATE graph_state SET graph_version = 0 WHERE id = 1")
-
-        for person in spec["people"]:
-            lconn.execute(
-                "INSERT INTO people (id, name, email, trusted, trust_source) "
-                "VALUES (?, ?, ?, ?, ?)",
-                (
-                    person["id"],
-                    person["name"],
-                    person["email"],
-                    int(person["trusted"]),
-                    person["trust_source"],
-                ),
-            )
-
-    audit.append(
-        lifelint_db,
-        actor="system",
-        event="seed.reset",
-        payload={
-            "now": now_utc_iso,
-            "events": len(spec["events"]),
-            "messages": len(spec["messages"]),
-        },
-        ts=now_utc_iso,
-    )
     return now_utc_iso

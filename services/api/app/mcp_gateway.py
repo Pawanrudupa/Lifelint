@@ -131,6 +131,17 @@ class McpGateway:
         env.pop("DEMO_NOW", None)
         env["PYTHONUNBUFFERED"] = "1"
         env["PYTHONPATH"] = str(API_ROOT)
+        for hook_key in (
+            "LIFELINT_MODE",
+            "LIFELINT_TEST_HOOKS",
+            "LIFELINT_MCP_WRITE_DELAY_KEY",
+            "LIFELINT_MCP_WRITE_DELAY_MS",
+        ):
+            hook_val = os.environ.get(hook_key, "").strip()
+            if hook_val:
+                env[hook_key] = hook_val
+            else:
+                env.pop(hook_key, None)
         if self._settle_clock is not None and not isinstance(self._settle_clock, SystemClock):
             env[FIXED_UTC_NOW_ENV] = self._settle_clock.now_utc_iso()
         else:

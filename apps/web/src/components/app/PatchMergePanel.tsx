@@ -129,6 +129,102 @@ export function PatchMergePanel({
   const patchIsSend = isSendPatch(patch);
   const undoLock = getMergedPatchUndoLock(patch, allPatches, settleByPatchId);
 
+  if (patch.status === "interrupted") {
+    return (
+      <div
+        data-testid="patch-interrupted-state"
+        className="mt-5 rounded-xl border-2 border-ink bg-apricot-wash/50 p-4 sm:p-5"
+      >
+        <div className="flex flex-wrap items-center gap-2.5">
+          <CareLabel tone="apricot">STOPPED SAFELY</CareLabel>
+        </div>
+        <p
+          role="status"
+          aria-live="polite"
+          data-testid="patch-interrupted-message"
+          className="mt-3 text-base font-semibold leading-snug text-ink"
+        >
+          {patch.interruptedReason?.trim() ||
+            "This fix stopped partway through. Nothing was changed. Plan again to retry."}
+        </p>
+        <div className="mt-4 flex min-w-0 flex-wrap items-center gap-3">
+          <Link
+            href="/app"
+            data-testid="interrupted-plan-again-link"
+            className="tactile-btn tactile-btn-primary inline-flex items-center justify-center"
+          >
+            Plan again
+          </Link>
+          <Link
+            href={`/app/audit?patch=${encodeURIComponent(patch.id)}`}
+            className="stitched-link text-[15px] font-semibold"
+          >
+            View audit trail
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (patch.status === "reverting") {
+    return (
+      <div
+        data-testid="patch-reverting-state"
+        className="mt-5 rounded-xl border-2 border-ink bg-cotton/70 p-4 sm:p-5"
+      >
+        <div className="flex flex-wrap items-center gap-2.5">
+          <CareLabel tone="apricot">UNDOING</CareLabel>
+        </div>
+        <p
+          role="status"
+          aria-live="polite"
+          className="mt-3 text-base font-semibold leading-snug text-ink"
+        >
+          Undoing this fix...
+        </p>
+      </div>
+    );
+  }
+
+  if (patch.status === "needs_attention") {
+    return (
+      <div
+        data-testid="patch-needs-attention-state"
+        className="mt-5 rounded-xl border-2 border-snag bg-apricot-wash/60 p-4 text-ink sm:p-5"
+      >
+        <div className="flex flex-wrap items-center gap-2.5">
+          <CareLabel tone="snag">NEEDS ATTENTION</CareLabel>
+          <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-snag">
+            <SnagKnotMark className="h-4 w-4 shrink-0" />
+            <span>Undo paused</span>
+          </span>
+        </div>
+        <p
+          role="alert"
+          data-testid="patch-needs-attention-message"
+          className="mt-3 text-base font-semibold leading-snug text-ink"
+        >
+          {patch.interruptedReason?.trim() ||
+            "We couldn't finish undoing this fix. Check your calendar before doing anything else."}
+        </p>
+        <div className="mt-4 flex min-w-0 flex-wrap items-center gap-3">
+          <Link
+            href="/app"
+            className="tactile-btn tactile-btn-primary inline-flex items-center justify-center"
+          >
+            Back to Week Loom
+          </Link>
+          <Link
+            href={`/app/audit?patch=${encodeURIComponent(patch.id)}`}
+            className="stitched-link text-[15px] font-semibold"
+          >
+            View audit trail
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
   if (patch.status === "reverted" && !isReverting) {
     const targetDraftId = patchIsSend ? getSendPatchDraftId(patch) : null;
     const draftSourcePatch = targetDraftId
@@ -207,38 +303,65 @@ export function PatchMergePanel({
     const primarySettle = settleItems[0] ?? null;
     const isSent = primarySettle?.state === "sent";
     const isScheduled = primarySettle?.state === "scheduled";
+    const isExpired = primarySettle?.state === "expired";
+    const isSending = primarySettle?.state === "sending";
+    const isUncertain = primarySettle?.state === "uncertain";
 
     return (
       <div
         data-testid="patch-merged-state"
         className={clsx(
           "mt-5 rounded-xl border-2 p-4 sm:p-5",
-          isSent ? "border-healed bg-cotton/70" : "border-ink bg-apricot-wash/40"
+          isUncertain
+            ? "border-snag bg-apricot-wash/60"
+            : isSent
+              ? "border-healed bg-cotton/70"
+              : "border-ink bg-apricot-wash/40"
         )}
       >
         <div className="flex flex-wrap items-center gap-2.5">
-          <CareLabel tone={isSent ? "healed" : "apricot"}>
-            {isSent ? "Sent" : isScheduled ? "Scheduled" : "Merged"}
+          <CareLabel tone={isUncertain ? "snag" : isSent ? "healed" : "apricot"}>
+            {isUncertain
+              ? "Needs check"
+              : isExpired
+                ? "Expired"
+                : isSending
+                  ? "Sending"
+                  : isSent
+                    ? "Sent"
+                    : isScheduled
+                      ? "Scheduled"
+                      : "Merged"}
           </CareLabel>
           <span
             className={clsx(
               "inline-flex items-center gap-1.5 font-mono text-xs font-semibold",
-              isSent ? "text-healed" : "text-ink"
+              isUncertain ? "text-snag" : isSent ? "text-healed" : "text-ink"
             )}
           >
-            <span
-              aria-hidden="true"
-              className={clsx(
-                "h-2.5 w-2.5 shrink-0 rounded-full border border-ink",
-                isSent ? "bg-healed" : "bg-apricot"
-              )}
-            />
+            {isUncertain ? (
+              <SnagKnotMark className="h-4 w-4 shrink-0" />
+            ) : (
+              <span
+                aria-hidden="true"
+                className={clsx(
+                  "h-2.5 w-2.5 shrink-0 rounded-full border border-ink",
+                  isSent ? "bg-healed" : "bg-apricot"
+                )}
+              />
+            )}
             <span>
-              {isSent
-                ? "Sent from your account"
-                : isScheduled
-                  ? "Waiting for the settle window"
-                  : "Checking send status"}
+              {isUncertain
+                ? "Delivery could not be confirmed"
+                : isExpired
+                  ? "Send window expired — nothing sent"
+                  : isSending
+                    ? "Sending this message now"
+                    : isSent
+                      ? "Sent from your account"
+                      : isScheduled
+                        ? "Waiting for the settle window"
+                        : "Checking send status"}
             </span>
           </span>
         </div>
@@ -252,17 +375,22 @@ export function PatchMergePanel({
           isCancelling={cancellingPatchId === patch.id}
           onRefreshSettle={onRefreshSettle}
           onCancelSend={onCancelSend}
-          showAuditLink={isSent}
+          showAuditLink={isSent || isExpired || isUncertain}
           variant="panel"
         />
 
         {undoLock ? (
           <div
             data-testid="sent-mail-recovery"
-            className="mt-4 rounded-lg border-2 border-ink/40 bg-paper p-3.5 text-ink"
+            className={clsx(
+              "mt-4 rounded-lg border-2 bg-paper p-3.5 text-ink",
+              undoLock.reason === "uncertain" ? "border-snag" : "border-ink/40"
+            )}
           >
             <div className="flex flex-wrap items-center gap-2">
-              <CareLabel tone="apricot">{undoLock.careLabel}</CareLabel>
+              <CareLabel tone={undoLock.reason === "uncertain" ? "snag" : "apricot"}>
+                {undoLock.careLabel}
+              </CareLabel>
             </div>
             <p id={undoLockReasonId} className="mt-2 text-[15px] font-medium text-ink">
               {undoLock.explanation}
@@ -282,6 +410,21 @@ export function PatchMergePanel({
                 Undo with seam ripper
               </Button>
             </div>
+          </div>
+        ) : isExpired && onRevert ? (
+          <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-dashed border-thread pt-3">
+            <Button
+              type="button"
+              tone="paper"
+              size="sm"
+              data-testid="undo-seam-ripper-button"
+              disabled={isReverting}
+              aria-busy={isReverting}
+              onClick={onRevert}
+            >
+              <SeamRipperSvg className="mr-1.5 h-4 w-4 shrink-0" />
+              {isReverting ? "Undoing..." : "Undo with seam ripper"}
+            </Button>
           </div>
         ) : null}
 

@@ -37,6 +37,56 @@ def compute_entry_hash(
     return hashlib.sha256((prev_hash + body).encode("utf-8")).hexdigest()
 
 
+def append_in_tx(
+    conn: sqlite3.Connection,
+    *,
+    actor: AuditActor,
+    event: str,
+    payload: dict[str, Any],
+    ts: str,
+) -> AuditEntry:
+    """Append an entry to audit_log inside the caller's open BEGIN IMMEDIATE transaction."""
+    payload_json = _canonical_json(payload)
+    last = conn.execute("SELECT hash FROM audit_log ORDER BY seq DESC LIMIT 1").fetchone()
+    prev_hash = str(last["hash"]) if last is not None else GENESIS_HASH
+    entry_hash = compute_entry_hash(prev_hash, ts, actor, event, payload)
+    cursor = conn.execute(
+        "INSERT INTO audit_log (ts, actor, event, payload, prev_hash, hash) "
+        "VALUES (?, ?, ?, ?, ?, ?)",
+        (ts, actor, event, payload_json, prev_hash, entry_hash),
+    )
+    seq = int(cursor.lastrowid or 0)
+    return AuditEntry(
+        seq=seq,
+        ts=ts,
+        actor=actor,
+        event=event,
+        payload=payload,
+        hash=entry_hash,
+        prev_hash=prev_hash,
+    )
+
+
+def append_once_in_tx(
+    conn: sqlite3.Connection,
+    *,
+    actor: AuditActor,
+    event: str,
+    payload: dict[str, Any],
+    ts: str,
+    dedupe_key: str,
+    dedupe_value: str,
+) -> AuditEntry | None:
+    """Append an audit row inside an open transaction only if no matching event+field exists."""
+    existing = conn.execute(
+        "SELECT 1 FROM audit_log WHERE event = ? AND json_extract(payload, ?) = ? LIMIT 1",
+        (event, dedupe_key, dedupe_value),
+    ).fetchone()
+    if existing is not None:
+        return None
+    return append_in_tx(conn, actor=actor, event=event, payload=payload, ts=ts)
+
+
 def append(
     db_path: Path,
     actor: AuditActor,
@@ -46,29 +96,11 @@ def append(
 ) -> AuditEntry:
     """Append an entry to the hash-chained audit_log table and return it."""
     init_lifelint_db(db_path)
-    payload_json = _canonical_json(payload)
 
     def _insert(conn: sqlite3.Connection) -> AuditEntry:
-        last = conn.execute("SELECT hash FROM audit_log ORDER BY seq DESC LIMIT 1").fetchone()
-        prev_hash = str(last["hash"]) if last is not None else GENESIS_HASH
-        entry_hash = compute_entry_hash(prev_hash, ts, actor, event, payload)
-        cursor = conn.execute(
-            "INSERT INTO audit_log (ts, actor, event, payload, prev_hash, hash) "
-            "VALUES (?, ?, ?, ?, ?, ?)",
-            (ts, actor, event, payload_json, prev_hash, entry_hash),
-        )
-        seq = int(cursor.lastrowid or 0)
-        return AuditEntry(
-            seq=seq,
-            ts=ts,
-            actor=actor,
-            event=event,
-            payload=payload,
-            hash=entry_hash,
-            prev_hash=prev_hash,
-        )
+        return append_in_tx(conn, actor=actor, event=event, payload=payload, ts=ts)
 
-    return run_sqlite_write(db_path, _insert, operation="sqlite.audit_append")
+    return run_sqlite_write(db_path, _insert, operation="sqlite.audit_append", immediate=True)
 
 
 def _read_audit_rows(db_path: Path) -> list[sqlite3.Row]:

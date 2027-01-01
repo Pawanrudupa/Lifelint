@@ -101,19 +101,17 @@ export function ActionEditDialog({
   }, [action.id, existingPatchEdits, validation.edits]);
 
   useEffect(() => {
-    const raf = window.requestAnimationFrame(() => {
+    const root = dialogRef.current;
+    if (!root?.contains(document.activeElement)) {
       if (firstInputRef.current) {
         firstInputRef.current.focus({ preventScroll: true });
       } else {
-        dialogRef.current?.focus({ preventScroll: true });
+        root?.focus({ preventScroll: true });
       }
-    });
+    }
     return () => {
-      window.cancelAnimationFrame(raf);
       if (returnFocusEl && document.body.contains(returnFocusEl)) {
-        window.requestAnimationFrame(() => {
-          returnFocusEl.focus({ preventScroll: true });
-        });
+        returnFocusEl.focus({ preventScroll: true });
       }
     };
   }, [returnFocusEl]);
@@ -250,6 +248,7 @@ export function ActionEditDialog({
       className="fixed inset-0 z-50 flex items-end justify-center bg-ink/45 p-0 sm:items-center sm:p-4"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) {
+          e.preventDefault();
           reqSeqRef.current += 1;
           onClose();
         }

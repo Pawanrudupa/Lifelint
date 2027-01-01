@@ -17,17 +17,35 @@ SQLITE_BUSY_TIMEOUT_MS = 5000
 
 
 @contextmanager
-def connect(db_path: Path) -> Iterator[sqlite3.Connection]:
-    """Open a configured SQLite connection with busy_timeout, row_factory, and guaranteed close."""
+def connect(db_path: Path, *, immediate: bool = False) -> Iterator[sqlite3.Connection]:
+    """Open a configured SQLite connection with busy_timeout, row_factory, and guaranteed close.
+
+    When ``immediate=True``, starts an explicit ``BEGIN IMMEDIATE`` transaction so
+    read-then-write paths serialize cleanly across concurrent processes without deadlock.
+    """
     db_path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(db_path), timeout=30.0)
+    conn = sqlite3.connect(
+        str(db_path),
+        timeout=30.0,
+        isolation_level=None if immediate else "DEFERRED",
+    )
     conn.row_factory = sqlite3.Row
     conn.execute(f"PRAGMA busy_timeout = {SQLITE_BUSY_TIMEOUT_MS}")
+    if immediate:
+        conn.execute("BEGIN IMMEDIATE")
     try:
         yield conn
-        conn.commit()
+        if immediate:
+            if conn.in_transaction:
+                conn.execute("COMMIT")
+        else:
+            conn.commit()
     except Exception:
-        conn.rollback()
+        if immediate:
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+        else:
+            conn.rollback()
         raise
     finally:
         conn.close()
@@ -40,11 +58,12 @@ def run_sqlite_write[T](
     operation: str = "sqlite.write",
     clock: Clock | None = None,
     sleeper: Callable[[float], None] | None = None,
+    immediate: bool = True,
 ) -> T:
-    """Execute a short SQLite write transaction with busy-timeout + lock retry."""
+    """Execute a short SQLite write transaction with BEGIN IMMEDIATE, busy-timeout, and retry."""
 
     def _attempt() -> T:
-        with connect(db_path) as conn:
+        with connect(db_path, immediate=immediate) as conn:
             return fn(conn)
 
     return retry_call(
@@ -162,7 +181,7 @@ def workspace_state_hash(workspace_db: Path) -> str:
             dict(row)
             for row in conn.execute(
                 "SELECT id, draft_id, due_at, state FROM sends "
-                "WHERE state IN ('scheduled', 'sent') ORDER BY id ASC"
+                "WHERE state IN ('scheduled', 'sending', 'sent', 'uncertain') ORDER BY id ASC"
             ).fetchall()
         ]
 

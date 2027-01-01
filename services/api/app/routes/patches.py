@@ -10,6 +10,7 @@ from app.clock import Clock, get_scenario_clock, get_system_clock
 from app.config import Settings, get_settings
 from app.deps import get_llm_provider, get_mcp_gateway, get_saga_executor
 from app.errors import ApiAppError
+from app.executor.recovery import recover_incomplete_work
 from app.executor.saga import (
     ApprovalRequiredError,
     InvalidPatchStateError,
@@ -58,13 +59,38 @@ SystemClockDep = Annotated[Clock, Depends(get_system_clock)]
 ScenarioClockDep = Annotated[Clock, Depends(get_scenario_clock)]
 
 
+async def _ensure_recovered(
+    settings: Settings,
+    *,
+    system_clock: Clock | None = None,
+    scenario_clock: Clock,
+) -> None:
+    gateway = get_mcp_gateway(
+        settings,
+        system_clock=system_clock,
+        scenario_clock=scenario_clock,
+    )
+    await recover_incomplete_work(
+        settings.workspace_db,
+        settings.lifelint_db,
+        gateway=gateway,
+        system_clock=system_clock,
+        scenario_clock=scenario_clock,
+        app_mode=settings.app_mode,
+        skip_if_busy=False,
+        recover_sending=False,
+    )
+
+
 @router.post("/patches/plan", response_model=list[ChangeSet])
 async def plan_all_patches(
     settings: SettingsDep,
+    system_clock: SystemClockDep,
     scenario_clock: ScenarioClockDep,
     req: Annotated[PatchPlanRequest | None, Body()] = None,
 ) -> list[ChangeSet]:
     """Plan and cumulatively verify ChangeSets (all open violations if none given)."""
+    await _ensure_recovered(settings, system_clock=system_clock, scenario_clock=scenario_clock)
     gateway = get_mcp_gateway(settings, scenario_clock=scenario_clock)
     world = await load_world_snapshot(
         workspace_db=settings.workspace_db,
@@ -98,10 +124,12 @@ async def plan_all_patches(
 @router.post("/patches/replan", response_model=list[ChangeSet])
 async def replan_patches(
     settings: SettingsDep,
+    system_clock: SystemClockDep,
     scenario_clock: ScenarioClockDep,
     req: Annotated[PatchPlanRequest | None, Body()] = None,
 ) -> list[ChangeSet]:
     """Supersede stale proposed patches and re-plan currently open violations on the live week."""
+    await _ensure_recovered(settings, system_clock=system_clock, scenario_clock=scenario_clock)
     gateway = get_mcp_gateway(settings, scenario_clock=scenario_clock)
     world = await load_world_snapshot(
         workspace_db=settings.workspace_db,
@@ -137,6 +165,7 @@ async def replan_patches(
 async def create_patch(
     req: PatchCreateRequest,
     settings: SettingsDep,
+    system_clock: SystemClockDep,
     scenario_clock: ScenarioClockDep,
 ) -> ChangeSet:
     """Plan and verify a single ChangeSet for the specified violationIds."""
@@ -147,6 +176,7 @@ async def create_patch(
             message="Select at least one snag before creating a fix.",
         )
 
+    await _ensure_recovered(settings, system_clock=system_clock, scenario_clock=scenario_clock)
     gateway = get_mcp_gateway(settings, scenario_clock=scenario_clock)
     world = await load_world_snapshot(
         workspace_db=settings.workspace_db,
@@ -187,9 +217,11 @@ async def create_patch(
 async def create_send_patch_route(
     req: SendPatchCreateRequest,
     settings: SettingsDep,
+    system_clock: SystemClockDep,
     scenario_clock: ScenarioClockDep,
 ) -> ChangeSet:
     """Create and verify a 1-action send ChangeSet for an existing trusted draft."""
+    await _ensure_recovered(settings, system_clock=system_clock, scenario_clock=scenario_clock)
     gateway = get_mcp_gateway(settings, scenario_clock=scenario_clock)
     try:
         return await create_send_patch(
@@ -351,6 +383,7 @@ async def merge_patch(
     req: Annotated[MergePatchRequest | None, Body()] = None,
 ) -> MergePatchResponse:
     """Policy-check and execute a proposed patch through SagaExecutor."""
+    await _ensure_recovered(settings, system_clock=system_clock, scenario_clock=scenario_clock)
     executor = get_saga_executor(
         settings,
         system_clock=system_clock,
@@ -396,6 +429,7 @@ async def revert_patch(
     scenario_clock: ScenarioClockDep,
 ) -> RevertPatchResponse:
     """Run compensations in reverse order for a merged patch."""
+    await _ensure_recovered(settings, system_clock=system_clock, scenario_clock=scenario_clock)
     executor = get_saga_executor(
         settings,
         system_clock=system_clock,

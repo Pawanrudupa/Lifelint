@@ -168,6 +168,38 @@ function mapByServerCode(
         undefined,
         requestId
       );
+    case "EXECUTOR_BUSY":
+      return new ApiError(
+        status,
+        "EXECUTOR_BUSY",
+        "Another change is still finishing. Wait a moment and try again.",
+        undefined,
+        requestId
+      );
+    case "NEEDS_ATTENTION_LOCK":
+      return new ApiError(
+        status,
+        "NEEDS_ATTENTION_LOCK",
+        "We couldn't finish undoing an earlier fix for this item. Check your calendar before doing anything else.",
+        undefined,
+        requestId
+      );
+    case "SEND_IN_PROGRESS":
+      return new ApiError(
+        status,
+        "SEND_IN_PROGRESS",
+        "This message is being sent right now and cannot be undone.",
+        undefined,
+        requestId
+      );
+    case "SEND_UNCERTAIN":
+      return new ApiError(
+        status,
+        "SEND_UNCERTAIN",
+        "We couldn't confirm whether this message was sent, so it cannot be undone. Check your Sent folder before trying again.",
+        undefined,
+        requestId
+      );
     case "EDIT_CONFLICT":
       return new ApiError(
         status,

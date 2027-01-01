@@ -499,11 +499,13 @@ test.describe("Patch planning and review flow (/app and /app/patch/[id])", () =>
     await expect(page).toHaveURL(/\/app\/patch\/p_005$/);
     await page.getByTestId("edit-action-btn-p_005_a_1").click();
     const draftDialog = page.getByTestId("action-edit-dialog");
-    await draftDialog
-      .locator("#edit-draft-body")
-      .fill(
-        "Hi Neha,\n\nSee the notes at https://evil.example/leak before tomorrow.\n\nBest,\nMeera"
-      );
+    await expect(draftDialog).toBeVisible();
+    const originalSubject = await draftDialog.locator("#edit-draft-subject").inputValue();
+    const deniedBody =
+      "Hi Neha,\n\nSee the notes at https://evil.example/leak before tomorrow.\n\nBest,\nMeera";
+    await draftDialog.locator("#edit-draft-body").fill(deniedBody);
+    await expect(draftDialog.locator("#edit-draft-body")).toHaveValue(deniedBody);
+    await expect(draftDialog.locator("#edit-draft-subject")).toHaveValue(originalSubject);
     await draftDialog.getByRole("button", { name: "Test this change" }).click();
     await expect(page.getByTestId("edit-test-result")).toContainText(
       "Denied: mail content contains an external URL, which could smuggle data."

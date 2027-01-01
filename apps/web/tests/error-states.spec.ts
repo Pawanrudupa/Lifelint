@@ -1,6 +1,11 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import net from "node:net";
-import type { ChangeSet, LoomResponse, PatchPreviewResponse } from "@contracts/types";
+import type {
+  ChangeSet,
+  LoomResponse,
+  PatchPreviewResponse,
+  SettleSendStatus,
+} from "@contracts/types";
 import auditFixture from "@contracts/fixtures/audit.json";
 import eventsFixture from "@contracts/fixtures/events.json";
 import loomFixture from "@contracts/fixtures/loom.json";
@@ -831,5 +836,203 @@ test.describe("Plain-language empty, loading, stale, and error states (route-moc
     await page.getByRole("button", { name: "Scan my week" }).click();
     await expect(page.getByTestId("loom-rail")).toContainText("Snags (8)", { timeout: 10_000 });
     await page.waitForLoadState("networkidle");
+  });
+
+  test("Interrupted fix renders Stopped safely wording at 1440px and 390px", async ({ page }) => {
+    const basePatch = structuredClone(patchesFixture[0]) as ChangeSet;
+    const interrupted: ChangeSet = {
+      ...basePatch,
+      id: "p_001",
+      status: "interrupted",
+      interruptedReason:
+        "This fix stopped partway through. Nothing was changed. Plan again to retry.",
+    };
+    await page.route(`${MOCK_API_BASE}/api/patches`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: CORS_HEADERS,
+        contentType: "application/json",
+        body: JSON.stringify([interrupted]),
+      });
+    });
+    await page.route(`${MOCK_API_BASE}/api/patches/p_001`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: CORS_HEADERS,
+        contentType: "application/json",
+        body: JSON.stringify(interrupted),
+      });
+    });
+    await page.route(`${MOCK_API_BASE}/api/patches/p_001/settle`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: CORS_HEADERS,
+        contentType: "application/json",
+        body: "[]",
+      });
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${webBaseUrl}/app/patch/p_001`, { waitUntil: "networkidle" });
+    await expect(page.getByTestId("patch-interrupted-state")).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId("patch-interrupted-message")).toHaveText(
+      "This fix stopped partway through. Nothing was changed. Plan again to retry."
+    );
+    await expect(page.getByTestId("interrupted-plan-again-link")).toBeVisible();
+    await assertNoLeakyPageText(page);
+    await expectNoSeriousAxeViolations(page, "patch-interrupted @1440");
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expectNoSeriousAxeViolations(page, "patch-interrupted @390");
+    await assertLegibleAndNoOverflow(page);
+  });
+
+  test("Needs attention fix uses crimson problem style with knot and exact copy", async ({
+    page,
+  }) => {
+    const basePatch = structuredClone(patchesFixture[0]) as ChangeSet;
+    const stuck: ChangeSet = {
+      ...basePatch,
+      id: "p_001",
+      status: "needs_attention",
+      interruptedReason:
+        "We couldn't finish undoing this fix. Check your calendar before doing anything else.",
+    };
+    await page.route(`${MOCK_API_BASE}/api/patches`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: CORS_HEADERS,
+        contentType: "application/json",
+        body: JSON.stringify([stuck]),
+      });
+    });
+    await page.route(`${MOCK_API_BASE}/api/patches/p_001`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: CORS_HEADERS,
+        contentType: "application/json",
+        body: JSON.stringify(stuck),
+      });
+    });
+    await page.route(`${MOCK_API_BASE}/api/patches/p_001/settle`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: CORS_HEADERS,
+        contentType: "application/json",
+        body: "[]",
+      });
+    });
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${webBaseUrl}/app/patch/p_001`, { waitUntil: "networkidle" });
+    const card = page.getByTestId("patch-needs-attention-state");
+    await expect(card).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByTestId("patch-needs-attention-message")).toHaveText(
+      "We couldn't finish undoing this fix. Check your calendar before doing anything else."
+    );
+    await expect(card.locator("svg").first()).toBeVisible();
+    await assertNoLeakyPageText(page);
+    await expectNoSeriousAxeViolations(page, "patch-needs-attention @1440");
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expectNoSeriousAxeViolations(page, "patch-needs-attention @390");
+    await assertLegibleAndNoOverflow(page);
+  });
+
+  test("Expired send allows undo while sending and uncertain lock undo", async ({ page }) => {
+    const sendPatch: ChangeSet = {
+      ...(structuredClone(patchSendCreateFixture) as ChangeSet),
+      id: "p_010",
+      status: "merged",
+      actions: (structuredClone(patchSendCreateFixture) as ChangeSet).actions.map((a) => ({
+        ...a,
+        id: a.id.replace(patchSendCreateFixture.id, "p_010"),
+        status: "done" as const,
+        compensation: { tool: "mail_cancel_send", args: { send_id: "s_010" } },
+      })),
+    };
+    const baseSettle: SettleSendStatus = {
+      sendId: "s_010",
+      draftId: "d_neha_1",
+      state: "expired",
+      scheduledAt: "2026-12-05T10:00:00+00:00",
+      dueAt: "2026-12-05T10:00:20+00:00",
+      serverNow: "2026-12-05T10:10:00+00:00",
+      remainingSeconds: 0,
+      windowSeconds: 20,
+      simulated: true,
+    };
+
+    await page.route(`${MOCK_API_BASE}/api/patches`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: CORS_HEADERS,
+        contentType: "application/json",
+        body: JSON.stringify([sendPatch]),
+      });
+    });
+    await page.route(`${MOCK_API_BASE}/api/patches/p_010`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: CORS_HEADERS,
+        contentType: "application/json",
+        body: JSON.stringify(sendPatch),
+      });
+    });
+
+    // 1. Expired -> undo button enabled
+    await page.route(`${MOCK_API_BASE}/api/patches/p_010/settle`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: CORS_HEADERS,
+        contentType: "application/json",
+        body: JSON.stringify([baseSettle]),
+      });
+    });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(`${webBaseUrl}/app/patch/p_010`, { waitUntil: "networkidle" });
+    await expect(page.getByTestId("settle-outcome-text")).toContainText(
+      "The send window expired before this message could go out. Nothing was sent.",
+      { timeout: 10_000 }
+    );
+    await expect(page.getByTestId("undo-seam-ripper-button")).toBeEnabled();
+    await assertNoLeakyPageText(page);
+    await expectNoSeriousAxeViolations(page, "send-expired @1440");
+
+    // 2. Sending -> undo locked
+    await page.route(`${MOCK_API_BASE}/api/patches/p_010/settle`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: CORS_HEADERS,
+        contentType: "application/json",
+        body: JSON.stringify([{ ...baseSettle, state: "sending" }]),
+      });
+    });
+    await page.goto(`${webBaseUrl}/app/patch/p_010`, { waitUntil: "networkidle" });
+    await expect(page.getByTestId("settle-outcome-text")).toContainText(
+      "Sending this message now...",
+      { timeout: 10_000 }
+    );
+    await expect(page.getByTestId("undo-seam-ripper-button")).toBeDisabled();
+    await assertNoLeakyPageText(page);
+    await expectNoSeriousAxeViolations(page, "send-sending @1440");
+
+    // 3. Uncertain -> crimson knot + locked undo + no auto-retry
+    await page.route(`${MOCK_API_BASE}/api/patches/p_010/settle`, async (route) => {
+      await route.fulfill({
+        status: 200,
+        headers: CORS_HEADERS,
+        contentType: "application/json",
+        body: JSON.stringify([{ ...baseSettle, state: "uncertain" }]),
+      });
+    });
+    await page.goto(`${webBaseUrl}/app/patch/p_010`, { waitUntil: "networkidle" });
+    await expect(page.getByTestId("settle-outcome-text")).toContainText(
+      "We couldn't confirm whether this message was sent. Check your Sent folder before trying again.",
+      { timeout: 10_000 }
+    );
+    await expect(page.getByTestId("undo-seam-ripper-button")).toBeDisabled();
+    await assertNoLeakyPageText(page);
+    await expectNoSeriousAxeViolations(page, "send-uncertain @1440");
   });
 });

@@ -273,5 +273,42 @@ describe("lib/settle", () => {
     expect(
       getMergedPatchUndoLock(mergedDraft, [mergedDraft, revertedSend], cancelledMap)
     ).toBeNull();
+
+    // Expired send counts as not sent: undo is allowed on BOTH send and draft patches
+    const expiredMap = { p_010: [makeSettleStatus({ state: "expired", remainingSeconds: 0 })] };
+    expect(getMergedPatchUndoLock(mergedSend, [mergedDraft, mergedSend], expiredMap)).toBeNull();
+    expect(getMergedPatchUndoLock(mergedDraft, [mergedDraft, mergedSend], expiredMap)).toBeNull();
+    expect(isDraftLockedBySend(draftId, [mergedDraft, mergedSend], expiredMap)).toBe(false);
+
+    // Sending and uncertain keep undo locked with explicit reasons
+    const sendingMap = { p_010: [makeSettleStatus({ state: "sending", remainingSeconds: 0 })] };
+    expect(getMergedPatchUndoLock(mergedSend, [mergedDraft, mergedSend], sendingMap)).toMatchObject(
+      {
+        locked: true,
+        reason: "sending",
+        careLabel: "SENDING IN PROGRESS",
+      }
+    );
+    expect(
+      getMergedPatchUndoLock(mergedDraft, [mergedDraft, mergedSend], sendingMap)
+    ).toMatchObject({
+      locked: true,
+      reason: "sending",
+    });
+
+    const uncertainMap = { p_010: [makeSettleStatus({ state: "uncertain", remainingSeconds: 0 })] };
+    expect(
+      getMergedPatchUndoLock(mergedSend, [mergedDraft, mergedSend], uncertainMap)
+    ).toMatchObject({
+      locked: true,
+      reason: "uncertain",
+      careLabel: "SEND STATUS UNCERTAIN",
+    });
+    expect(
+      getMergedPatchUndoLock(mergedDraft, [mergedDraft, mergedSend], uncertainMap)
+    ).toMatchObject({
+      locked: true,
+      reason: "uncertain",
+    });
   });
 });

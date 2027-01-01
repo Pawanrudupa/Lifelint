@@ -791,6 +791,15 @@ export function AppPatchView({ patchId }: { patchId: string }) {
 
   const verificationLabelText = useMemo(() => {
     if (!planPosition || !effectiveVerification) return "";
+    if (patch?.status === "interrupted") {
+      return "Stopped safely. Nothing was changed.";
+    }
+    if (patch?.status === "reverting") {
+      return "Undoing this fix...";
+    }
+    if (patch?.status === "needs_attention") {
+      return "Undo paused. Check your calendar.";
+    }
     if (patch?.status === "reverted") {
       return patchIsSend
         ? "Cancelled before sending. Nothing was sent."
@@ -895,9 +904,11 @@ export function AppPatchView({ patchId }: { patchId: string }) {
                 <div data-testid="patch-verification-label">
                   <CareLabel
                     tone={
-                      introducesCount > 0
+                      introducesCount > 0 || patch.status === "needs_attention"
                         ? "snag"
                         : patch.status === "reverted" ||
+                            patch.status === "interrupted" ||
+                            patch.status === "reverting" ||
                             (showMergedState &&
                               patchIsSend &&
                               primarySendSettle?.state === "scheduled")
@@ -913,17 +924,29 @@ export function AppPatchView({ patchId }: { patchId: string }) {
                     data-testid="patch-page-position"
                     className="rounded border border-ink/25 bg-cotton px-2 py-0.5 font-semibold text-ink"
                   >
-                    {patch.status === "reverted"
-                      ? patchIsSend
-                        ? "Cancelled"
-                        : "Undone"
-                      : showMergedState
-                        ? patchIsSend
-                          ? primarySendSettle?.state === "sent"
-                            ? "Sent"
-                            : "Scheduled"
-                          : "Merged"
-                        : planPosition.positionLabel}
+                    {patch.status === "interrupted"
+                      ? "Stopped safely"
+                      : patch.status === "reverting"
+                        ? "Undoing"
+                        : patch.status === "needs_attention"
+                          ? "Needs attention"
+                          : patch.status === "reverted"
+                            ? patchIsSend
+                              ? "Cancelled"
+                              : "Undone"
+                            : showMergedState
+                              ? patchIsSend
+                                ? primarySendSettle?.state === "expired"
+                                  ? "Expired"
+                                  : primarySendSettle?.state === "sending"
+                                    ? "Sending"
+                                    : primarySendSettle?.state === "uncertain"
+                                      ? "Needs check"
+                                      : primarySendSettle?.state === "sent"
+                                        ? "Sent"
+                                        : "Scheduled"
+                                : "Merged"
+                              : planPosition.positionLabel}
                   </span>
                   {hasEdits && !showMergedState ? (
                     <button

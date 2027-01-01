@@ -99,6 +99,12 @@ export const AUDIT_KNOWN_EVENTS = [
   "settle.scheduled",
   "settle.cancelled",
   "settle.sent",
+  "settle.expired",
+  "settle.uncertain",
+  "recovery.started",
+  "recovery.interrupted",
+  "recovery.completed",
+  "recovery.failed",
   "settings.changed",
 ] as const;
 
@@ -119,7 +125,17 @@ const ACTOR_LABELS: Record<AuditActor, string> = {
   executor: "Executor",
 };
 
-const SETTLE_EVENTS = new Set<string>(["settle.scheduled", "settle.cancelled", "settle.sent"]);
+const SETTLE_EVENTS = new Set<string>([
+  "settle.scheduled",
+  "settle.cancelled",
+  "settle.sent",
+  "settle.expired",
+  "settle.uncertain",
+  "recovery.started",
+  "recovery.interrupted",
+  "recovery.completed",
+  "recovery.failed",
+]);
 
 const ATTENTION_EVENTS = new Set<string>([
   "extractor.suspicious",
@@ -128,6 +144,8 @@ const ATTENTION_EVENTS = new Set<string>([
   "policy.deny",
   "merge.rejected",
   "executor.fail",
+  "recovery.failed",
+  "settle.uncertain",
 ]);
 
 const TOOL_LABELS: Record<string, string> = {
@@ -783,6 +801,42 @@ export function describeAuditEntry(
       title = `Sent email reply to ${recipient.text}`;
       detailBody = "Settle countdown completed and message was sent";
       category = "change";
+      break;
+    }
+    case "settle.expired": {
+      title = `Send window expired before sending to ${recipient.text}`;
+      detailBody = "Nothing was sent because the server missed the send window";
+      category = "change";
+      break;
+    }
+    case "settle.uncertain": {
+      title = `Could not confirm whether email to ${recipient.text} was sent`;
+      detailBody = "Check your Sent folder before trying again; no automatic retry will run";
+      category = "blocked";
+      break;
+    }
+    case "recovery.started": {
+      title = `Started checking interrupted work for ${patchLabel}`;
+      detailBody = "Restoring a consistent state after an earlier stop";
+      category = "system";
+      break;
+    }
+    case "recovery.interrupted": {
+      title = `Stopped ${patchLabel} safely and rolled back partial steps`;
+      detailBody = "Your week is back as it was; plan again to retry";
+      category = "change";
+      break;
+    }
+    case "recovery.completed": {
+      title = `Finished undoing ${patchLabel} after an earlier stop`;
+      detailBody = "Remaining undo steps completed cleanly";
+      category = "change";
+      break;
+    }
+    case "recovery.failed": {
+      title = `Could not finish undoing ${patchLabel}`;
+      detailBody = "Check your calendar before doing anything else";
+      category = "blocked";
       break;
     }
     default: {

@@ -2254,6 +2254,31 @@ export class FixtureClient implements ApiClient {
         ) {
           throw mapHttpError(409, "revert", JSON.stringify(settleCancelConflictFixture));
         }
+        if (sendRec && sendRec.state === "sending") {
+          throw mapHttpError(
+            409,
+            "revert",
+            JSON.stringify({
+              error: {
+                code: "SEND_IN_PROGRESS",
+                message: "This message is being sent right now and cannot be undone.",
+              },
+            })
+          );
+        }
+        if (sendRec && sendRec.state === "uncertain") {
+          throw mapHttpError(
+            409,
+            "revert",
+            JSON.stringify({
+              error: {
+                code: "SEND_UNCERTAIN",
+                message:
+                  "We couldn't confirm whether this message was sent, so it cannot be undone. Check your Sent folder before trying again.",
+              },
+            })
+          );
+        }
         if (sendRec && sendRec.state === "scheduled") {
           cancelledSendIds.push(sendId);
         }
@@ -2266,6 +2291,34 @@ export class FixtureClient implements ApiClient {
             (sendRec.state === "scheduled" && sendRec.dueAtMs <= nowMs)
           ) {
             throw mapHttpError(409, "revert", JSON.stringify(settleCancelConflictFixture));
+          }
+          if (sendRec.state === "sending") {
+            throw mapHttpError(
+              409,
+              "revert",
+              JSON.stringify({
+                error: {
+                  code: "SEND_IN_PROGRESS",
+                  message: "A reply using this draft is being sent right now and cannot be undone.",
+                },
+              })
+            );
+          }
+          if (sendRec.state === "uncertain") {
+            throw mapHttpError(
+              409,
+              "revert",
+              JSON.stringify({
+                error: {
+                  code: "SEND_UNCERTAIN",
+                  message:
+                    "We couldn't confirm whether a reply using this draft was sent, so it cannot be undone. Check your Sent folder before trying again.",
+                },
+              })
+            );
+          }
+          if (sendRec.state === "expired" || sendRec.state === "cancelled") {
+            continue;
           }
           if (sendRec.state === "scheduled") {
             throw mapHttpError(

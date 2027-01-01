@@ -12,10 +12,10 @@ export type CalEventTransparency = 'opaque' | 'transparent';
 export type CommitmentKind = 'promise' | 'request' | 'deadline' | 'renewal';
 export type PolicyDecision = 'allow' | 'ask' | 'deny';
 export type ActionStatus = 'pending' | 'done' | 'failed' | 'compensated';
-export type PatchStatus = 'proposed' | 'merging' | 'merged' | 'reverted' | 'failed' | 'superseded';
+export type PatchStatus = 'proposed' | 'merging' | 'merged' | 'reverted' | 'failed' | 'superseded' | 'interrupted' | 'reverting' | 'needs_attention';
 export type AuditActor = 'user' | 'system' | 'extractor' | 'policy' | 'executor';
 export type ScanEventType = 'ingest' | 'extract' | 'graph' | 'lint' | 'done';
-export type SettleSendState = 'scheduled' | 'sent' | 'cancelled';
+export type SettleSendState = 'scheduled' | 'sending' | 'sent' | 'cancelled' | 'expired' | 'uncertain';
 
 export interface Evidence { sourceType: 'mail' | 'event' | 'fact'; sourceId: string; quote?: string | null; trust: Trust }
 
@@ -79,6 +79,7 @@ export interface ChangeSet {
   verification: VerificationResult;
   graphVersion: number;
   status: PatchStatus;
+  interruptedReason?: string | null;
 }
 export interface AuditEntry { seq: number; ts: string; actor: AuditActor; event: string; payload: Record<string, unknown>; hash: string; prevHash: string }
 export interface ScanEvent { type: ScanEventType; ts: string; message: string; count?: number | null }

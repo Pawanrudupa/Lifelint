@@ -5,6 +5,7 @@ import Link from "next/link";
 import clsx from "clsx";
 import type { SettleSendStatus } from "@contracts/types";
 import { CareLabel } from "@/components/CareLabel";
+import { SnagKnotMark } from "@/components/RisoIllustrations";
 import { ErrorState, StaleBanner } from "@/components/app/states";
 import { Button } from "@/components/ui/Button";
 import {
@@ -144,7 +145,12 @@ export function SettleCountdown({
       return;
     }
 
-    if (settle.state === "cancelled") {
+    if (
+      settle.state === "cancelled" ||
+      settle.state === "expired" ||
+      settle.state === "uncertain" ||
+      settle.state === "sending"
+    ) {
       prevRemainingRef.current = { sendId: settle.sendId, value: 0 };
       return;
     }
@@ -307,6 +313,119 @@ export function SettleCountdown({
           </div>
         ) : null}
 
+        {liveRegion}
+      </div>
+    );
+  }
+
+  if (settle.state === "expired") {
+    return (
+      <div
+        data-testid={`settle-countdown-${patchId}`}
+        data-settle-patch={patchId}
+        data-settle-state="expired"
+        className={clsx(
+          "rounded-lg border-2 border-ink/40 bg-paper p-3.5 text-ink",
+          variant === "panel" ? "mt-3" : "mt-2"
+        )}
+      >
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <CareLabel tone="apricot">EXPIRED</CareLabel>
+        </div>
+        <p data-testid="settle-outcome-text" className="text-[15px] font-semibold text-ink">
+          The send window expired before this message could go out. Nothing was sent. Prepare to
+          send again if you still want to send it.
+        </p>
+        {reviewHref || showAuditLink ? (
+          <div className="mt-3 flex flex-wrap items-center gap-4">
+            {reviewHref ? (
+              <Link href={reviewHref} className="stitched-link text-[15px] font-semibold">
+                Review fix
+              </Link>
+            ) : null}
+            {showAuditLink ? (
+              <Link
+                href={`/app/audit?patch=${encodeURIComponent(patchId)}`}
+                data-testid="settle-audit-link"
+                className="stitched-link text-[15px] font-semibold"
+              >
+                View audit trail
+              </Link>
+            ) : null}
+          </div>
+        ) : null}
+        {liveRegion}
+      </div>
+    );
+  }
+
+  if (settle.state === "sending") {
+    return (
+      <div
+        data-testid={`settle-countdown-${patchId}`}
+        data-settle-patch={patchId}
+        data-settle-state="sending"
+        aria-busy="true"
+        className={clsx(
+          "rounded-lg border-2 border-ink bg-paper p-3.5 text-ink",
+          variant === "panel" ? "mt-3" : "mt-2"
+        )}
+      >
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <CareLabel tone="apricot">SENDING</CareLabel>
+        </div>
+        <p data-testid="settle-outcome-text" className="text-[15px] font-semibold text-ink">
+          Sending this message now...
+        </p>
+        {liveRegion}
+      </div>
+    );
+  }
+
+  if (settle.state === "uncertain") {
+    return (
+      <div
+        data-testid={`settle-countdown-${patchId}`}
+        data-settle-patch={patchId}
+        data-settle-state="uncertain"
+        className={clsx(
+          "rounded-lg border-2 border-snag bg-apricot-wash/60 p-3.5 text-ink",
+          variant === "panel" ? "mt-3" : "mt-2"
+        )}
+      >
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <CareLabel tone="snag">NEEDS CHECK</CareLabel>
+          <span className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold text-snag">
+            <SnagKnotMark className="h-4 w-4 shrink-0" />
+            <span>Unconfirmed delivery</span>
+          </span>
+        </div>
+        <p
+          role="alert"
+          data-testid="settle-outcome-text"
+          className="text-[15px] font-semibold text-ink"
+        >
+          We couldn&apos;t confirm whether this message was sent. Check your Sent folder before
+          trying again.
+        </p>
+        {reviewHref || showAuditLink ? (
+          <div className="mt-3 flex flex-wrap items-center gap-4">
+            {reviewHref ? (
+              <Link href={reviewHref} className="stitched-link text-[15px] font-semibold">
+                Review fix
+              </Link>
+            ) : null}
+            {showAuditLink ? (
+              <Link
+                href={`/app/audit?patch=${encodeURIComponent(patchId)}`}
+                data-testid="settle-audit-link"
+                className="stitched-link text-[15px] font-semibold"
+              >
+                View audit trail
+              </Link>
+            ) : null}
+          </div>
+        ) : null}
         {liveRegion}
       </div>
     );

@@ -130,10 +130,18 @@ function isSendPatchLockingDraft(
   }
   const statuses = settleByPatchId[patch.id];
   if (statuses && statuses.length > 0) {
-    if (statuses.some((item) => item.state === "scheduled" || item.state === "sent")) {
+    if (
+      statuses.some(
+        (item) =>
+          item.state === "scheduled" ||
+          item.state === "sending" ||
+          item.state === "sent" ||
+          item.state === "uncertain"
+      )
+    ) {
       return true;
     }
-    if (statuses.every((item) => item.state === "cancelled")) {
+    if (statuses.every((item) => item.state === "cancelled" || item.state === "expired")) {
       return false;
     }
   }
@@ -181,7 +189,12 @@ export function isDraftLockedBySend(
     }
     if (
       statuses.some(
-        (item) => item.draftId === draftId && (item.state === "scheduled" || item.state === "sent")
+        (item) =>
+          item.draftId === draftId &&
+          (item.state === "scheduled" ||
+            item.state === "sending" ||
+            item.state === "sent" ||
+            item.state === "uncertain")
       )
     ) {
       return true;
@@ -237,7 +250,7 @@ export function findActiveOrSentSendPatches(
     if (patch.status !== "merged" || !isSendPatch(patch)) continue;
     const statuses = settleByPatchId[patch.id] ?? [];
     const primary = statuses[0] ?? null;
-    if (primary?.state === "cancelled") continue;
+    if (primary?.state === "cancelled" || primary?.state === "expired") continue;
     results.push({
       patch,
       settle: primary,
@@ -249,8 +262,12 @@ export function findActiveOrSentSendPatches(
 
 export interface MergedPatchUndoLock {
   locked: true;
-  reason: "sent" | "scheduled";
-  careLabel: "SENT MAIL CANNOT BE UNDONE" | "SCHEDULED SEND PENDING";
+  reason: "sent" | "scheduled" | "sending" | "uncertain";
+  careLabel:
+    | "SENT MAIL CANNOT BE UNDONE"
+    | "SCHEDULED SEND PENDING"
+    | "SENDING IN PROGRESS"
+    | "SEND STATUS UNCERTAIN";
   explanation: string;
   recoveryHint: string;
   sendPatchId: string | null;
@@ -258,7 +275,8 @@ export interface MergedPatchUndoLock {
 
 /**
  * Return lock info when a merged fix cannot currently be undone with the seam ripper
- * because it sent mail or holds a draft queued in a settle window.
+ * because it sent mail, is actively sending, is uncertain, or holds a draft in a settle window.
+ * Expired sends count as not sent and keep undo allowed.
  */
 export function getMergedPatchUndoLock(
   patch: ChangeSet,
@@ -271,6 +289,31 @@ export function getMergedPatchUndoLock(
 
   if (isSendPatch(patch)) {
     const primary = settleByPatchId[patch.id]?.[0] ?? null;
+    if (primary?.state === "expired") {
+      return null;
+    }
+    if (primary?.state === "sending") {
+      return {
+        locked: true,
+        reason: "sending",
+        careLabel: "SENDING IN PROGRESS",
+        explanation: "This message is being sent right now and cannot be undone.",
+        recoveryHint: "Wait a moment and refresh the status before taking further action.",
+        sendPatchId: patch.id,
+      };
+    }
+    if (primary?.state === "uncertain") {
+      return {
+        locked: true,
+        reason: "uncertain",
+        careLabel: "SEND STATUS UNCERTAIN",
+        explanation:
+          "We couldn't confirm whether this message was sent, so it cannot be undone. Check your Sent folder before trying again.",
+        recoveryHint:
+          "Lifelint will not retry this send on its own. Review the record in the audit trail.",
+        sendPatchId: patch.id,
+      };
+    }
     if (primary?.state === "sent") {
       return {
         locked: true,
@@ -307,7 +350,11 @@ export function getMergedPatchUndoLock(
         }
         const hit = statuses.find(
           (item) =>
-            item.draftId === draftId && (item.state === "sent" || item.state === "scheduled")
+            item.draftId === draftId &&
+            (item.state === "sent" ||
+              item.state === "sending" ||
+              item.state === "uncertain" ||
+              item.state === "scheduled")
         );
         if (hit) {
           matchedState = hit.state;
@@ -315,6 +362,35 @@ export function getMergedPatchUndoLock(
           break;
         }
       }
+    }
+
+    if (matchedState === "expired") {
+      continue;
+    }
+
+    if (matchedState === "sending") {
+      return {
+        locked: true,
+        reason: "sending",
+        careLabel: "SENDING IN PROGRESS",
+        explanation:
+          "A reply using this draft is being sent right now, so this fix cannot be undone.",
+        recoveryHint: "Wait a moment and refresh the status before taking further action.",
+        sendPatchId: matchedSendPatchId,
+      };
+    }
+
+    if (matchedState === "uncertain") {
+      return {
+        locked: true,
+        reason: "uncertain",
+        careLabel: "SEND STATUS UNCERTAIN",
+        explanation:
+          "We couldn't confirm whether a reply using this draft was sent, so it cannot be undone. Check your Sent folder before trying again.",
+        recoveryHint:
+          "Lifelint will not retry this send on its own. Review the record in the audit trail.",
+        sendPatchId: matchedSendPatchId,
+      };
     }
 
     if (matchedState === "sent") {

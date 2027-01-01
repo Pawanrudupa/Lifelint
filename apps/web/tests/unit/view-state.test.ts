@@ -192,6 +192,48 @@ describe("plainMessage and describePlainError", () => {
       plainMessage(new ApiError(409, "STALE_PATCH", "This plan is out of date. Review it again."))
     ).toBe(PLAIN_STALE_PLAN_MESSAGE);
 
+    // E3 crash-safety codes map cleanly without leaking internal terms
+    expect(
+      plainMessage(
+        new ApiError(
+          409,
+          "EXECUTOR_BUSY",
+          "Another change is still finishing. Wait a moment and try again."
+        )
+      )
+    ).toBe("Another change is still finishing. Wait a moment and try again.");
+    expect(
+      plainMessage(
+        new ApiError(
+          409,
+          "NEEDS_ATTENTION_LOCK",
+          "We couldn't finish undoing an earlier fix for this item. Check your calendar before doing anything else."
+        )
+      )
+    ).toBe(
+      "We couldn't finish undoing an earlier fix for this item. Check your calendar before doing anything else."
+    );
+    expect(
+      plainMessage(
+        new ApiError(
+          409,
+          "SEND_IN_PROGRESS",
+          "This message is being sent right now and cannot be undone."
+        )
+      )
+    ).toBe("This message is being sent right now and cannot be undone.");
+    expect(
+      plainMessage(
+        new ApiError(
+          409,
+          "SEND_UNCERTAIN",
+          "We couldn't confirm whether this message was sent, so it cannot be undone. Check your Sent folder before trying again."
+        )
+      )
+    ).toBe(
+      "We couldn't confirm whether this message was sent, so it cannot be undone. Check your Sent folder before trying again."
+    );
+
     // Policy denial keeps the server's sanitized reason
     const policyReason = "Denied: recipient is not in your trusted contacts.";
     const policyDetails = describePlainError(new ApiError(403, "POLICY_DENIED", policyReason));

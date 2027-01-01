@@ -189,6 +189,7 @@ def test_every_error_code_returns_uniform_envelope_with_request_id(
         draft_id = str(m_draft.json()["actions"][0]["compensation"]["args"]["draft_id"])
         send_patch = client.post("/api/patches/send", json={"draftId": draft_id}).json()
         send_action_id = send_patch["actions"][0]["id"]
+        monkeypatch.setenv("LIFELINT_FIXED_UTC_NOW", "2030-05-01T10:00:00+00:00")
         assert (
             client.post(
                 f"/api/patches/{send_patch['id']}/merge",
@@ -196,7 +197,7 @@ def test_every_error_code_returns_uniform_envelope_with_request_id(
             ).status_code
             == 200
         )
-        monkeypatch.setenv("LIFELINT_FIXED_UTC_NOW", "2026-12-30T00:00:00+00:00")
+        monkeypatch.setenv("LIFELINT_FIXED_UTC_NOW", "2030-05-01T10:01:00+00:00")
         r_settled = client.post(f"/api/patches/{send_patch['id']}/revert")
         assert r_settled.status_code == 409
         assert r_settled.json()["error"]["code"] == "SETTLE_ALREADY_SENT"
